@@ -550,6 +550,15 @@ html:has(#player.open){background:var(--amb-base,#0f0f10)}
 .boot-in h1 span{display:none}
 .boot-bar i{background:var(--lime)}
 #boot{background:#121212}
+
+/* infos sous le titre : BPM, loop… en petit, à droite */
+.p-sub{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:3px;min-height:22px}
+.p-sub #pArtist{margin:0;min-width:40px;flex:0 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:0}
+.p-sub .chips{flex:none;margin:0;min-height:0;gap:4px;flex-wrap:nowrap}
+.p-sub .chip{font-family:inherit;font-size:11px;font-weight:500;padding:3px 7px;border-radius:8px;background:rgba(255,255,255,.12);color:rgba(255,255,255,.85);line-height:1.3}
+#player .p-sub .chip.hot{background:rgba(12,6,24,.42);color:#ff9a55}
+.p-sub .chip.rev{background:rgba(59,130,246,.25);color:#a9c6ff}
+@media (max-height:760px){.p-sub .chips{margin:0}}
 </style>
 </head>
 <body>
@@ -660,8 +669,7 @@ html:has(#player.open){background:var(--amb-base,#0f0f10)}
   <div class="p-main">
     <div class="p-meta" id="pMeta">
       <h2 id="pTitle"></h2>
-      <p id="pArtist"></p>
-      <div class="chips" id="pChips"></div>
+      <div class="p-sub"><p id="pArtist"></p><div class="chips" id="pChips"></div></div>
       <div class="versions hidden" id="pVersions"></div>
     </div>
 
@@ -945,7 +953,7 @@ window.addEventListener('unhandledrejection', e => { const r = e.reason; dlog('E
   document.addEventListener('visibilitychange', () => { try { localStorage.setItem('platine.vis', document.visibilityState); } catch (e) {} });
 })();
 /* Numéro de build : à augmenter à chaque mise à jour (et le même dans sw.js) */
-const BUILD = { n: 58, version: '5.1.0', date: '03/12/2026' };
+const BUILD = { n: 59, version: '5.1.1', date: '03/12/2026' };
 dlog('info', `Démarrage build ${BUILD.n} · ${navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 120)} · écran ${screen.width}×${screen.height}`);
 /* =========================================================
    Platine — lecteur audio perso pour beatmakers (PWA)
@@ -1872,17 +1880,68 @@ function ambPalette(style, o) {
     disc: [[hsla(192 + o, 100, 92), 0], [hsla(192 + o, 100, 92), .06], [hsla(245 + o, 100, 76), .18], [hsla(135 + o, 46, 45), .31], [hsla(5 + o, 100, 66), .45], [hsla(255 + o, 100, 74), .6], [hsla(250 + o, 55, 27), .78], [hsla(250 + o, 55, 20), 1]], discBase: base };
 }
 let ambKeyCur = '';
+/* Pochette personnalisée : on en tire 5 couleurs vives et une base sombre pour le fond */
+const coverPal = new Map();   // url -> palette (ou null si l'image est trop grise)
+function extractCoverPalette(url) {
+  return new Promise(res => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const N = 40, c = document.createElement('canvas'); c.width = c.height = N;
+        const g = c.getContext('2d'); g.drawImage(img, 0, 0, N, N);
+        const d = g.getImageData(0, 0, N, N).data, buckets = Array.from({ length: 18 }, () => ({ w: 0, h: 0, s: 0, l: 0 }));
+        let dark = { h: 0, s: 0, n: 0 };
+        for (let i = 0; i < d.length; i += 4) {
+          const r = d[i] / 255, gg = d[i + 1] / 255, b = d[i + 2] / 255, mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), l = (mx + mn) / 2;
+          let h = 0, s = 0;
+          if (mx !== mn) { const dd = mx - mn; s = l > .5 ? dd / (2 - mx - mn) : dd / (mx + mn); h = mx === r ? (gg - b) / dd + (gg < b ? 6 : 0) : mx === gg ? (b - r) / dd + 2 : (r - gg) / dd + 4; h *= 60; }
+          if (l < .3) { dark.h += h; dark.s += s; dark.n++; }
+          if (s < .18 || l < .12 || l > .93) continue;
+          const B = buckets[Math.floor(h / 20) % 18], w = s * (1 - Math.abs(l - .5));
+          B.w += w; B.h += h * w; B.s += s * w; B.l += l * w;
+        }
+        const top = buckets.filter(B => B.w > 0).sort((a, b) => b.w - a.w);
+        const total = top.reduce((a, B) => a + B.w, 0);
+        if (!top.length || total < 25) return res(null);                       // image presque grise : palette normale
+        const cols = top.slice(0, 5).map(B => [B.h / B.w, Math.min(100, Math.max(55, B.s / B.w * 100)), B.l / B.w * 100]);
+        while (cols.length < 5) { const [h, s2, l] = cols[cols.length % Math.max(1, cols.length)]; cols.push([(h + 35 * cols.length) % 360, s2, l]); }
+        const baseH = dark.n ? dark.h / dark.n : cols[0][0];
+        res({ cols, baseH });
+      } catch (e) { res(null); }
+    };
+    img.onerror = () => res(null);
+    img.src = url;
+  });
+}
+function coverAmb(style, pal, shift = 0) {
+  const C = pal.cols.map(([h, s]) => h + shift), S = pal.cols.map(c => c[1]), bh = pal.baseH + shift;
+  if (style === 'thermique') {
+    const b = [hsla(C[0], S[0], 86), hsla(C[1], S[1], 70), hsla(C[2], S[2], 60), hsla(C[3], Math.min(S[3], 60), 40), hsla(C[4], S[4], 68)];
+    const band = `radial-gradient(ellipse at 50% 50%, ${b[0]} 0 12%, ${b[1]} 22%, ${b[2]} 32%, ${b[3]} 42%, ${b[4]} 52%, rgba(18,18,18,0) 68%)`;
+    return { base: '#121212', a: band, b: band, title: hsla(C[0], 85, 82), sub: hsla(C[0], 30, 75), play: hsla(C[0], 85, 82), playfg: '#121212', glow: hsla(C[0], 85, 70, .35) };
+  }
+  const base = hsla(bh, 40, 14);
+  return { base, bg: `linear-gradient(180deg, ${base} 0%, ${hsla(C[0], Math.min(S[0], 70), 44)} 24%, ${hsla(C[1], Math.min(S[1], 65), 50)} 45%, ${hsla(C[2], Math.min(S[2], 45), 44)} 60%, ${hsla(C[3], Math.min(S[3], 65), 48)} 80%, ${base} 100%)`,
+    a: `radial-gradient(circle, ${hsla(C[1], 100, 80, .4)}, ${hsla(C[1], 100, 80, 0)} 70%)`, b: `radial-gradient(circle, ${hsla(C[4], 90, 66, .38)}, ${hsla(C[4], 90, 66, 0)} 70%)`,
+    title: '#ffffff', sub: hsla(C[0], 60, 88), play: '#ffffff', playfg: base, glow: 'rgba(10,6,30,.45)' };
+}
 function applyAmb(t) {
-  const A = ambFor(projKey(t)), k = A.style + A.o;
+  const A = ambFor(projKey(t)), cov = coverOf(t);
+  let pal = null;
+  if (cov) {
+    if (!coverPal.has(cov)) { coverPal.set(cov, undefined); extractCoverPalette(cov).then(p => { coverPal.set(cov, p); if (current && coverOf(current) === cov) { ambKeyCur = ''; applyAmb(current); } }); }
+    pal = coverPal.get(cov) || null;
+  }
+  const k = A.style + A.o + (pal ? cov : '');
   if (k === ambKeyCur) return; ambKeyCur = k;
-  const P = ambPalette(A.style, A.o), pl = $('#player');
+  const P = pal ? coverAmb(A.style, pal) : ambPalette(A.style, A.o), pl = $('#player');
   pl.dataset.amb = A.style;
   pl.style.setProperty('--amb-base', P.base); pl.style.setProperty('--amb-title', P.title); pl.style.setProperty('--amb-sub', P.sub);
   pl.style.setProperty('--amb-play', P.play); pl.style.setProperty('--amb-playfg', P.playfg); pl.style.setProperty('--amb-glow', P.glow);
   $('#amb').style.background = P.bg || P.base;
   $('#amb .amb-a').style.background = P.a; $('#amb .amb-b').style.background = P.b;
   // seconde palette, décalée : elle apparaît et disparaît très lentement (couleurs qui glissent)
-  const P2 = ambPalette(A.style, A.o + (A.style === 'chrome' ? 18 : 32));
+  const P2 = pal ? coverAmb(A.style, pal, 28) : ambPalette(A.style, A.o + (A.style === 'chrome' ? 18 : 32));
   $('#amb .amb-a.alt').style.background = P2.a; $('#amb .amb-b.alt').style.background = P2.b;
   $('#amb .amb-bg').style.background = P2.bg || 'none';
 }
