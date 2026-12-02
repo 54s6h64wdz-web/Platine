@@ -452,7 +452,7 @@ body.wide:not(.player-open) #library,body.wide:not(.player-open) #collection{rig
 #player .ov{background:transparent;height:24px}
 #player .zoom button{background:transparent;color:rgba(255,255,255,.55)}
 #player .t-btn.play{background:var(--amb-play,#fff);color:var(--amb-playfg,#111);border-radius:50%;box-shadow:0 10px 30px var(--amb-glow,rgba(0,0,0,.3))}
-.amb{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:none;background:var(--amb-base,#15112a);transition:background .6s}
+.amb{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:none;background:var(--amb-base,#15112a);transition:background .6s;isolation:isolate}
 .grain{position:absolute;inset:0;z-index:0;pointer-events:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");background-size:160px 160px;mix-blend-mode:overlay;opacity:.4}
 #player[data-amb=chrome] .grain{opacity:.45}
 .sheen::before{content:"";position:absolute;inset:0;border-radius:50%;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");background-size:160px 160px;mix-blend-mode:overlay;opacity:.7}
@@ -470,9 +470,8 @@ html:has(#player.open){background:var(--amb-base,#0f0f10)}
 #player[data-amb=thermique] .amb-b{top:100%;width:215vmin;height:155vmin;margin:-40vmin 0 0 -107.5vmin;animation:ambDriftB 31s ease-in-out infinite,ambHue2 44s ease-in-out infinite}
 #player[data-amb=chrome] .amb-a{top:52%;width:125vmin;height:125vmin;margin:-62.5vmin 0 0 -62.5vmin;animation:ambFloatC 41s ease-in-out infinite,ambHue 37s ease-in-out infinite}
 #player[data-amb=chrome] .amb-b{top:auto;bottom:6%;width:88vmin;height:68vmin;margin-left:-85vmin;animation:ambFloatD 35s ease-in-out infinite,ambHue2 47s ease-in-out infinite}
-#player .amb i.amb-c,#player .amb i.amb-d{top:46%;width:110vmin;height:110vmin;margin:-55vmin 0 0 -55vmin}
-#player .amb i.amb-c{animation:ambFloatC 47s ease-in-out infinite,ambHue2 53s ease-in-out infinite}
-#player .amb i.amb-d{animation:ambFloatD 39s ease-in-out infinite,ambHue 61s ease-in-out infinite}
+/* trois calques de couleur en mode « Écran » qui errent au hasard : là où ils se croisent, les couleurs se mélangent */
+#player .amb i.amb-c,#player .amb i.amb-d,#player .amb i.amb-e{top:46%;width:120vmin;height:120vmin;margin:-60vmin 0 0 -60vmin;mix-blend-mode:screen;transition:opacity 1.2s}
 #player .amb i.amb-bg{left:0;top:0;right:0;bottom:0;width:auto;height:auto;margin:0;border-radius:0;opacity:0;animation:ambFade 46s ease-in-out infinite}
 @keyframes ambDriftA{0%,100%{transform:translate3d(0,0,0) rotate(0deg) scale(1)}33%{transform:translate3d(7vmin,3vmin,0) rotate(6deg) scale(1.06)}66%{transform:translate3d(-6vmin,2vmin,0) rotate(-5deg) scale(.97)}}
 @keyframes ambDriftB{0%,100%{transform:translate3d(0,0,0) rotate(0deg) scale(1)}40%{transform:translate3d(-8vmin,-3vmin,0) rotate(-7deg) scale(1.05)}75%{transform:translate3d(5vmin,-1vmin,0) rotate(4deg) scale(.98)}}
@@ -672,7 +671,7 @@ html:has(#player.open){background:var(--amb-base,#0f0f10)}
 
 <!-- ===== Lecteur plein écran ===== -->
 <section id="player" aria-hidden="true" data-amb="aura">
-  <div class="amb" id="amb" aria-hidden="true"><i class="amb-bg"></i><i class="amb-a"></i><i class="amb-b"></i><i class="amb-c"></i><i class="amb-d"></i></div><div class="grain" aria-hidden="true"></div>
+  <div class="amb" id="amb" aria-hidden="true"><i class="amb-bg"></i><i class="amb-a"></i><i class="amb-b"></i><i class="amb-c"></i><i class="amb-d"></i><i class="amb-e"></i></div><div class="grain" aria-hidden="true"></div>
   <div class="p-top" id="pTop">
     <button class="round" id="pClose" aria-label="Fermer">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
@@ -965,7 +964,7 @@ window.addEventListener('unhandledrejection', e => { const r = e.reason; dlog('E
   document.addEventListener('visibilitychange', () => { try { localStorage.setItem('platine.vis', document.visibilityState); } catch (e) {} });
 })();
 /* Numéro de build : à augmenter à chaque mise à jour (et le même dans sw.js) */
-const BUILD = { n: 62, version: '5.2.0', date: '03/12/2026' };
+const BUILD = { n: 63, version: '5.2.1', date: '03/12/2026' };
 dlog('info', `Démarrage build ${BUILD.n} · ${navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 120)} · écran ${screen.width}×${screen.height}`);
 /* =========================================================
    Platine — lecteur audio perso pour beatmakers (PWA)
@@ -1868,11 +1867,23 @@ function ambFor(proj) {
   const o = style === 'chrome' ? ((h >>> 5) % 31) - 22 : style === 'thermique' ? ((h >>> 5) % 31) - 15 : ((h >>> 5) % 51) - 25;
   return { style, o };
 }
+const blend = (h, s2, l, a) => `radial-gradient(circle, ${hsla(h, s2, l, a)} 0, ${hsla(h, s2, l, a * .55)} 32%, ${hsla(h, s2, l, 0)} 66%)`;
+/* Les calques de mélange errent au hasard : chaque calque suit un chemin tiré au sort,
+   lent, sans fin (animation gérée par le moteur graphique, rien n'est redessiné). */
+function ambWander(el) {
+  if (!el.animate) return;
+  if (el._anim) el._anim.cancel();
+  const R = (a, b) => a + Math.random() * (b - a), kf = [];
+  for (let k = 0; k < 7; k++) kf.push({ transform: `translate3d(${R(-34, 34).toFixed(1)}vmin,${R(-40, 40).toFixed(1)}vmin,0) scale(${R(.75, 1.35).toFixed(2)}) rotate(${R(-30, 30).toFixed(0)}deg)`, easing: 'cubic-bezier(.45,0,.55,1)' });
+  el._anim = el.animate(kf, { duration: R(55, 85) * 1000, iterations: Infinity, direction: 'alternate', delay: -R(0, 40) * 1000 });
+  if (!playerOpen) el._anim.pause();
+}
+function ambPlay(on) { document.querySelectorAll('#amb .amb-c,#amb .amb-d,#amb .amb-e').forEach(el => { if (el._anim) on ? el._anim.play() : el._anim.pause(); }); }
 function ambPalette(style, o) {
   if (style === 'thermique') {
     const b = [hsla(193 + o, 100, 89), hsla(242 + o, 100, 76), hsla(5 + o, 100, 64), hsla(113 + o, 45, 42), hsla(247 + o, 100, 71)];
     const band = `radial-gradient(ellipse at 50% 50%, ${b[0]} 0 12%, ${b[1]} 22%, ${b[2]} 32%, ${b[3]} 42%, ${b[4]} 52%, rgba(18,18,18,0) 68%)`;
-    return { base: '#121212', a: band, b: band, c: `radial-gradient(circle, ${hsla(242 + o, 100, 72, .2)}, ${hsla(242 + o, 100, 72, 0)} 65%)`, d: `radial-gradient(circle, ${hsla(5 + o, 100, 62, .14)}, ${hsla(5 + o, 100, 62, 0)} 65%)`, nap: { base: hsla(249 + o, 36, 13), cols: [hsla(242 + o, 100, 76), hsla(5 + o, 100, 64), hsla(113 + o, 42, 43), hsla(193 + o, 100, 89)] }, title: '#d4ef6f', sub: '#c9d99a', play: '#d4ef6f', playfg: '#121212', glow: 'rgba(212,239,111,.35)',
+    return { base: '#121212', a: band, b: band, c: blend(242 + o, 100, 66, .42), d: blend(5 + o, 100, 60, .34), e: blend(170 + o, 70, 50, .3), nap: { base: hsla(249 + o, 36, 13), cols: [hsla(242 + o, 100, 76), hsla(5 + o, 100, 64), hsla(113 + o, 42, 43), hsla(193 + o, 100, 89)] }, title: '#d4ef6f', sub: '#c9d99a', play: '#d4ef6f', playfg: '#121212', glow: 'rgba(212,239,111,.35)',
       disc: [b[0], b[1], b[2], b[3], '#2b2b2b', b[4]], discBase: '#1a1a1a' };
   }
   if (style === 'chrome') {
@@ -1880,7 +1891,7 @@ function ambPalette(style, o) {
     return { base, bg: `linear-gradient(180deg, ${base} 0%, ${hsla(247 + o, 62, 48)} 24%, ${hsla(249 + o, 55, 54)} 45%, ${hsla(205 + o, 28, 46)} 60%, ${hsla(262 + o, 60, 52)} 80%, ${base} 100%)`,
       a: `radial-gradient(circle, ${hsla(252 + o, 100, 83, .4)}, ${hsla(252 + o, 100, 83, 0)} 70%)`,
       b: `radial-gradient(circle, ${hsla(285 + o, 90, 68, .38)}, ${hsla(285 + o, 90, 68, 0)} 70%)`,
-      c: `radial-gradient(circle, ${hsla(330 + o, 100, 72, .3)}, ${hsla(330 + o, 100, 72, 0)} 65%)`, d: `radial-gradient(circle, ${hsla(197 + o, 100, 62, .28)}, ${hsla(197 + o, 100, 62, 0)} 65%)`,
+      c: blend(330 + o, 100, 66, .5), d: blend(197 + o, 100, 58, .48), e: blend(30 + o, 100, 64, .4),
       nap: { base: hsla(249 + o, 55, 27), cols: [hsla(248 + o, 100, 74), hsla(330 + o, 100, 72), hsla(197 + o, 100, 59), hsla(29 + o, 100, 71)] },
       title: '#ffffff', sub: '#e2dcff', play: '#ffffff', playfg: base, glow: 'rgba(20,10,60,.45)',
       disc: [hsla(13 + o, 100, 55), hsla(330 + o, 100, 72), hsla(248 + o, 100, 74), hsla(197 + o, 100, 59), hsla(147 + o, 57, 43), hsla(63 + o, 68, 65), hsla(24 + o, 100, 62), hsla(260 + o, 50, 12)], discBase: base };
@@ -1931,12 +1942,12 @@ function coverAmb(style, pal, shift = 0) {
   if (style === 'thermique') {
     const b = [hsla(C[0], S[0], 86), hsla(C[1], S[1], 70), hsla(C[2], S[2], 60), hsla(C[3], Math.min(S[3], 60), 40), hsla(C[4], S[4], 68)];
     const band = `radial-gradient(ellipse at 50% 50%, ${b[0]} 0 12%, ${b[1]} 22%, ${b[2]} 32%, ${b[3]} 42%, ${b[4]} 52%, rgba(18,18,18,0) 68%)`;
-    return { base: '#121212', a: band, b: band, c: `radial-gradient(circle, ${hsla(C[1], S[1], 65, .2)}, ${hsla(C[1], S[1], 65, 0)} 65%)`, d: `radial-gradient(circle, ${hsla(C[2], S[2], 60, .15)}, ${hsla(C[2], S[2], 60, 0)} 65%)`, title: hsla(C[0], 85, 82), sub: hsla(C[0], 30, 75), play: hsla(C[0], 85, 82), playfg: '#121212', glow: hsla(C[0], 85, 70, .35) };
+    return { base: '#121212', a: band, b: band, c: blend(C[1], S[1], 62, .42), d: blend(C[2], S[2], 58, .34), e: blend(C[3], S[3], 55, .3), title: hsla(C[0], 85, 82), sub: hsla(C[0], 30, 75), play: hsla(C[0], 85, 82), playfg: '#121212', glow: hsla(C[0], 85, 70, .35) };
   }
   const base = hsla(bh, 40, 14);
   return { base, bg: `linear-gradient(180deg, ${base} 0%, ${hsla(C[0], Math.min(S[0], 70), 44)} 24%, ${hsla(C[1], Math.min(S[1], 65), 50)} 45%, ${hsla(C[2], Math.min(S[2], 45), 44)} 60%, ${hsla(C[3], Math.min(S[3], 65), 48)} 80%, ${base} 100%)`,
     a: `radial-gradient(circle, ${hsla(C[1], 100, 80, .4)}, ${hsla(C[1], 100, 80, 0)} 70%)`, b: `radial-gradient(circle, ${hsla(C[4], 90, 66, .38)}, ${hsla(C[4], 90, 66, 0)} 70%)`,
-    c: `radial-gradient(circle, ${hsla(C[2], 90, 66, .3)}, ${hsla(C[2], 90, 66, 0)} 65%)`, d: `radial-gradient(circle, ${hsla(C[3], 90, 62, .28)}, ${hsla(C[3], 90, 62, 0)} 65%)`,
+    c: blend(C[1], 95, 64, .5), d: blend(C[2], 90, 60, .48), e: blend(C[3], 90, 62, .4),
     title: '#ffffff', sub: hsla(C[0], 60, 88), play: '#ffffff', playfg: base, glow: 'rgba(10,6,30,.45)' };
 }
 function applyAmb(t) {
@@ -1956,7 +1967,7 @@ function applyAmb(t) {
   $('#amb .amb-a').style.background = P.a; $('#amb .amb-b').style.background = P.b;
   // Chrome : un second dégradé, décalé, apparaît et disparaît très lentement
   const P2 = pal ? coverAmb(A.style, pal, 28) : ambPalette(A.style, A.o + (A.style === 'chrome' ? 18 : 32));
-  $('#amb .amb-c').style.background = P.c || 'none'; $('#amb .amb-d').style.background = P.d || 'none';
+  for (const k of ['c', 'd', 'e']) { const el = $('#amb .amb-' + k); el.style.background = P[k] || 'none'; if (!el._anim) ambWander(el); }
   $('#amb .amb-bg').style.background = P2.bg || 'none';
 }
 function resetArt() {
@@ -2615,11 +2626,11 @@ function fitDeck() {
 window.addEventListener('resize', () => playerOpen && fitDeck());
 function openPlayer() {
   if (!current) return;
-  playerOpen = true; document.body.classList.add('player-open');
+  playerOpen = true; document.body.classList.add('player-open'); ambPlay(true);
   $('#player').classList.add('open'); $('#player').setAttribute('aria-hidden', 'false');
   fitDeck(); requestAnimationFrame(() => { fitDeck(); sizeWave(); renderTrim(); refreshMarquee(); }); setTimeout(() => { if (playerOpen) { fitDeck(); sizeWave(); renderTrim(); } }, 650);
 }
-function closePlayer() {
+function closePlayer() { ambPlay(false);
   if (wideDesk()) return;
   if (typeof dbMode !== 'undefined' && dbMode) setDbMode(false);
   if (typeof closeSheet === 'function') closeSheet();
