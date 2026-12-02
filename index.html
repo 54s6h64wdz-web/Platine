@@ -715,7 +715,7 @@ html:has(#player.open){background:var(--amb-base,#0f0f10)}
     <div class="m-head"><button class="pill ghost" id="eCancel">Annuler</button><b>Modifier</b><button class="pill accent" id="eSave">OK</button></div>
     <div class="e-cover-row">
       <div class="e-cover" id="eCover"></div>
-      <div><button class="pill" id="eCoverBtn">Choisir une pochette</button><button class="link" id="eCoverDel">Retirer la pochette</button></div>
+      <div><button class="pill" id="eCoverBtn">Choisir une pochette</button><button class="link" id="eCoverDel">Retirer la pochette</button><p class="hint" style="margin:4px 2px 0">Vaut pour toutes les versions du projet.</p></div>
     </div>
     <label>Titre<input id="eTitle" autocomplete="off"></label>
     <label>Artiste<input id="eArtist" autocomplete="off"></label>
@@ -862,7 +862,7 @@ window.addEventListener('unhandledrejection', e => { const r = e.reason; dlog('E
   document.addEventListener('visibilitychange', () => { try { localStorage.setItem('platine.vis', document.visibilityState); } catch (e) {} });
 })();
 /* Numéro de build : à augmenter à chaque mise à jour (et le même dans sw.js) */
-const BUILD = { n: 52, version: '4.9.0', date: '02/12/2026' };
+const BUILD = { n: 53, version: '4.9.1', date: '03/12/2026' };
 dlog('info', `Démarrage build ${BUILD.n} · ${navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 120)} · écran ${screen.width}×${screen.height}`);
 /* =========================================================
    Platine — lecteur audio perso pour beatmakers (PWA)
@@ -971,6 +971,19 @@ async function audioBlob(t) {
 let current = null, dbMode = null;   // dbMode : choix du downbeat en cours
 const audioURLs = new Map();   // id -> blob: URL du son
 const coverURLs = new Map();   // id -> blob: URL de la pochette
+/* Une pochette vaut pour tout le projet : un son sans pochette prend celle d'une de ses versions */
+let prodOf = null, prodOfSrc = null;
+function groupOf(t) {
+  const P = prods(); if (P !== prodOfSrc) { prodOf = new Map(); for (const g of P) for (const u of g.list) prodOf.set(u.id, g); prodOfSrc = P; }
+  return prodOf.get(t.id) || null;
+}
+function coverOf(t) {
+  if (!t) return null;
+  const own = coverURLs.get(t.id); if (own) return own;
+  const g = groupOf(t); if (!g || g.list.length < 2) return null;
+  const w = (coverURLs.has(g.main.id) ? g.main : g.list.find(u => coverURLs.has(u.id)));
+  return w ? coverURLs.get(w.id) : null;
+}
 let currentFile = null;        // fichier prêt pour le bouton Partager
 let repeatMode = 'off';        // off | all | one
 let playerOpen = false;
@@ -1870,14 +1883,14 @@ function paint(el, html, key) {
   el.innerHTML = html; el._html = html; el._key = key;
 }
 function coverCSS(t) {
-  const u = coverURLs.get(t.id);
+  const u = coverOf(t);
   if (u) return `url('${u}')`;
   const k = artKey(t), a = artURLs.get(k);
   if (a) return `url('${a}')`;
   queueArt(k);
   return `linear-gradient(135deg,hsl(${t.hue} 45% 30%),hsl(${(t.hue + 45) % 360} 50% 18%))`;
 }
-const artAttr = t => coverURLs.has(t.id) ? '' : ` data-art="${esc(artKey(t))}"`;
+const artAttr = t => coverOf(t) ? '' : ` data-art="${esc(artKey(t))}"`;
 function squareImage(file, size = 700) {
   return new Promise((res, rej) => {
     const u = URL.createObjectURL(file), img = new Image();
@@ -2020,8 +2033,8 @@ function renderLibrary() {
     const playing = cur && E.playing;
     const dur = it.list.reduce((s, t) => s + (t.duration || 0), 0);
     const artK = isProd ? artKey(it.main) : 'art:projet:' + it.name;
-    const cov = isProd ? (coverURLs.has(it.main.id) ? `url('${coverURLs.get(it.main.id)}')` : (artURLs.has(artK) ? `url('${artURLs.get(artK)}')` : (queueArt(artK), gradient(hashHue(it.name))))) : groupCover(it.list, it.name);
-    const hasOwn = isProd ? coverURLs.has(it.main.id) : it.list.some(t => coverURLs.has(t.id));
+    const cov = isProd ? (coverOf(it.main) ? `url('${coverOf(it.main)}')` : (artURLs.has(artK) ? `url('${artURLs.get(artK)}')` : (queueArt(artK), gradient(hashHue(it.name))))) : groupCover(it.list, it.name);
+    const hasOwn = isProd ? !!coverOf(it.main) : it.list.some(t => coverURLs.has(t.id));
     const sub = isProd ? (it.list.length > 1 ? `${it.list.length} versions` : fmt(it.main.duration)) : `${it.smart ? '<span class="tag">AUTO</span>' : ''}${it.list.length} son${it.list.length > 1 ? 's' : ''}${dur ? ' · ' + fmt(dur) : ''}`;
     if (isProd) {
       const n = it.list.length, m = it.main, key = it.list.map(t => t.key).find(Boolean);
@@ -2511,7 +2524,7 @@ function renderPlayer() {
   applyAmb(t);
   $('#pTitle').textContent = PI ? PI.name : workTitle(t);
   $('#pArtist').textContent = [PI ? PI.version : '', artistOf(t), t.project].filter(Boolean).join(' · ') || ' ';
-  $('#discLabel').style.backgroundImage = coverCSS(t); $('#discLabel').dataset.art = coverURLs.has(t.id) ? '' : artKey(t);
+  $('#discLabel').style.backgroundImage = coverCSS(t); $('#discLabel').dataset.art = coverOf(t) ? '' : artKey(t);
   $('#tDur').textContent = fmt(t.duration);
   renderChips();
   renderLoopUI();
@@ -3470,7 +3483,7 @@ requestAnimationFrame(frame);
 function updateMini() {
   if (!current) return;
   $('#mini').classList.remove('off');
-  $('#miniCover').style.backgroundImage = coverCSS(current); $('#miniCover').dataset.art = coverURLs.has(current.id) ? '' : artKey(current);
+  $('#miniCover').style.backgroundImage = coverCSS(current); $('#miniCover').dataset.art = coverOf(current) ? '' : artKey(current);
   $('#miniTitle').textContent = current.title;
   { const PI = prodInfo(current); $('#miniTitle').textContent = PI ? `${PI.name} · ${PI.version}` : workTitle(current); }
   $('#miniArtist').textContent = [artistOf(current), current.project && current.project !== IMPORTS ? current.project : ''].filter(Boolean).join(' • ') || fmt(current.duration);
@@ -3479,7 +3492,7 @@ function updateMini() {
 /* ---------- Écran verrouillé / Centre de contrôle ---------- */
 function updateMediaSession() {
   if (!('mediaSession' in navigator) || !current) return;
-  const art = coverURLs.get(current.id);
+  const art = coverOf(current);
   try {
     navigator.mediaSession.metadata = new MediaMetadata({
       title: workTitle(current), artist: artistOf(current), album: current.project || 'Platine',
@@ -3526,6 +3539,7 @@ $('#coverInput').onchange = async e => {
 $('#eCoverDel').onclick = () => { pendingCover = null; $('#eCover').style.backgroundImage = `linear-gradient(135deg,hsl(${editing.hue} 72% 72%),hsl(${(editing.hue + 45) % 360} 62% 52%))`; };
 $('#eSave').onclick = async () => {
   const t = editing; if (!t) return;
+  const grp = (groupOf(t) || { list: [t] }).list;           // la pochette s'applique à toutes les versions du projet
   t.title = $('#eTitle').value.trim() || t.title;
   t.artist = $('#eArtist').value.trim();
   const hadBpm = !!ownBpm(t);
@@ -3533,6 +3547,12 @@ $('#eSave').onclick = async () => {
   if (!hadBpm && bpmOf(t)) t.loop = { ...LOOP_DEFAULT, ...(t.loop || {}), on: true };
   t.project = $('#eProject').value.trim() || IMPORTS;
   if (t.artist) localStorage.setItem('platine.artist', t.artist);
+  if (pendingCover !== undefined) {
+    for (const u of grp) if (u !== t && u.hasCover) {          // une seule pochette pour le projet
+      await blobDel('cover:' + u.id); u.hasCover = false;
+      if (coverURLs.has(u.id)) URL.revokeObjectURL(coverURLs.get(u.id)); coverURLs.delete(u.id); await dbPut(u);
+    }
+  }
   if (pendingCover instanceof Blob) {
     await blobPut('cover:' + t.id, pendingCover); t.hasCover = true;
     if (coverURLs.has(t.id)) URL.revokeObjectURL(coverURLs.get(t.id));
