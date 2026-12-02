@@ -880,7 +880,7 @@ window.addEventListener('unhandledrejection', e => { const r = e.reason; dlog('E
   document.addEventListener('visibilitychange', () => { try { localStorage.setItem('platine.vis', document.visibilityState); } catch (e) {} });
 })();
 /* Numéro de build : à augmenter à chaque mise à jour (et le même dans sw.js) */
-const BUILD = { n: 55, version: '5.0.1', date: '03/12/2026' };
+const BUILD = { n: 56, version: '5.0.2', date: '03/12/2026' };
 dlog('info', `Démarrage build ${BUILD.n} · ${navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 120)} · écran ${screen.width}×${screen.height}`);
 /* =========================================================
    Platine — lecteur audio perso pour beatmakers (PWA)
@@ -3250,6 +3250,7 @@ const ACCENT = getComputedStyle(document.documentElement).getPropertyValue('--ac
 const REV_COLOR = '#3b82f6';
 let viewSpan = null, spanTarget = null;          // secondes visibles (null = automatique)
 let dragView = null;                              // temps affiché au centre pendant un glissement
+let waveTouched = () => false;                     // un doigt est-il posé sur la forme d'onde ?
 const fine = new Map();                           // forme d'onde détaillée (100 points / s) par son
 function finePeaks(buf) {
   const hop = Math.round(buf.sampleRate / 100), n = Math.ceil(buf.length / hop), out = new Float32Array(n);
@@ -3381,6 +3382,7 @@ function drawOverview(ct, span, dur, LI) {
 (() => {
   const box = $('#waveBox'), pts = new Map();
   let g = null;   // geste en cours
+  waveTouched = () => pts.size > 0;
   const W = () => box.getBoundingClientRect().width;
   const timeAtX = x => { const r = box.getBoundingClientRect(); return (dragView != null ? dragView : dbMode ? dbMode.cand : E.time()) + (x - r.left - r.width / 2) / r.width * spanNow(); };
   box.addEventListener('pointerdown', e => {
@@ -3388,7 +3390,7 @@ function drawOverview(ct, span, dur, LI) {
     box.setPointerCapture(e.pointerId);
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pts.size === 2) {                                   // pincement : zoom
-      if (g && g.type === 'scratch') endScratch(g);
+      if (g && (g.type === 'scratch' || g.type === 'drag')) endScratch(g);   // un 2e doigt pendant un glissement : on termine le glissement d'abord
       const [p, q] = [...pts.values()];
       g = { type: 'pinch', d0: Math.hypot(p.x - q.x, p.y - q.y) || 1, s0: spanNow() };
       if (!viewSpan) viewSpan = spanNow();
@@ -3436,7 +3438,7 @@ function drawOverview(ct, span, dur, LI) {
     } else endScratch(g);
     g = null;
   };
-  box.addEventListener('pointerup', up); box.addEventListener('pointercancel', up);
+  box.addEventListener('pointerup', up); box.addEventListener('pointercancel', up); box.addEventListener('lostpointercapture', up);
 
   // vue d'ensemble : se déplacer dans le morceau
   let ovDrag = false, lastSeek = 0;
@@ -3444,7 +3446,7 @@ function drawOverview(ct, span, dur, LI) {
   ov.addEventListener('pointerdown', e => { if (!current) return; ov.setPointerCapture(e.pointerId); ovDrag = true; seeking = true; seekT = ovTime(e); });
   ov.addEventListener('pointermove', e => { if (!ovDrag) return; seekT = ovTime(e); const now = performance.now(); if (now - lastSeek > 80) { lastSeek = now; } });
   const ovUp = () => { if (!ovDrag) return; ovDrag = false; seeking = false; E.seek(seekT); updatePosition(); };
-  ov.addEventListener('pointerup', ovUp); ov.addEventListener('pointercancel', ovUp);
+  ov.addEventListener('pointerup', ovUp); ov.addEventListener('pointercancel', ovUp); ov.addEventListener('lostpointercapture', ovUp);
 })();
 
 /* ---------- Easter egg : jouer avec le disque ----------
@@ -3503,6 +3505,7 @@ function frame(now) {
   if (!discHeld) angle = (angle + vel * dt) % 360;
   if (playerOpen) {
     if (current) { ovAnimate(dt); if (trimDrag) trimDrag.tick(dt); }
+    if (dragView != null && !waveTouched()) dragView = null;   // filet de sécurité : la vue ne reste jamais figée
     ambTick(dt);
     $('#disc').style.transform = `rotate(${angle}deg)`;
     drawWave();
