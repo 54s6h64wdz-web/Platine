@@ -880,7 +880,7 @@ window.addEventListener('unhandledrejection', e => { const r = e.reason; dlog('E
   document.addEventListener('visibilitychange', () => { try { localStorage.setItem('platine.vis', document.visibilityState); } catch (e) {} });
 })();
 /* Numéro de build : à augmenter à chaque mise à jour (et le même dans sw.js) */
-const BUILD = { n: 54, version: '5.0.0', date: '03/12/2026' };
+const BUILD = { n: 55, version: '5.0.1', date: '03/12/2026' };
 dlog('info', `Démarrage build ${BUILD.n} · ${navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 120)} · écran ${screen.width}×${screen.height}`);
 /* =========================================================
    Platine — lecteur audio perso pour beatmakers (PWA)
@@ -1838,6 +1838,7 @@ function startGyro() {
     DeviceOrientationEvent.requestPermission().then(r => { if (r === 'granted') go(); }).catch(() => {});
   } else go();
 }
+$('#player').addEventListener('click', () => { if (!gyro.on && prefs.gyro !== false) startGyro(); });
 function stopGyro() { window.removeEventListener('deviceorientation', onOrient); gyro.on = false; gyro.beta = gyro.gamma = null; }
 function ambTick(dt) {
   if (reduceMotion) return;
@@ -4141,9 +4142,18 @@ $('#btnUpdate').onclick = forceUpdate;
   } catch (e) {}
   done();
 })();
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState !== 'visible') return;
+/* Retour dans l'app (elle était restée ouverte en arrière-plan) : si une nouvelle version
+   est sortie et que rien ne joue, on l'installe tout de suite au lieu d'attendre une vraie relance. */
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState !== 'visible') { hiddenAt = Date.now(); return; }
   checkUpdate();
+  if (hiddenAt && Date.now() - hiddenAt > 20000 && !E.playing && location.protocol.startsWith('http')) {
+    try {
+      const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' }), v = r.ok ? await r.json() : null;
+      if (v && v.build > BUILD.n && !E.playing) { toast(`Mise à jour vers le build ${v.build}…`, 0); return forceUpdate(true); }
+    } catch (e) {}
+  }
   if (navigator.serviceWorker) navigator.serviceWorker.getRegistration().then(r => r && r.update()).catch(() => {});
 });
 if (location.search.includes('v=')) history.replaceState(null, '', location.pathname);
