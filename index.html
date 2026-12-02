@@ -490,6 +490,14 @@ html:has(#player.open){background:var(--amb-base,#0f0f10)}
 #player .pb-edit svg{width:16px;height:16px}
 #player .t-btn.play{width:76px;height:76px}
 @media (max-height:760px){#player .p-meta h2{font-size:24px}#player .t-btn.play{width:64px;height:64px}}
+
+/* titre qui défile */
+#player #pTitle{white-space:nowrap;overflow:hidden;text-overflow:clip}
+#pTitle .mq{display:inline-block}
+#pTitle.marq{text-align:left;-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 18px,#000 calc(100% - 18px),transparent 100%);mask-image:linear-gradient(90deg,transparent 0,#000 18px,#000 calc(100% - 18px),transparent 100%)}
+#pTitle.marq .mq{display:inline-flex;gap:48px;padding-left:18px;animation:marq var(--md,10s) linear infinite;will-change:transform}
+#player:not(.open) #pTitle .mq{animation-play-state:paused}
+@media (prefers-reduced-motion:reduce){#pTitle.marq .mq{animation:none}}
 </style>
 </head>
 <body>
@@ -880,7 +888,7 @@ window.addEventListener('unhandledrejection', e => { const r = e.reason; dlog('E
   document.addEventListener('visibilitychange', () => { try { localStorage.setItem('platine.vis', document.visibilityState); } catch (e) {} });
 })();
 /* Numéro de build : à augmenter à chaque mise à jour (et le même dans sw.js) */
-const BUILD = { n: 56, version: '5.0.2', date: '03/12/2026' };
+const BUILD = { n: 57, version: '5.0.3', date: '03/12/2026' };
 dlog('info', `Démarrage build ${BUILD.n} · ${navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 120)} · écran ${screen.width}×${screen.height}`);
 /* =========================================================
    Platine — lecteur audio perso pour beatmakers (PWA)
@@ -2471,6 +2479,29 @@ audio.addEventListener('timeupdate', checkLoop);
 /* ---------- Écran du lecteur ---------- */
 /* Le disque prend la place qui reste : tout tient à l'écran, quelles que soient
    les marges de l'iPhone (encoche, barre d'accueil) et la hauteur du titre. */
+/* Titre trop long : il défile en boucle, avec un fondu à gauche et à droite */
+function setMarquee(el, text, force) {
+  if (!force && el._mqText === text) return;
+  el._mqText = text; el.classList.remove('marq');
+  el.innerHTML = `<span class="mq">${esc(text)}</span>`;
+  requestAnimationFrame(() => {
+    if (el._mqText !== text) return;
+    const sp = el.firstChild, tw = sp.getBoundingClientRect().width;
+    if (!el.clientWidth || tw <= el.clientWidth + 1) return;
+    const w = tw + 48;                                        // texte + espace avant la reprise
+    el.innerHTML = `<span class="mq"><span>${esc(text)}</span><span aria-hidden="true">${esc(text)}</span></span>`;
+    el.style.setProperty('--mw', w.toFixed(1) + 'px');
+    const run = w / 34, pause = 2.2, dur = run + pause;               // ~34 px/s, puis 2,2 s de pause au début du tour
+    el.style.setProperty('--md', dur.toFixed(2) + 's');
+    let kf = document.getElementById('mqKF'); if (!kf) { kf = document.createElement('style'); kf.id = 'mqKF'; document.head.appendChild(kf); }
+    kf.textContent = `@keyframes marq{0%,${(pause / dur * 100).toFixed(1)}%{transform:translateX(0)}100%{transform:translateX(-${w.toFixed(1)}px)}}`;
+    el.classList.add('marq');
+  });
+}
+const refreshMarquee = () => { const el = $('#pTitle'); if (el._mqText) setMarquee(el, el._mqText, true); };
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(refreshMarquee);
+window.addEventListener('resize', () => { clearTimeout(refreshMarquee._t); refreshMarquee._t = setTimeout(refreshMarquee, 200); });
+
 function fitDeck() {
   const main = document.querySelector('.p-main'), deck = document.querySelector('.deck');
   if (!main || !main.clientHeight) return;
@@ -2490,7 +2521,7 @@ function openPlayer() {
   if (!current) return;
   playerOpen = true; document.body.classList.add('player-open'); startGyro();
   $('#player').classList.add('open'); $('#player').setAttribute('aria-hidden', 'false');
-  fitDeck(); requestAnimationFrame(() => { fitDeck(); sizeWave(); renderTrim(); }); setTimeout(() => { if (playerOpen) { fitDeck(); sizeWave(); renderTrim(); } }, 650);
+  fitDeck(); requestAnimationFrame(() => { fitDeck(); sizeWave(); renderTrim(); refreshMarquee(); }); setTimeout(() => { if (playerOpen) { fitDeck(); sizeWave(); renderTrim(); } }, 650);
 }
 function closePlayer() {
   if (wideDesk()) return;
@@ -2556,7 +2587,7 @@ function renderPlayer() {
   const t = current, s = t.settings;
   const PI = prodInfo(t);
   applyAmb(t);
-  $('#pTitle').textContent = PI ? PI.name : workTitle(t);
+  setMarquee($('#pTitle'), PI ? PI.name : workTitle(t));
   $('#pArtist').textContent = [PI ? PI.version : '', artistOf(t), t.project].filter(Boolean).join(' · ') || ' ';
   $('#discLabel').style.backgroundImage = coverCSS(t); $('#discLabel').dataset.art = coverOf(t) ? '' : artKey(t);
   $('#tDur').textContent = fmt(t.duration);
