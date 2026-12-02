@@ -12,11 +12,19 @@
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
 <title>Platine</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;700;800&display=swap">
 <style>
+@font-face{font-family:"Inter";font-weight:400;font-style:normal;font-display:swap;src:url(fonts/inter-400.woff) format("woff")}
+@font-face{font-family:"Inter";font-weight:500;font-style:normal;font-display:swap;src:url(fonts/inter-500.woff) format("woff")}
+@font-face{font-family:"Inter";font-weight:600;font-style:normal;font-display:swap;src:url(fonts/inter-600.woff) format("woff")}
+@font-face{font-family:"Inter";font-weight:700 900;font-style:normal;font-display:swap;src:url(fonts/inter-700.woff) format("woff")}
 :root{
   --bg:#0f0f10; --surface:#1a1a1c; --surface2:#242427; --line:#2e2e32;
   --text:#f4f4f5; --muted:#8c8c92; --accent:#ff6b35; --accent-soft:rgba(255,107,53,.16);
-  --mono:ui-monospace,"SF Mono",Menlo,monospace;
+  --mono:"Inter",-apple-system,system-ui,sans-serif;
+  --display:"Unbounded","Inter",-apple-system,system-ui,sans-serif;
   --sat:env(safe-area-inset-top,0px); --sab:env(safe-area-inset-bottom,0px);
   --ease:cubic-bezier(.22,1,.36,1);
   --rev:#3b82f6;
@@ -24,7 +32,7 @@
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 html{height:100%;background:var(--bg);overflow:hidden;overflow:clip}
 body{position:fixed;top:0;left:0;right:0;bottom:0;background:var(--bg);color:var(--text);overflow:hidden;overflow:clip;overscroll-behavior:none}
-body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter",system-ui,sans-serif;-webkit-font-smoothing:antialiased;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+body{font-family:"Inter",-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;-webkit-user-select:none;user-select:none;touch-action:manipulation}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 button:active{transform:scale(.96)}
 input,textarea{font:inherit;font-size:16px;color:var(--text);-webkit-user-select:text;user-select:text}
@@ -426,6 +434,30 @@ body.wide:not(.player-open) #library,body.wide:not(.player-open) #collection{rig
   .pb-left button{height:40px}
   .times{margin-top:4px}
 }
+
+/* ---------- Ambiances « grainy aura » : Aura, Thermique, Chrome ---------- */
+.lib-head h1{font-family:var(--display);font-weight:800;letter-spacing:-.01em;font-size:28px}
+.c-title h2{font-family:var(--display);font-weight:700;letter-spacing:0;font-size:20px}
+.p-meta h2{font-family:var(--display);font-weight:800;letter-spacing:0;font-size:26px;line-height:1.15;color:var(--amb-title,#fff)}
+#player{background:var(--amb-base,#15112a);--muted:rgba(255,255,255,.66);--surface:rgba(255,255,255,.11);--surface2:rgba(255,255,255,.15)}
+#player .psheet{--surface:#1c1a22;--surface2:#2a2731;--muted:#8c8c92}
+#player .p-top,#player .p-main{position:relative;z-index:1}
+#player .ov{background:rgba(0,0,0,.22)}
+#player .t-btn.play{background:var(--amb-play,#fff);color:var(--amb-playfg,#111);border-radius:50%;box-shadow:0 10px 30px var(--amb-glow,rgba(0,0,0,.3))}
+.amb{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:none;background:var(--amb-base,#15112a);transition:background .6s}
+.amb::after{content:"";position:absolute;inset:0;background-image:var(--grain,none);background-size:160px 160px;mix-blend-mode:overlay;opacity:.26}
+#player .chip.hot,#player .t-btn.small.on,#player .abtn.set{background:rgba(12,6,24,.42)}
+.amb i{position:absolute;left:50%;border-radius:50%;transition:opacity .6s}
+#player[data-amb=aura] .amb-a{top:38%;width:215vmin;height:215vmin;margin:-107.5vmin 0 0 -107.5vmin;animation:ambBreathe 9s ease-in-out infinite}
+#player[data-amb=aura] .amb-b{top:auto;bottom:-62vmin;width:135vmin;height:110vmin;margin-left:-82vmin}
+#player[data-amb=thermique] .amb-a{top:0;width:205vmin;height:160vmin;margin:-108vmin 0 0 -102.5vmin;animation:ambBreathe 10s ease-in-out infinite}
+#player[data-amb=thermique] .amb-b{top:100%;width:215vmin;height:165vmin;margin:-48vmin 0 0 -107.5vmin;animation:ambBreathe 12s ease-in-out infinite}
+#player[data-amb=chrome] .amb-a{top:52%;width:125vmin;height:125vmin;margin:-62.5vmin 0 0 -62.5vmin;animation:ambBreathe 9s ease-in-out infinite}
+#player[data-amb=chrome] .amb-b{top:auto;bottom:6%;width:88vmin;height:68vmin;margin-left:-85vmin}
+@keyframes ambBreathe{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
+#player:not(.open) .amb i{animation-play-state:paused}
+@media (prefers-reduced-motion:reduce){.amb i{animation:none}}
+.seg.amb4 button{font-size:13px}
 </style>
 </head>
 <body>
@@ -520,7 +552,8 @@ body.wide:not(.player-open) #library,body.wide:not(.player-open) #collection{rig
 </div>
 
 <!-- ===== Lecteur plein écran ===== -->
-<section id="player" aria-hidden="true">
+<section id="player" aria-hidden="true" data-amb="aura">
+  <div class="amb" id="amb" aria-hidden="true"><i class="amb-a"></i><i class="amb-b"></i></div>
   <div class="p-top" id="pTop">
     <button class="round" id="pClose" aria-label="Fermer">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
@@ -746,6 +779,9 @@ body.wide:not(.player-open) #library,body.wide:not(.player-open) #collection{rig
     <p class="hint">Pour les sons sans BPM dans le nom (affiché « ≈ »). Corrige-le avec ÷2, ×2 ou en le tapant dans Edit → Loop.</p>
     <label style="margin-bottom:6px">Downbeat par défaut</label>
     <div class="seg" id="stDown"><button data-d="start">Début du fichier</button><button data-d="auto">Détection auto</button></div>
+    <label style="margin:18px 0 6px">Ambiance du lecteur</label>
+    <div class="seg amb4" id="stAmb"><button data-a="random">Aléatoire</button><button data-a="aura">Aura</button><button data-a="thermique">Thermique</button><button data-a="chrome">Chrome</button></div>
+    <p class="hint" style="margin-top:6px">En aléatoire, chaque projet reçoit son ambiance et ses couleurs, toujours les mêmes, et toutes ses versions se ressemblent.</p>
     <label style="margin:18px 0 6px">Platine</label>
     <button class="ctl row" id="stDisc" style="width:100%;text-align:left"><span>Inertie, tape stop, vitesse max…</span><span style="color:var(--accent)">Régler ›</span></button>
     <label style="margin:18px 0 6px">Catégories affichées</label>
@@ -810,7 +846,7 @@ window.addEventListener('unhandledrejection', e => { const r = e.reason; dlog('E
   document.addEventListener('visibilitychange', () => { try { localStorage.setItem('platine.vis', document.visibilityState); } catch (e) {} });
 })();
 /* Numéro de build : à augmenter à chaque mise à jour (et le même dans sw.js) */
-const BUILD = { n: 49, version: '4.7.3', date: '27/11/2026' };
+const BUILD = { n: 50, version: '4.8.0', date: '02/12/2026' };
 dlog('info', `Démarrage build ${BUILD.n} · ${navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 120)} · écran ${screen.width}×${screen.height}`);
 /* =========================================================
    Platine — lecteur audio perso pour beatmakers (PWA)
@@ -1685,61 +1721,102 @@ function rng(seedStr) {
   let a = 2166136261; for (const c of String(seedStr)) { a ^= c.charCodeAt(0); a = Math.imul(a, 16777619); }
   return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 }
-function drawArt(seed, size = 320) {
-  const R = rng(seed), c = document.createElement('canvas'); c.width = c.height = size;
-  const g = c.getContext('2d'), S = size, pick = a => a[Math.floor(R() * a.length)];
-  const h = Math.floor(R() * 360), scheme = pick([[0, 30, 60], [0, 150, 180], [0, 40, 200], [0, -40, 140], [0, 180, 210]]);
-  const col = (dh, s, l, a = 1) => `hsla(${(h + dh + 360) % 360},${s}%,${l}%,${a})`;
-  const style = Math.floor(R() * 5);
-  // fond
-  const bg = g.createLinearGradient(0, 0, S * R(), S);
-  bg.addColorStop(0, col(scheme[0], 45 + R() * 30, 10 + R() * 14)); bg.addColorStop(1, col(scheme[1], 50 + R() * 30, 18 + R() * 20));
-  g.fillStyle = bg; g.fillRect(0, 0, S, S);
-  if (style === 0) {                         // halos lumineux
-    g.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < 6; i++) {
-      const x = R() * S, y = R() * S, r = S * (0.25 + R() * 0.5), rg = g.createRadialGradient(x, y, 0, x, y, r);
-      rg.addColorStop(0, col(pick(scheme), 75 + R() * 20, 45 + R() * 20, 0.55)); rg.addColorStop(1, col(pick(scheme), 70, 40, 0));
-      g.fillStyle = rg; g.fillRect(0, 0, S, S);
-    }
-  } else if (style === 1) {                  // arcs décentrés
-    const cx = S * (0.15 + R() * 0.7), cy = S * (0.15 + R() * 0.7);
-    for (let i = 0; i < 14; i++) {
-      g.beginPath(); g.lineWidth = S * (0.01 + R() * 0.06); g.strokeStyle = col(pick(scheme), 60 + R() * 35, 35 + R() * 40, 0.5 + R() * 0.5);
-      const a0 = R() * Math.PI * 2; g.arc(cx, cy, S * (0.08 + i * 0.07), a0, a0 + Math.PI * (0.4 + R() * 1.4)); g.stroke();
-    }
-  } else if (style === 2) {                  // éclats
-    for (let i = 0; i < 18; i++) {
-      g.beginPath(); g.fillStyle = col(pick(scheme), 55 + R() * 40, 30 + R() * 45, 0.35 + R() * 0.5);
-      const x = R() * S, y = R() * S, r = S * (0.1 + R() * 0.35); g.moveTo(x, y);
-      for (let k = 0; k < 2 + (R() * 3 | 0); k++) g.lineTo(x + (R() - 0.5) * r * 2, y + (R() - 0.5) * r * 2);
-      g.closePath(); g.fill();
-    }
-  } else if (style === 3) {                  // vagues
-    const n = 7 + (R() * 6 | 0), amp = S * (0.03 + R() * 0.08), fr = 1 + R() * 3, ph = R() * 6;
-    for (let i = 0; i < n; i++) {
-      g.beginPath(); g.fillStyle = col(pick(scheme), 55 + R() * 40, 25 + i / n * 50, 0.75);
-      const y0 = S * i / n; g.moveTo(0, S);
-      for (let x = 0; x <= S; x += 4) g.lineTo(x, y0 + Math.sin(x / S * Math.PI * 2 * fr + ph + i * 0.7) * amp);
-      g.lineTo(S, S); g.closePath(); g.fill();
-    }
-  } else {                                   // bandes diagonales + soleil
-    g.save(); g.translate(S / 2, S / 2); g.rotate(R() * Math.PI); g.translate(-S, -S);
-    for (let x = 0; x < S * 2; x += S * (0.04 + R() * 0.08)) { g.fillStyle = col(pick(scheme), 50 + R() * 40, 25 + R() * 45, 0.6); g.fillRect(x, 0, S * (0.02 + R() * 0.06), S * 2); }
-    g.restore();
-    const x = S * (0.2 + R() * 0.6), y = S * (0.2 + R() * 0.6), rg = g.createRadialGradient(x, y, 0, x, y, S * 0.3);
-    rg.addColorStop(0, col(scheme[2], 90, 70, 0.95)); rg.addColorStop(0.6, col(scheme[2], 90, 55, 0.6)); rg.addColorStop(1, col(scheme[2], 90, 50, 0));
+/* ---------- Ambiances : Aura, Thermique, Chrome ----------
+   En « Aléatoire », chaque projet reçoit une ambiance et un décalage de teinte
+   calculés à partir de son nom : toujours les mêmes, et partagés par ses versions.
+   Le fond du lecteur et le disque généré utilisent la même palette.            */
+const AMB_STYLES = ['aura', 'thermique', 'chrome'];
+function hashStr(x) { let a = 2166136261; for (const c of String(x)) { a ^= c.charCodeAt(0); a = Math.imul(a, 16777619); } return a >>> 0; }
+const hsla = (h, s, l, a = 1) => `hsla(${((Math.round(h) % 360) + 360) % 360},${s}%,${l}%,${a})`;
+function projKey(t) { let k = ''; try { k = vKey(t); } catch (e) {} return k || (t.fileName || t.title || t.id); }
+function ambFor(proj) {
+  const h = hashStr('amb:' + proj);
+  const style = AMB_STYLES.includes(prefs.amb) ? prefs.amb : AMB_STYLES[h % 3];
+  const o = style === 'thermique' ? ((h >>> 5) % 41) - 20 : ((h >>> 5) % 81) - 40;
+  return { style, o };
+}
+function ambPalette(style, o) {
+  if (style === 'thermique') {
+    const b = [hsla(193 + o, 100, 89), hsla(242 + o, 100, 76), hsla(5 + o, 100, 64), hsla(113 + o, 45, 42), hsla(247 + o, 100, 71)];
+    const band = `radial-gradient(ellipse at 50% 50%, ${b[0]} 0 12%, ${b[1]} 22%, ${b[2]} 32%, ${b[3]} 42%, ${b[4]} 52%, rgba(18,18,18,0) 68%)`;
+    return { base: '#121212', a: band, b: band, title: '#d4ef6f', play: '#d4ef6f', playfg: '#121212', glow: 'rgba(212,239,111,.35)',
+      disc: [b[0], b[1], b[2], b[3], '#2b2b2b', b[4]], discBase: '#1a1a1a' };
+  }
+  if (style === 'chrome') {
+    const base = hsla(252 + o, 40, 15);
+    return { base, bg: `linear-gradient(180deg, ${base} 0%, ${hsla(247 + o, 65, 54)} 22%, ${hsla(249 + o, 60, 60)} 45%, ${hsla(200 + o, 30, 51)} 58%, ${hsla(262 + o, 66, 60)} 78%, ${base} 100%)`,
+      a: `radial-gradient(circle, ${hsla(252 + o, 100, 83, .55)}, ${hsla(252 + o, 100, 83, 0)} 70%)`,
+      b: `radial-gradient(circle, ${hsla(285 + o, 100, 72, .5)}, ${hsla(285 + o, 100, 72, 0)} 70%)`,
+      title: '#ffffff', play: '#ffffff', playfg: base, glow: 'rgba(20,10,60,.45)',
+      disc: [hsla(13 + o, 100, 55), hsla(330 + o, 100, 72), hsla(248 + o, 100, 74), hsla(197 + o, 100, 59), hsla(147 + o, 57, 43), hsla(63 + o, 68, 65), hsla(24 + o, 100, 62), hsla(260 + o, 50, 12)], discBase: base };
+  }
+  const base = hsla(250 + o, 43, 12);
+  return { base,
+    a: `radial-gradient(circle, ${hsla(250 + o, 43, 12, 0)} 0 17%, ${hsla(245 + o, 100, 72, .75)} 24%, ${hsla(135 + o, 46, 45, .6)} 31%, ${hsla(5 + o, 100, 66, .5)} 38%, ${hsla(192 + o, 100, 79, .55)} 45%, ${hsla(248 + o, 84, 63, .7)} 54%, ${hsla(250 + o, 43, 12, 0)} 68%)`,
+    b: `radial-gradient(circle, ${hsla(262 + o, 100, 72, .6)}, ${hsla(262 + o, 100, 72, 0)} 70%)`,
+    title: hsla(248 + o, 100, 91), play: hsla(248 + o, 100, 91), playfg: base, glow: hsla(250 + o, 100, 75, .45),
+    disc: [[hsla(192 + o, 100, 92), 0], [hsla(192 + o, 100, 92), .06], [hsla(245 + o, 100, 76), .18], [hsla(135 + o, 46, 45), .31], [hsla(5 + o, 100, 66), .45], [hsla(255 + o, 100, 74), .6], [hsla(250 + o, 55, 27), .78], [hsla(250 + o, 55, 20), 1]], discBase: base };
+}
+let ambKeyCur = '';
+function applyAmb(t) {
+  const A = ambFor(projKey(t)), k = A.style + A.o;
+  if (k === ambKeyCur) return; ambKeyCur = k;
+  const P = ambPalette(A.style, A.o), pl = $('#player');
+  pl.dataset.amb = A.style;
+  pl.style.setProperty('--amb-base', P.base); pl.style.setProperty('--amb-title', P.title);
+  pl.style.setProperty('--amb-play', P.play); pl.style.setProperty('--amb-playfg', P.playfg); pl.style.setProperty('--amb-glow', P.glow);
+  $('#amb').style.background = P.bg || P.base;
+  $('#amb .amb-a').style.background = P.a; $('#amb .amb-b').style.background = P.b;
+}
+// grain de pellicule : une petite tuile de bruit, posée en « overlay » sur le fond du lecteur
+(function makeGrain() {
+  try {
+    const c = document.createElement('canvas'); c.width = c.height = 160;
+    const g = c.getContext('2d'), img = g.createImageData(160, 160), d = img.data;
+    for (let i = 0; i < d.length; i += 4) { const v = Math.random() * 255 | 0; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; }
+    g.putImageData(img, 0, 0);
+    c.toBlob(b => { if (b) document.documentElement.style.setProperty('--grain', `url('${URL.createObjectURL(b)}')`); });
+  } catch (e) {}
+})();
+function resetArt() {
+  for (const u of artURLs.values()) URL.revokeObjectURL(u);
+  artURLs.clear(); artQueued.clear(); artQueue.length = 0; ambKeyCur = '';
+}
+
+function drawArt(seed, size = 360) {
+  const sd = String(seed).replace(/^art:/, ''), cut = sd.indexOf('|');
+  const proj = cut >= 0 ? sd.slice(0, cut) : sd, file = cut >= 0 ? sd.slice(cut + 1) : sd;
+  const A = ambFor(proj), P = ambPalette(A.style, A.o), R = rng(file);
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const g = c.getContext('2d'), S = size;
+  const cx = S * (0.36 + R() * 0.16), cy = S * (0.32 + R() * 0.16);
+  g.fillStyle = P.discBase; g.fillRect(0, 0, S, S);
+  let soft = 8;
+  if (A.style === 'thermique') {                       // anneaux « caméra thermique » décentrés
+    const rg = g.createRadialGradient(cx, cy, 0, cx, cy, S * 1.05), cols = P.disc, n = cols.length * 3;
+    for (let k = 0; k <= n; k++) rg.addColorStop(k / n, cols[k % cols.length]);
+    g.fillStyle = rg; g.fillRect(0, 0, S, S); soft = 6;
+  } else if (A.style === 'chrome' && g.createConicGradient) {   // chrome iridescent
+    const cg = g.createConicGradient(R() * Math.PI * 2, S * (0.45 + R() * 0.1), S * (0.45 + R() * 0.1)), cols = P.disc;
+    cols.forEach((col, k) => cg.addColorStop(k / cols.length, col)); cg.addColorStop(1, cols[0]);
+    g.fillStyle = cg; g.fillRect(0, 0, S, S); soft = 3;
+  } else {                                             // aura : halo concentrique décentré
+    const rg = g.createRadialGradient(cx, cy, 0, cx, cy, S * 0.95);
+    const stops = A.style === 'aura' ? P.disc : ambPalette('aura', A.o).disc;
+    stops.forEach(([col, st]) => rg.addColorStop(st, col));
     g.fillStyle = rg; g.fillRect(0, 0, S, S);
   }
-  g.globalCompositeOperation = 'source-over';
-  // repère asymétrique (on voit le disque tourner) + grain
-  g.fillStyle = 'rgba(255,255,255,.85)'; g.beginPath(); g.arc(S * (0.72 + R() * 0.12), S * (0.18 + R() * 0.1), S * 0.025, 0, Math.PI * 2); g.fill();
+  // flou doux : on réduit puis on agrandit
+  const sm = document.createElement('canvas'); sm.width = sm.height = Math.max(8, Math.round(S / soft));
+  sm.getContext('2d').drawImage(c, 0, 0, sm.width, sm.height);
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(sm, 0, 0, S, S);
+  // grain
   const img = g.getImageData(0, 0, S, S), d = img.data;
-  for (let i = 0; i < d.length; i += 4) { const n = (R() - 0.5) * 22; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
+  for (let i = 0; i < d.length; i += 4) { const n = (R() - 0.5) * 30; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
   g.putImageData(img, 0, 0);
-  return new Promise(res => c.toBlob(b => res(URL.createObjectURL(b)), 'image/jpeg', 0.82));
+  return new Promise(res => c.toBlob(b => res(URL.createObjectURL(b)), 'image/jpeg', 0.86));
 }
-function artKey(t) { return 'art:' + (t.fileName || t.title || t.id); }
+function artKey(t) { return 'art:' + projKey(t) + '|' + (t.fileName || t.title || t.id); }
 function queueArt(key) {
   if (artURLs.has(key) || artQueued.has(key)) return;
   artQueued.add(key); artQueue.push(key);
@@ -1914,7 +1991,7 @@ function renderLibrary() {
     const cur = isProd ? !!(current && it.list.includes(current)) : sameSrc(queueSrc, it);
     const playing = cur && E.playing;
     const dur = it.list.reduce((s, t) => s + (t.duration || 0), 0);
-    const artK = isProd ? (it.list.length > 1 ? 'art:prod:' + it.name.toLowerCase() : artKey(it.main)) : 'art:projet:' + it.name;
+    const artK = isProd ? artKey(it.main) : 'art:projet:' + it.name;
     const cov = isProd ? (coverURLs.has(it.main.id) ? `url('${coverURLs.get(it.main.id)}')` : (artURLs.has(artK) ? `url('${artURLs.get(artK)}')` : (queueArt(artK), gradient(hashHue(it.name))))) : groupCover(it.list, it.name);
     const hasOwn = isProd ? coverURLs.has(it.main.id) : it.list.some(t => coverURLs.has(t.id));
     const sub = isProd ? (it.list.length > 1 ? `${it.list.length} versions` : fmt(it.main.duration)) : `${it.smart ? '<span class="tag">AUTO</span>' : ''}${it.list.length} son${it.list.length > 1 ? 's' : ''}${dur ? ' · ' + fmt(dur) : ''}`;
@@ -2403,6 +2480,7 @@ function renderPlayer() {
   if (!current) return;
   const t = current, s = t.settings;
   const PI = prodInfo(t);
+  applyAmb(t);
   $('#pTitle').textContent = PI ? PI.name : workTitle(t);
   $('#pArtist').textContent = [PI ? PI.version : '', artistOf(t), t.project].filter(Boolean).join(' · ') || ' ';
   $('#discLabel').style.backgroundImage = coverCSS(t); $('#discLabel').dataset.art = coverURLs.has(t.id) ? '' : artKey(t);
@@ -3468,7 +3546,7 @@ async function deleteTrack(t, byHand) {
 /* ---------- Paramètres ---------- */
 const AB4_DEFAULT = true;   // boucle A·B : longueur en multiples de 4 mesures
 const DISC_DEFAULT = { cap: 1.9, fling: 0.4, tapeStop: 0.26, torque: 3, brake: 3, ease: 0 };   // réglages choisis par Mounir   // réglages de la platine
-const PREF_DEFAULT = { autoNorm: true, loopDefault: true, downDefault: 'start', tabs: { prods: true, folders: true, all: true, playlists: true }, disc: { ...DISC_DEFAULT } };
+const PREF_DEFAULT = { amb: 'random', autoNorm: true, loopDefault: true, downDefault: 'start', tabs: { prods: true, folders: true, all: true, playlists: true }, disc: { ...DISC_DEFAULT } };
 let prefs = { ...PREF_DEFAULT };
 try { const sv = JSON.parse(localStorage.getItem('platine.prefs') || '{}'); prefs = { ...PREF_DEFAULT, ...sv, tabs: { ...PREF_DEFAULT.tabs, ...(sv.tabs || {}) }, disc: { ...DISC_DEFAULT, ...(sv.disc || {}) } }; } catch (e) {}
 function savePrefs() { try { localStorage.setItem('platine.prefs', JSON.stringify(prefs)); } catch (e) {} }
@@ -3480,6 +3558,7 @@ function renderSettings() {
   $('#stLoop').classList.toggle('on', prefs.loopDefault);
   $('#stAutoBpm').classList.toggle('on', prefs.autoBpm !== false);
   document.querySelectorAll('#stDown button').forEach(b => b.classList.toggle('on', b.dataset.d === prefs.downDefault));
+  document.querySelectorAll('#stAmb button').forEach(b => b.classList.toggle('on', b.dataset.a === (prefs.amb || 'random')));
   renderSyncLog(); renderDlog();
   $('#stVersion').textContent = `Platine v${BUILD.version} · build ${BUILD.n} · ${BUILD.date}`;
   const TL = { prods: ['Projets', 'tes prods, versions regroupées'], folders: ['Dossiers', 'tes dossiers synchronisés'], all: ['Tous', 'tous les sons, recherche et tri'], playlists: ['Playlists', 'manuelles et intelligentes'] };
@@ -3512,6 +3591,11 @@ $('#stLoop').onclick = () => { prefs.loopDefault = !prefs.loopDefault; savePrefs
 $('#stAutoBpm').onclick = () => { prefs.autoBpm = prefs.autoBpm === false; savePrefs(); renderSettings(); resetVersionCache(); renderAll(); if (current) { applyLoop(); renderPlayer(); } if (prefs.autoBpm !== false) bpmQueue(); };
 $('#stDown').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; prefs.downDefault = b.dataset.d; savePrefs(); renderSettings(); });
 $('#stUpdate').onclick = () => forceUpdate();
+$('#stAmb').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  prefs.amb = b.dataset.a; savePrefs(); renderSettings();
+  resetArt(); renderAll(); if (current) { renderPlayer(); updateMini(); }
+});
 
 /* ---------- Partage (WhatsApp, AirDrop…) ----------
    Les fichiers sont préparés à l'avance : iOS n'autorise le partage

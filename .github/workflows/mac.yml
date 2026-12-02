@@ -20,7 +20,7 @@ jobs:
         run: |
           mkdir -p mac/web
           cp index.html manifest.webmanifest scratch-worklet.js regle.html mac/web/
-          cp -r icons mac/web/
+          cp -r icons fonts mac/web/
       - name: Construction
         working-directory: mac
         env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
