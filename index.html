@@ -466,13 +466,13 @@ html:has(#player.open){background:var(--amb-base,#0f0f10)}
 /* Fond vivant : les nappes dérivent lentement, se déforment et changent de teinte.
    Uniquement des transformations et des filtres de calque (calculés par le GPU, rien n'est redessiné). */
 #player .amb i{will-change:transform,filter}
-#player[data-amb=thermique] .amb-a{top:0;width:205vmin;height:150vmin;margin:-112vmin 0 0 -102.5vmin;animation:ambDriftA 26s ease-in-out infinite,ambHue 38s ease-in-out infinite}
-#player[data-amb=thermique] .amb-b{top:100%;width:215vmin;height:155vmin;margin:-40vmin 0 0 -107.5vmin;animation:ambDriftB 31s ease-in-out infinite,ambHue2 44s ease-in-out infinite}
-#player[data-amb=chrome] .amb-a{top:52%;width:125vmin;height:125vmin;margin:-62.5vmin 0 0 -62.5vmin;animation:ambFloatC 41s ease-in-out infinite,ambHue 37s ease-in-out infinite}
-#player[data-amb=chrome] .amb-b{top:auto;bottom:6%;width:88vmin;height:68vmin;margin-left:-85vmin;animation:ambFloatD 35s ease-in-out infinite,ambHue2 47s ease-in-out infinite}
+#player[data-amb=thermique] .amb-a{top:0;width:205vmin;height:150vmin;margin:-112vmin 0 0 -102.5vmin;animation:ambDriftA 13s ease-in-out infinite,ambHue 19s ease-in-out infinite}
+#player[data-amb=thermique] .amb-b{top:100%;width:215vmin;height:155vmin;margin:-40vmin 0 0 -107.5vmin;animation:ambDriftB 15.5s ease-in-out infinite,ambHue2 22s ease-in-out infinite}
+#player[data-amb=chrome] .amb-a{top:52%;width:125vmin;height:125vmin;margin:-62.5vmin 0 0 -62.5vmin;animation:ambFloatC 20.5s ease-in-out infinite,ambHue 18.5s ease-in-out infinite}
+#player[data-amb=chrome] .amb-b{top:auto;bottom:6%;width:88vmin;height:68vmin;margin-left:-85vmin;animation:ambFloatD 17.5s ease-in-out infinite,ambHue2 23.5s ease-in-out infinite}
 /* trois calques de couleur en mode « Écran » qui errent au hasard : là où ils se croisent, les couleurs se mélangent */
 #player .amb i.amb-c,#player .amb i.amb-d,#player .amb i.amb-e{top:46%;width:120vmin;height:120vmin;margin:-60vmin 0 0 -60vmin;mix-blend-mode:screen;transition:opacity 1.2s}
-#player .amb i.amb-bg{left:0;top:0;right:0;bottom:0;width:auto;height:auto;margin:0;border-radius:0;opacity:0;animation:ambFade 46s ease-in-out infinite}
+#player .amb i.amb-bg{left:0;top:0;right:0;bottom:0;width:auto;height:auto;margin:0;border-radius:0;opacity:0;animation:ambFade 23s ease-in-out infinite}
 @keyframes ambDriftA{0%,100%{transform:translate3d(0,0,0) rotate(0deg) scale(1)}33%{transform:translate3d(7vmin,3vmin,0) rotate(6deg) scale(1.06)}66%{transform:translate3d(-6vmin,2vmin,0) rotate(-5deg) scale(.97)}}
 @keyframes ambDriftB{0%,100%{transform:translate3d(0,0,0) rotate(0deg) scale(1)}40%{transform:translate3d(-8vmin,-3vmin,0) rotate(-7deg) scale(1.05)}75%{transform:translate3d(5vmin,-1vmin,0) rotate(4deg) scale(.98)}}
 @keyframes ambFloatC{0%,100%{transform:translate3d(-22vmin,-18vmin,0) scale(1)}25%{transform:translate3d(18vmin,-6vmin,0) scale(1.15)}50%{transform:translate3d(10vmin,24vmin,0) scale(.9)}75%{transform:translate3d(-16vmin,14vmin,0) scale(1.1)}}
@@ -964,7 +964,7 @@ window.addEventListener('unhandledrejection', e => { const r = e.reason; dlog('E
   document.addEventListener('visibilitychange', () => { try { localStorage.setItem('platine.vis', document.visibilityState); } catch (e) {} });
 })();
 /* Numéro de build : à augmenter à chaque mise à jour (et le même dans sw.js) */
-const BUILD = { n: 63, version: '5.2.1', date: '03/12/2026' };
+const BUILD = { n: 64, version: '5.2.2', date: '03/12/2026' };
 dlog('info', `Démarrage build ${BUILD.n} · ${navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 120)} · écran ${screen.width}×${screen.height}`);
 /* =========================================================
    Platine — lecteur audio perso pour beatmakers (PWA)
@@ -979,7 +979,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const fmt = t => { if (!isFinite(t) || t < 0) t = 0; const m = Math.floor(t / 60), s = Math.floor(t % 60); return m + ':' + String(s).padStart(2, '0'); };
 const fmtNum = (v, d = 1) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(d);
 const DEFAULTS = { rate: 1, mode: 'vari', gainDb: 0 };
-const TURN_SECONDS = 5;              // vitesse affichée du disque : un tour = 5 s (plus doux qu'un vrai 33 tours)
+const TURN_SECONDS = 10;             // vitesse affichée du disque : un tour = 10 s (bien plus doux qu'un vrai 33 tours)
 const FLING_TURN = 1.8;              // référence du lancer (réglages de la platine calibrés sur 1,8 s)
 
 /* ---------- Tonalité : transposition ---------- */
@@ -1875,7 +1875,7 @@ function ambWander(el) {
   if (el._anim) el._anim.cancel();
   const R = (a, b) => a + Math.random() * (b - a), kf = [];
   for (let k = 0; k < 7; k++) kf.push({ transform: `translate3d(${R(-34, 34).toFixed(1)}vmin,${R(-40, 40).toFixed(1)}vmin,0) scale(${R(.75, 1.35).toFixed(2)}) rotate(${R(-30, 30).toFixed(0)}deg)`, easing: 'cubic-bezier(.45,0,.55,1)' });
-  el._anim = el.animate(kf, { duration: R(55, 85) * 1000, iterations: Infinity, direction: 'alternate', delay: -R(0, 40) * 1000 });
+  el._anim = el.animate(kf, { duration: R(27, 43) * 1000, iterations: Infinity, direction: 'alternate', delay: -R(0, 20) * 1000 });
   if (!playerOpen) el._anim.pause();
 }
 function ambPlay(on) { document.querySelectorAll('#amb .amb-c,#amb .amb-d,#amb .amb-e').forEach(el => { if (el._anim) on ? el._anim.play() : el._anim.pause(); }); }
