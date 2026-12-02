@@ -887,7 +887,7 @@ html:has(#player.open){background:var(--amb-base,#0f0f10)}
     <div class="seg" id="stDown"><button data-d="start">Début du fichier</button><button data-d="auto">Détection auto</button></div>
     <label style="margin:18px 0 6px">Ambiance du lecteur</label>
     <div class="seg amb4" id="stAmb"><button data-a="random">Aléatoire</button><button data-a="thermique">Thermique</button><button data-a="chrome">Chrome</button></div>
-    <div class="ctl row" style="margin-top:10px"><span>Couleurs au gyroscope</span><button class="switch" id="stGyro"><i></i></button></div>
+    <div class="ctl row" style="margin-top:10px"><span>Couleurs au gyroscope<small id="stGyroState" style="display:block;opacity:.6;margin-top:2px"></small></span><button class="switch" id="stGyro"><i></i></button></div>
     <p class="hint" style="margin-top:6px">Tourner le téléphone fait glisser les couleurs du fond plus vite. En aléatoire, chaque projet est Thermique ou Chrome et garde ses couleurs, toujours les mêmes, et toutes ses versions se ressemblent.</p>
     <label style="margin:18px 0 6px">Platine</label>
     <button class="ctl row" id="stDisc" style="width:100%;text-align:left"><span>Inertie, tape stop, vitesse max…</span><span style="color:var(--accent)">Régler ›</span></button>
@@ -953,7 +953,7 @@ window.addEventListener('unhandledrejection', e => { const r = e.reason; dlog('E
   document.addEventListener('visibilitychange', () => { try { localStorage.setItem('platine.vis', document.visibilityState); } catch (e) {} });
 })();
 /* Numéro de build : à augmenter à chaque mise à jour (et le même dans sw.js) */
-const BUILD = { n: 59, version: '5.1.1', date: '03/12/2026' };
+const BUILD = { n: 60, version: '5.1.2', date: '03/12/2026' };
 dlog('info', `Démarrage build ${BUILD.n} · ${navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 120)} · écran ${screen.width}×${screen.height}`);
 /* =========================================================
    Platine — lecteur audio perso pour beatmakers (PWA)
@@ -1947,19 +1947,23 @@ function applyAmb(t) {
 }
 /* Couleurs vivantes : le fond glisse très lentement vers sa seconde palette.
    Tourner le téléphone accélère ce glissement et décale doucement les nappes (gyroscope). */
-const gyro = { on: false, beta: null, gamma: null, moved: 0, x: 0, y: 0 };
+const gyro = { on: false, beta: null, gamma: null, moved: 0, x: 0, y: 0, state: 'pas encore demandé', events: 0 };
+const GYRO_BOOST = 10;   // TEST : effet très exagéré pour vérifier que le gyroscope fonctionne
 let ambP1 = Math.random() * 6.28, ambP2 = Math.random() * 6.28, ambEls = null, ambLast = '';
 const reduceMotion = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 function onOrient(e) {
-  if (e.beta == null || e.gamma == null) return;
+  if (e.beta == null || e.gamma == null) { gyro.state = 'aucune donnée du capteur'; return; }
+  if (!gyro.events++) { gyro.state = 'actif'; toast('Gyroscope actif', 1500); dlog('gyro', 'premier événement'); }
   if (gyro.beta != null) { const d = Math.abs(e.beta - gyro.beta) + Math.abs(e.gamma - gyro.gamma); if (d < 40) gyro.moved += d; }
   gyro.beta = e.beta; gyro.gamma = e.gamma;
 }
 function startGyro() {
   if (gyro.on || prefs.gyro === false || !window.DeviceOrientationEvent) return;
-  const go = () => { if (gyro.on) return; window.addEventListener('deviceorientation', onOrient); gyro.on = true; };
+  const go = () => { if (gyro.on) return; window.addEventListener('deviceorientation', onOrient); gyro.on = true; gyro.state = 'en attente du capteur'; };
   if (typeof DeviceOrientationEvent.requestPermission === 'function') {      // iPhone : autorisation demandée au premier geste
-    DeviceOrientationEvent.requestPermission().then(r => { if (r === 'granted') go(); }).catch(() => {});
+    gyro.state = 'autorisation demandée';
+    DeviceOrientationEvent.requestPermission().then(r => { dlog('gyro', 'autorisation : ' + r); if (r === 'granted') go(); else gyro.state = 'refusé par l\'iPhone'; })
+      .catch(e => { gyro.state = 'erreur : ' + (e && e.message || e); dlog('gyro', gyro.state); });
   } else go();
 }
 $('#player').addEventListener('click', () => { if (!gyro.on && prefs.gyro !== false) startGyro(); });
@@ -1967,13 +1971,14 @@ function stopGyro() { window.removeEventListener('deviceorientation', onOrient);
 function ambTick(dt) {
   if (reduceMotion) return;
   if (!ambEls) ambEls = { amb: $('#amb'), alt: [...document.querySelectorAll('#amb .alt')], bg: $('#amb .amb-bg') };
-  const boost = Math.min(5, gyro.moved / 4); gyro.moved = 0;          // degrés parcourus depuis l'image précédente
+  const boost = Math.min(5, gyro.moved / 4) * GYRO_BOOST; gyro.moved = 0;          // degrés parcourus depuis l'image précédente
   ambP1 += dt * (Math.PI * 2 / 40) + boost * 0.007;                  // un aller-retour en ~40 s au repos
   ambP2 += dt * (Math.PI * 2 / 57) + boost * 0.005;
   const tx = gyro.beta == null ? 0 : clamp(gyro.gamma / 40, -1, 1), ty = gyro.beta == null ? 0 : clamp((gyro.beta - 45) / 40, -1, 1);
-  gyro.x += (tx - gyro.x) * Math.min(1, dt * 2.5); gyro.y += (ty - gyro.y) * Math.min(1, dt * 2.5);
-  const o1 = (0.5 - 0.5 * Math.cos(ambP1)).toFixed(3), o2 = (0.5 - 0.5 * Math.cos(ambP2)).toFixed(3);
-  const tr = `translate3d(${(gyro.x * -3.5).toFixed(2)}vmin,${(gyro.y * -3.5).toFixed(2)}vmin,0)`, key = o1 + o2 + tr;
+  gyro.x += (tx - gyro.x) * Math.min(1, dt * 6); gyro.y += (ty - gyro.y) * Math.min(1, dt * 6);
+  const tilt = GYRO_BOOST > 1 ? gyro.x * 0.5 : 0;                   // TEST : l'inclinaison gauche/droite change directement les couleurs
+  const o1 = clamp(0.5 - 0.5 * Math.cos(ambP1) + tilt, 0, 1).toFixed(3), o2 = clamp(0.5 - 0.5 * Math.cos(ambP2) - tilt, 0, 1).toFixed(3);
+  const amp = 3.5 * (GYRO_BOOST > 1 ? 5 : 1), tr = `translate3d(${(gyro.x * -amp).toFixed(2)}vmin,${(gyro.y * -amp).toFixed(2)}vmin,0)`, key = o1 + o2 + tr;
   if (key === ambLast) return; ambLast = key;
   for (const el of ambEls.alt) el.style.opacity = o1;
   ambEls.bg.style.opacity = o2; ambEls.amb.style.transform = tr;
@@ -3795,6 +3800,7 @@ function renderSettings() {
   $('#stAutoBpm').classList.toggle('on', prefs.autoBpm !== false);
   document.querySelectorAll('#stDown button').forEach(b => b.classList.toggle('on', b.dataset.d === prefs.downDefault));
   $('#stGyro').classList.toggle('on', prefs.gyro !== false);
+  $('#stGyroState').textContent = 'État : ' + gyro.state + (gyro.events ? ` · ${gyro.events} mesures` : '');
   document.querySelectorAll('#stAmb button').forEach(b => b.classList.toggle('on', b.dataset.a === (AMB_STYLES.includes(prefs.amb) ? prefs.amb : 'random')));
   renderSyncLog(); renderDlog();
   $('#stVersion').textContent = `Platine v${BUILD.version} · build ${BUILD.n} · ${BUILD.date}`;
