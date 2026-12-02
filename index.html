@@ -443,9 +443,14 @@ body.wide:not(.player-open) #library,body.wide:not(.player-open) #collection{rig
 #player .psheet{--surface:#1c1a22;--surface2:#2a2731;--muted:#8c8c92}
 #player .p-top,#player .p-main{position:relative;z-index:1}
 #player .ov{background:rgba(0,0,0,.22)}
+#player .p-meta,#player .times{text-shadow:0 1px 10px rgba(10,5,30,.35)}
 #player .t-btn.play{background:var(--amb-play,#fff);color:var(--amb-playfg,#111);border-radius:50%;box-shadow:0 10px 30px var(--amb-glow,rgba(0,0,0,.3))}
 .amb{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:none;background:var(--amb-base,#15112a);transition:background .6s}
-.amb::after{content:"";position:absolute;inset:0;background-image:var(--grain,none);background-size:160px 160px;mix-blend-mode:overlay;opacity:.26}
+.amb::after{content:"";position:absolute;inset:0;background-image:var(--grain,none);background-size:160px 160px;mix-blend-mode:overlay;opacity:.22}
+.sheen::before{content:"";position:absolute;inset:0;border-radius:50%;background-image:var(--grain2,none);background-size:160px 160px;opacity:.5}
+html:has(#player.open){background:var(--amb-base,#0f0f10)}
+#player .disc-wrap{box-shadow:0 0 0 1px rgba(255,255,255,.06)}
+#player .deck::before{content:"";position:absolute;left:-6%;right:-6%;top:12%;bottom:-16%;border-radius:50%;background:radial-gradient(closest-side,rgba(8,4,30,.55),rgba(8,4,30,0));pointer-events:none}
 #player .chip.hot,#player .t-btn.small.on,#player .abtn.set{background:rgba(12,6,24,.42)}
 .amb i{position:absolute;left:50%;border-radius:50%;transition:opacity .6s}
 #player[data-amb=aura] .amb-a{top:38%;width:215vmin;height:215vmin;margin:-107.5vmin 0 0 -107.5vmin;animation:ambBreathe 9s ease-in-out infinite}
@@ -846,7 +851,7 @@ window.addEventListener('unhandledrejection', e => { const r = e.reason; dlog('E
   document.addEventListener('visibilitychange', () => { try { localStorage.setItem('platine.vis', document.visibilityState); } catch (e) {} });
 })();
 /* Numéro de build : à augmenter à chaque mise à jour (et le même dans sw.js) */
-const BUILD = { n: 50, version: '4.8.0', date: '02/12/2026' };
+const BUILD = { n: 51, version: '4.8.1', date: '02/12/2026' };
 dlog('info', `Démarrage build ${BUILD.n} · ${navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 120)} · écran ${screen.width}×${screen.height}`);
 /* =========================================================
    Platine — lecteur audio perso pour beatmakers (PWA)
@@ -1732,7 +1737,7 @@ function projKey(t) { let k = ''; try { k = vKey(t); } catch (e) {} return k || 
 function ambFor(proj) {
   const h = hashStr('amb:' + proj);
   const style = AMB_STYLES.includes(prefs.amb) ? prefs.amb : AMB_STYLES[h % 3];
-  const o = style === 'thermique' ? ((h >>> 5) % 41) - 20 : ((h >>> 5) % 81) - 40;
+  const o = style === 'chrome' ? ((h >>> 5) % 31) - 22 : style === 'thermique' ? ((h >>> 5) % 31) - 15 : ((h >>> 5) % 51) - 25;
   return { style, o };
 }
 function ambPalette(style, o) {
@@ -1744,9 +1749,9 @@ function ambPalette(style, o) {
   }
   if (style === 'chrome') {
     const base = hsla(252 + o, 40, 15);
-    return { base, bg: `linear-gradient(180deg, ${base} 0%, ${hsla(247 + o, 65, 54)} 22%, ${hsla(249 + o, 60, 60)} 45%, ${hsla(200 + o, 30, 51)} 58%, ${hsla(262 + o, 66, 60)} 78%, ${base} 100%)`,
-      a: `radial-gradient(circle, ${hsla(252 + o, 100, 83, .55)}, ${hsla(252 + o, 100, 83, 0)} 70%)`,
-      b: `radial-gradient(circle, ${hsla(285 + o, 100, 72, .5)}, ${hsla(285 + o, 100, 72, 0)} 70%)`,
+    return { base, bg: `linear-gradient(180deg, ${base} 0%, ${hsla(247 + o, 62, 48)} 24%, ${hsla(249 + o, 55, 54)} 45%, ${hsla(205 + o, 28, 46)} 60%, ${hsla(262 + o, 60, 52)} 80%, ${base} 100%)`,
+      a: `radial-gradient(circle, ${hsla(252 + o, 100, 83, .4)}, ${hsla(252 + o, 100, 83, 0)} 70%)`,
+      b: `radial-gradient(circle, ${hsla(285 + o, 90, 68, .38)}, ${hsla(285 + o, 90, 68, 0)} 70%)`,
       title: '#ffffff', play: '#ffffff', playfg: base, glow: 'rgba(20,10,60,.45)',
       disc: [hsla(13 + o, 100, 55), hsla(330 + o, 100, 72), hsla(248 + o, 100, 74), hsla(197 + o, 100, 59), hsla(147 + o, 57, 43), hsla(63 + o, 68, 65), hsla(24 + o, 100, 62), hsla(260 + o, 50, 12)], discBase: base };
   }
@@ -1771,11 +1776,18 @@ function applyAmb(t) {
 // grain de pellicule : une petite tuile de bruit, posée en « overlay » sur le fond du lecteur
 (function makeGrain() {
   try {
-    const c = document.createElement('canvas'); c.width = c.height = 160;
-    const g = c.getContext('2d'), img = g.createImageData(160, 160), d = img.data;
-    for (let i = 0; i < d.length; i += 4) { const v = Math.random() * 255 | 0; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; }
+    const N = Math.round(160 * Math.min(3, Math.max(1, window.devicePixelRatio || 1)));   // 1 grain = 1 pixel de l'écran
+    const c = document.createElement('canvas'); c.width = c.height = N;
+    const g = c.getContext('2d'), img = g.createImageData(N, N), d = img.data;
+    for (let i = 0; i < d.length; i += 4) { const v = 128 + (Math.random() + Math.random() - 1) * 110 | 0; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; }
     g.putImageData(img, 0, 0);
     c.toBlob(b => { if (b) document.documentElement.style.setProperty('--grain', `url('${URL.createObjectURL(b)}')`); });
+    // variante transparente (grains clairs et sombres) pour le disque : pas de mode de fusion à composer
+    const c2 = document.createElement('canvas'); c2.width = c2.height = N;
+    const g2 = c2.getContext('2d'), im2 = g2.createImageData(N, N), e = im2.data;
+    for (let i = 0; i < e.length; i += 4) { const v = d[i] - 128, w = v > 0 ? 255 : 0; e[i] = e[i + 1] = e[i + 2] = w; e[i + 3] = Math.min(255, Math.abs(v) * 0.55); }
+    g2.putImageData(im2, 0, 0);
+    c2.toBlob(b => { if (b) document.documentElement.style.setProperty('--grain2', `url('${URL.createObjectURL(b)}')`); });
   } catch (e) {}
 })();
 function resetArt() {
@@ -1783,7 +1795,7 @@ function resetArt() {
   artURLs.clear(); artQueued.clear(); artQueue.length = 0; ambKeyCur = '';
 }
 
-function drawArt(seed, size = 360) {
+function drawArt(seed, size = 480) {
   const sd = String(seed).replace(/^art:/, ''), cut = sd.indexOf('|');
   const proj = cut >= 0 ? sd.slice(0, cut) : sd, file = cut >= 0 ? sd.slice(cut + 1) : sd;
   const A = ambFor(proj), P = ambPalette(A.style, A.o), R = rng(file);
@@ -1812,7 +1824,7 @@ function drawArt(seed, size = 360) {
   g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(sm, 0, 0, S, S);
   // grain
   const img = g.getImageData(0, 0, S, S), d = img.data;
-  for (let i = 0; i < d.length; i += 4) { const n = (R() - 0.5) * 30; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
+  for (let i = 0; i < d.length; i += 4) { const n = (R() - 0.5) * 12; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
   g.putImageData(img, 0, 0);
   return new Promise(res => c.toBlob(b => res(URL.createObjectURL(b)), 'image/jpeg', 0.86));
 }
