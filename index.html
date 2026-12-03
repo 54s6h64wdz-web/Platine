@@ -240,6 +240,14 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border:0;border-radiu
 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .danger{width:100%;margin-top:8px;padding:14px;border-radius:14px;background:rgba(255,69,58,.12);color:#ff6b61;font-weight:600}
 
+#mon{position:absolute;left:8px;right:8px;top:calc(var(--sat) + 4px);z-index:40;display:none;pointer-events:none;font:600 11px/1.35 ui-monospace,Menlo,monospace;color:#d9ff7a;background:rgba(0,0,0,.72);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-radius:12px;padding:7px 9px}
+#mon.on{display:block}
+#mon .mb{display:flex;gap:6px;margin-top:6px;pointer-events:auto}
+#mon .mb button{font:600 11px ui-monospace,Menlo,monospace;padding:5px 9px;border-radius:8px;background:rgba(255,255,255,.14);color:#fff}
+#mon .mb button.off{background:rgba(255,80,80,.35)}
+#mon .hot{color:#ff8a6a}
+body.no-grain .grain,body.no-grain .lib-grain,body.no-grain .ga,body.no-grain #player .disc .label::after{display:none!important}
+body.no-amb .amb *,body.no-amb .lib-amb,body.no-amb .lib-amb *{animation-play-state:paused!important}
 #toast{position:absolute;left:50%;top:calc(var(--sat) + 12px);transform:translate(-50%,calc(-100% - 60px));opacity:0;background:rgba(40,40,44,.95);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);padding:11px 18px;border-radius:14px;font-size:14px;z-index:30;transition:transform .35s var(--ease),opacity .25s;max-width:88%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 10px 30px rgba(0,0,0,.4)}
 #toast.show{transform:translate(-50%,0);opacity:1}
 
@@ -1024,6 +1032,7 @@ body.player-open .lib-grain i{animation-play-state:paused}
     <div class="ctl row"><span>Loop activée par défaut</span><button class="switch" id="stLoop"><i></i></button></div>
     <p class="hint">Sur tous les sons dont le BPM est connu : dans le nom, d'après les autres versions, ou détecté. Si tu coupes la Loop sur un son, elle reste coupée.</p>
     <div class="ctl row"><span>Détecter le BPM automatiquement</span><button class="switch" id="stAutoBpm"><i></i></button></div>
+    <div class="ctl row"><span>Moniteur de performances</span><button class="switch" id="stMon"><i></i></button></div>
     <div class="ctl row" id="stCovRow"><span>Proposer de ranger les pochettes dans iCloud</span><button class="switch" id="stCovAsk"><i></i></button></div>
     <button class="ctl row" id="stCovAll" style="width:100%;text-align:left"><span>Ranger toutes mes pochettes dans iCloud <small id="stCovN" style="opacity:.6"></small></span><span style="color:var(--accent)">Ranger ›</span></button>
     <p class="hint">Pour les sons sans BPM dans le nom (affiché « ≈ »). Corrige-le avec ÷2, ×2 ou en le tapant dans Edit → Loop.</p>
@@ -1071,6 +1080,7 @@ body.player-open .lib-grain i{animation-play-state:paused}
 </div>
 
 <div id="toast"></div>
+<div id="mon"><div id="monTxt">…</div><div class="mb"><button id="monGrain">Grain</button><button id="monAmb">Fond animé</button><button id="monWave">Waveform</button><button id="monX" style="margin-left:auto">✕</button></div></div>
 
 <script>
 'use strict';
@@ -1096,7 +1106,7 @@ window.addEventListener('unhandledrejection', e => { const r = e.reason; dlog('E
   document.addEventListener('visibilitychange', () => { try { localStorage.setItem('platine.vis', document.visibilityState); } catch (e) {} });
 })();
 /* Numéro de build : à augmenter à chaque mise à jour (et le même dans sw.js) */
-const BUILD = { n: 96, version: '5.7.1', date: '03/12/2026' };
+const BUILD = { n: 97, version: '5.7.1', date: '03/12/2026' };
 dlog('info', `Démarrage build ${BUILD.n} · ${navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 120)} · écran ${screen.width}×${screen.height}`);
 /* =========================================================
    Platine — lecteur audio perso pour beatmakers (PWA)
@@ -4120,9 +4130,52 @@ $('#bScratch').onclick = () => { setScratch(!scratchOn); if (scratchOn) toast('S
   wrap.addEventListener('pointermove', e => { if (g && !g.swipe && e.pointerId === g.id) angle = g.base + g.acc; });
 })();
 
+/* ---------- Moniteur de performances (Réglages) ----------
+   Ce qu'une app web peut mesurer elle-même : images par seconde, temps de
+   calcul de l'app à chaque image, à-coups (images très en retard), état du
+   moteur audio, mémoire occupée par les sons. Les boutons coupent un effet
+   le temps de comparer (rien n'est enregistré). */
+const MON = { on: false, t0: 0, frames: 0, js: 0, jank: 0, last: 0, worst: 0, noWave: false };
+function monShow(on) {
+  MON.on = on; $('#mon').classList.toggle('on', on);
+  if (!on) { document.body.classList.remove('no-grain', 'no-amb'); MON.noWave = false; ambPlay(playerOpen); monBtns(); return; }
+  MON.t0 = performance.now(); MON.frames = MON.js = MON.jank = MON.worst = 0; MON.last = 0; monBtns();
+}
+function monBtns() {
+  $('#monGrain').classList.toggle('off', document.body.classList.contains('no-grain'));
+  $('#monAmb').classList.toggle('off', document.body.classList.contains('no-amb'));
+  $('#monWave').classList.toggle('off', MON.noWave);
+}
+function monTick(now, m0) {
+  const t = performance.now(); MON.js += t - m0; MON.frames++; MON.worst = Math.max(MON.worst, t - m0);
+  if (MON.last && now - MON.last > 50) MON.jank++;
+  MON.last = now;
+  const el = t - MON.t0; if (el < 1000) return;
+  const fps = MON.frames * 1000 / el, per = MON.js / MON.frames, load = MON.js / el * 100;
+  const hot = (c, x) => c ? `<span class="hot">${x}</span>` : x;
+  const mem = performance.memory ? ` · mémoire app ${Math.round(performance.memory.usedJSHeapSize / 1e6)} Mo` : '';
+  const audioSt = !actx ? 'pas démarré' : actx.state === 'running' ? (E.playing || E.scratching ? 'lecture' : 'allumé, en attente') : 'en veille';
+  const fx = [document.body.classList.contains('no-grain') ? '' : 'grain', document.body.classList.contains('no-amb') ? '' : 'fond animé', MON.noWave ? '' : 'waveform'].filter(Boolean).join(', ') || 'aucun';
+  $('#monTxt').innerHTML = `${hot(fps < 50, Math.round(fps) + ' img/s')} · calcul ${hot(per > 4, per.toFixed(1).replace('.', ',') + ' ms')}/img (max ${Math.round(MON.worst)}) · ${hot(load > 25, Math.round(load) + ' %')} du temps · à-coups ${hot(MON.jank > 0, MON.jank)}<br>`
+    + `audio : ${audioSt} · sons en mémoire ${decodedMB()} Mo${mem}<br>effets actifs : ${fx}`;
+  MON.t0 = t; MON.frames = MON.js = MON.jank = MON.worst = 0;
+}
+$('#monGrain').onclick = () => { document.body.classList.toggle('no-grain'); monBtns(); };
+$('#monAmb').onclick = () => { const off = document.body.classList.toggle('no-amb'); ambPlay(!off && playerOpen); monBtns(); };
+$('#monWave').onclick = () => { MON.noWave = !MON.noWave; monBtns(); };
+$('#monX').onclick = () => { prefs.monitor = false; savePrefs(); monShow(false); };
+// Moteur audio mis en veille après 30 s sans lecture (il tournait en permanence et chauffait le téléphone pour rien)
+let idleSince = 0;
+function audioIdle(now) {
+  if (!actx || actx.state !== 'running' || S.active || dbMode) { idleSince = 0; return; }
+  if (!idleSince) { idleSince = now; return; }
+  if (now - idleSince > 30000) { idleSince = 0; actx.suspend().catch(() => {}); slog('Moteur audio en veille (30 s sans lecture)'); }
+}
+
 /* ---------- Animation : disque + temps ---------- */
 let angle = 0, vel = 0, last = performance.now(), lastAngle = null, lastWaveT = 0, lastMiniT = 0, lastTc = '';
 function frame(now) {
+  const _m0 = MON.on ? performance.now() : 0;
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (spanTarget != null && viewSpan != null && Math.abs(spanTarget - viewSpan) > 0.001) viewSpan += (spanTarget - viewSpan) * Math.min(1, dt * 12);   // zoom animé
   if (current && playerOpen) {
@@ -4139,13 +4192,15 @@ function frame(now) {
     if (angle !== lastAngle) $('#disc').style.transform = `rotate(${angle}deg)`;
     // forme d'onde : 60 images/s max quand ça bouge, 10/s à l'arrêt (économise la batterie sur les écrans 120 Hz)
     const busy = E.playing || E.scratching || dragView != null || seeking || trimDrag || (spanTarget != null && viewSpan != null && Math.abs(spanTarget - viewSpan) > 0.001);
-    if (now - lastWaveT >= (busy ? 15 : 100)) { lastWaveT = now; drawWave(); }
+    if (!MON.noWave && now - lastWaveT >= (busy ? 15 : 100)) { lastWaveT = now; drawWave(); }
     const tc = fmt(seeking ? seekT : E.time()); if (tc !== lastTc) { lastTc = tc; $('#tCur').textContent = tc; }
   }
   if (current && !playerOpen && now - lastMiniT >= 66) { lastMiniT = now; drawMiniWave(); }
   if (!playerOpen && angle !== lastAngle) $('#miniCover').style.transform = `rotate(${angle}deg)`;
   lastAngle = angle;
   checkLoop();
+  if (MON.on) monTick(now, _m0);
+  if (!E.playing && !E.scratching) audioIdle(now); else idleSince = 0;
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
@@ -4341,6 +4396,7 @@ function renderSettings() {
   $('#stNorm').classList.toggle('on', prefs.autoNorm);
   $('#stLoop').classList.toggle('on', prefs.loopDefault);
   $('#stAutoBpm').classList.toggle('on', prefs.autoBpm !== false);
+  $('#stMon').classList.toggle('on', !!prefs.monitor);
   $('#stCovAsk').classList.toggle('on', prefs.coverSaveAsk !== false); $('#stCovRow').style.display = DESK ? 'none' : '';
   { const n = coveredProjects().length; $('#stCovN').textContent = n ? `· ${n}` : ''; $('#stCovAll').style.display = n ? '' : 'none'; }
   document.querySelectorAll('#stDown button').forEach(b => b.classList.toggle('on', b.dataset.d === prefs.downDefault));
@@ -4374,6 +4430,8 @@ $('#stTabs').addEventListener('click', e => {
   prefs.tabs[k] = !on; savePrefs(); renderSettings(); renderLibrary();
 });
 $('#stLoop').onclick = () => { prefs.loopDefault = !prefs.loopDefault; savePrefs(); renderSettings(); };
+$('#stMon').onclick = () => { prefs.monitor = !prefs.monitor; savePrefs(); monShow(prefs.monitor); renderSettings(); };
+if (prefs.monitor) monShow(true);
 $('#stCovAsk').onclick = () => { prefs.coverSaveAsk = prefs.coverSaveAsk === false; savePrefs(); renderSettings(); };
 $('#stAutoBpm').onclick = () => { prefs.autoBpm = prefs.autoBpm === false; savePrefs(); renderSettings(); resetVersionCache(); renderAll(); if (current) { applyLoop(); renderPlayer(); } if (prefs.autoBpm !== false) bpmQueue(); };
 $('#stDown').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; prefs.downDefault = b.dataset.d; savePrefs(); renderSettings(); });
