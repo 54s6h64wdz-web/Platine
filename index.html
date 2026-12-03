@@ -1045,7 +1045,7 @@ window.addEventListener('unhandledrejection', e => { const r = e.reason; dlog('E
   document.addEventListener('visibilitychange', () => { try { localStorage.setItem('platine.vis', document.visibilityState); } catch (e) {} });
 })();
 /* Numéro de build : à augmenter à chaque mise à jour (et le même dans sw.js) */
-const BUILD = { n: 77, version: '5.4.5', date: '03/12/2026' };
+const BUILD = { n: 78, version: '5.4.6', date: '03/12/2026' };
 dlog('info', `Démarrage build ${BUILD.n} · ${navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 120)} · écran ${screen.width}×${screen.height}`);
 /* =========================================================
    Platine — lecteur audio perso pour beatmakers (PWA)
@@ -3820,11 +3820,28 @@ $('#bScratch').onclick = () => { setScratch(!scratchOn); if (scratchOn) toast('S
     if (!S.can()) S.prep();                          // copie pour le disque préparée seulement quand on le touche (mémoire)
     if (!S.can()) return;
     e.preventDefault(); wrap.setPointerCapture(e.pointerId);
-    g = { id: e.pointerId, last: ang(e), acc: 0, base: angle, hist: [[performance.now(), 0]] };
+    g = { id: e.pointerId, last: ang(e), acc: 0, base: angle, hist: [[performance.now(), 0]], x0: e.clientX, y0: e.clientY, t0: performance.now(), swipe: false, sy: 0 };
     S.begin(E.time()); discHeld = true;            // doigt posé : tape stop
   });
+  const pl = $('#player'), deck = document.querySelector('.deck');
   wrap.addEventListener('pointermove', e => {
     if (!g || e.pointerId !== g.id) return;
+    // Grand geste vers le bas (même parti du disque) : on lâche le scratch et on referme la platine.
+    // Le scratch reste pour les petits gestes : il faut aller loin (ou vite) et bien droit vers le bas.
+    const tdx = e.clientX - g.x0, tdy = e.clientY - g.y0;
+    if (!g.swipe && !wideDesk()) {
+      const v = tdy / Math.max(1, performance.now() - g.t0), below = e.clientY > deck.getBoundingClientRect().bottom + 24;
+      if (tdy > 2.2 * Math.abs(tdx) && (tdy > 140 || (below && tdy > 80) || (tdy > 90 && v > 0.9))) {
+        g.swipe = true; g.sy = e.clientY;
+        S.release(E.playing ? E.signedRate() : 0); discHeld = false;   // le son repart normalement
+        pl.style.transition = 'none';
+      }
+    }
+    if (g.swipe) {
+      const d = Math.max(0, tdy - 40);
+      pl.style.transform = `translateY(${d}px) scale(${1 - Math.min(d, 400) / 4000})`; pl.style.borderRadius = Math.min(34, d / 4) + 'px';
+      return;
+    }
     const a = ang(e); let d = a - g.last; if (d > 180) d -= 360; if (d < -180) d += 360;
     g.last = a; g.acc += d;
     const now = performance.now(); g.hist.push([now, g.acc]);
@@ -3832,6 +3849,12 @@ $('#bScratch').onclick = () => { setScratch(!scratchOn); if (scratchOn) toast('S
   });
   const up = e => {
     if (!g || e.pointerId !== g.id) return;
+    if (g.swipe) {
+      const d = e.clientY - g.y0 - 40;
+      pl.style.transition = ''; pl.style.transform = ''; pl.style.borderRadius = '';
+      if (d > 100) closePlayer();
+      g = null; return;
+    }
     // vitesse du lancer (sur les 100 dernières ms) → vitesse de départ du disque, plafonnée à ×2
     const now = performance.now(), h = g.hist.filter(p => now - p[0] < 120);
     let w = 0;
@@ -3840,7 +3863,7 @@ $('#bScratch').onclick = () => { setScratch(!scratchOn); if (scratchOn) toast('S
     S.release(v0); discHeld = false; angle = (g.base + g.acc) % 360; g = null;
   };
   wrap.addEventListener('pointerup', up); wrap.addEventListener('pointercancel', up);
-  wrap.addEventListener('pointermove', e => { if (g && e.pointerId === g.id) angle = g.base + g.acc; });
+  wrap.addEventListener('pointermove', e => { if (g && !g.swipe && e.pointerId === g.id) angle = g.base + g.acc; });
 })();
 
 /* ---------- Animation : disque + temps ---------- */
