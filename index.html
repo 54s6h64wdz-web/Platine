@@ -656,7 +656,7 @@ html:has(#player.open){background:var(--amb-base,#0f0f10)}
 
 /* grain de pellicule animé aussi dans la bibliothèque et les menus */
 .ga{position:sticky;top:0;height:0;z-index:0;pointer-events:none}
-.ga i{position:absolute;left:-90px;right:-90px;top:-90px;height:calc(100vh + 180px);background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E") 0 0/160px 160px;mix-blend-mode:overlay;opacity:.38;will-change:transform;animation:filmGrain .3333s steps(1,end) infinite}
+.ga i{position:absolute;left:-90px;right:-90px;top:-90px;height:calc(100vh + 180px);background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='d'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch' seed='7'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -2.4 0 0 0 1.2'/%3E%3C/filter%3E%3Cfilter id='l'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch' seed='7'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 2.4 0 0 0 -1.2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url%28%23d%29'/%3E%3Crect width='100%25' height='100%25' filter='url%28%23l%29'/%3E%3C/svg%3E") 0 0/160px 160px;opacity:.26;will-change:transform;animation:filmGrain .3333s steps(1,end) infinite}
 #library > :not(.lib-amb):not(.ga),#collection > :not(.ga),.modal-card > :not(.ga){position:relative;z-index:1}
 #pSheet > :not(.ga):not(.ps-grab){position:relative;z-index:1}
 #pSheet .ps-grab{z-index:2}
@@ -1067,7 +1067,7 @@ window.addEventListener('unhandledrejection', e => { const r = e.reason; dlog('E
   document.addEventListener('visibilitychange', () => { try { localStorage.setItem('platine.vis', document.visibilityState); } catch (e) {} });
 })();
 /* Numéro de build : à augmenter à chaque mise à jour (et le même dans sw.js) */
-const BUILD = { n: 87, version: '5.6.1', date: '03/12/2026' };
+const BUILD = { n: 88, version: '5.6.2', date: '03/12/2026' };
 dlog('info', `Démarrage build ${BUILD.n} · ${navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 120)} · écran ${screen.width}×${screen.height}`);
 /* =========================================================
    Platine — lecteur audio perso pour beatmakers (PWA)
