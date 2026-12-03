@@ -1095,7 +1095,7 @@ window.addEventListener('unhandledrejection', e => { const r = e.reason; dlog('E
   document.addEventListener('visibilitychange', () => { try { localStorage.setItem('platine.vis', document.visibilityState); } catch (e) {} });
 })();
 /* Numéro de build : à augmenter à chaque mise à jour (et le même dans sw.js) */
-const BUILD = { n: 92, version: '5.7.1', date: '03/12/2026' };
+const BUILD = { n: 93, version: '5.7.1', date: '03/12/2026' };
 dlog('info', `Démarrage build ${BUILD.n} · ${navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 120)} · écran ${screen.width}×${screen.height}`);
 /* =========================================================
    Platine — lecteur audio perso pour beatmakers (PWA)
@@ -1861,14 +1861,16 @@ async function importFiles(fileList) {
 let syncing = false;
 /* ---------- Pochettes dans le dossier iCloud ----------
    Une pochette choisie dans Platine peut être rangée à côté des sons :
-   « Nom du projet - pochette.jpg ». À chaque synchro (iPhone ou Mac),
-   ces fichiers sont repris et appliqués à toutes les versions du projet. */
+   « Nom du projet.jpg » (« Nom du projet - pochette.jpg » marche aussi).
+   À chaque synchro (iPhone ou Mac), ces images sont reprises et appliquées
+   à toutes les versions du projet. */
+const IMG_RE = /^(.+)\.(jpe?g|png|webp)$/i;
 const COVER_RE = /^(.+?)\s*[-–_]\s*(pochette|cover)\.(jpe?g|png|webp)$/i;
 const normName = x => deaccent(String(x || '')).replace(/[^a-z0-9]+/g, ' ').trim();
 const dirOf = p => (p || '').split('/').slice(0, -1).join('/');
 function coverFileName(t) {
   const g = groupOf(t), n = (g && g.name) || cleanName(workTitle(t)) || t.title || 'Pochette';
-  return n.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) + ' - pochette.jpg';
+  return n.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) + '.jpg';
 }
 function coverSeen() { try { return JSON.parse(localStorage.getItem('platine.coverSeen') || '{}'); } catch (e) { return {}; } }
 function markCoverSeen(key, size, mtime) { const S = coverSeen(); S[key] = `${size}:${Math.round((mtime || 0) / 1000)}`; try { localStorage.setItem('platine.coverSeen', JSON.stringify(S)); } catch (e) {} }
@@ -1891,7 +1893,7 @@ async function setProjectCover(g, blob) {
   coverURLs.set(m.id, URL.createObjectURL(blob)); await dbPut(m);
 }
 async function applyFolderCovers(all, { D, prefix = '' }) {
-  const cand = all.filter(f => COVER_RE.test(f.name) && !f.name.startsWith('._'));
+  const cand = all.filter(f => IMG_RE.test(f.name) && !f.name.startsWith('.'));
   if (!cand.length) return 0;
   resetVersionCache();
   const seen = coverSeen(), P = prods();
@@ -1901,12 +1903,15 @@ async function applyFolderCovers(all, { D, prefix = '' }) {
     const key = D ? f.path : prefix + (f.webkitRelativePath || f.name);
     const sig = `${f.size}:${Math.round((f.lastModified || 0) / 1000)}`;
     if (seen[key] === sig) continue;                  // déjà appliquée, fichier inchangé
-    const dir = D ? dirOf(f.path) : dirOf(key), want = normName(f.name.match(COVER_RE)[1]);
+    const tagged = f.name.match(COVER_RE), want = normName(tagged ? tagged[1] : f.name.match(IMG_RE)[1]);
+    const dir = D ? dirOf(f.path) : dirOf(key);
     const near = P.filter(g => g.list.some(t => where(t) === dir));
-    let g = near.find(g => normName(g.name) === want) || P.find(g => normName(g.name) === want)
-      || near.find(g => g.list.some(t => normName(cleanName(workTitle(t))) === want || normName(t.title) === want));
-    if (!g && near.length === 1) g = near[0];         // un seul projet dans ce dossier : c'est le sien
-    if (!g) { slog(`Pochette sans projet correspondant : ${f.name}`); continue; }
+    // « Projet.jpg » : seulement à côté des sons du projet ; « Projet - pochette.jpg » : partout
+    let g = near.find(g => normName(g.name) === want)
+      || near.find(g => g.list.some(t => normName(cleanName(workTitle(t))) === want || normName(t.title) === want))
+      || (tagged && P.find(g => normName(g.name) === want));
+    if (!g && tagged && near.length === 1) g = near[0];   // « pochette.jpg » dans un dossier à un seul projet
+    if (!g) { if (tagged) slog(`Pochette sans projet correspondant : ${f.name}`); continue; }   // autre image : ignorée
     try {
       const raw = D ? new Blob([await DESK.readFile(f.path)]) : f;
       const blob = await squareJpeg(raw);

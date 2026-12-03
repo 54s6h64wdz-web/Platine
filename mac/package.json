@@ -1,7 +1,7 @@
 {
   "name": "platine",
   "productName": "Platine",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Platine — lecteur audio pour beatmakers (version Mac)",
   "author": "genetic",
   "main": "main.js",

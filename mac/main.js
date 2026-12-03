@@ -15,7 +15,7 @@ const { execFile } = require('child_process');
 
 const REMOTE = 'https://54s6h64wdz-web.github.io/Platine/';
 const AUDIO = /\.(wav|wave|aif|aiff|mp3|m4a|aac|flac|caf)$/i;
-const COVER = /^.+\s*[-–_]\s*(pochette|cover)\.(jpe?g|png|webp)$/i;   // « Projet - pochette.jpg »
+const COVER = /^[^.].*\.(jpe?g|png|webp)$/i;   // images du dossier : « Projet.jpg » = pochette du projet
 let win = null;
 
 /* Dossiers autorisés (choisis par l'utilisateur), mémorisés entre les lancements */
