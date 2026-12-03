@@ -119,7 +119,7 @@ svg{display:block}
 .psheet{position:absolute;left:0;right:0;bottom:0;z-index:7;max-height:74%;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;background:var(--surface);border-radius:26px 26px 0 0;padding:0 18px calc(var(--sab) + 20px);transform:translateY(105%);transition:transform .45s var(--ease);box-shadow:0 -20px 50px rgba(0,0,0,.55)}
 .psheet.open{transform:none}
 .psheet .panel{background:transparent;padding:0}
-.ps-grab{position:sticky;top:0;display:grid;place-items:center;height:26px;background:var(--surface);z-index:1;touch-action:none}
+.ps-grab{position:sticky;top:0;display:grid;place-items:center;height:34px;background:var(--surface);z-index:1;touch-action:none}
 .ps-grab i{width:40px;height:5px;border-radius:3px;background:#4a4a50}
 .ov-wrap{position:relative;margin-top:10px;flex:none}
 .trim{position:absolute;inset:0;touch-action:none}
@@ -1045,7 +1045,7 @@ window.addEventListener('unhandledrejection', e => { const r = e.reason; dlog('E
   document.addEventListener('visibilitychange', () => { try { localStorage.setItem('platine.vis', document.visibilityState); } catch (e) {} });
 })();
 /* Numéro de build : à augmenter à chaque mise à jour (et le même dans sw.js) */
-const BUILD = { n: 76, version: '5.4.4', date: '03/12/2026' };
+const BUILD = { n: 77, version: '5.4.5', date: '03/12/2026' };
 dlog('info', `Démarrage build ${BUILD.n} · ${navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 120)} · écran ${screen.width}×${screen.height}`);
 /* =========================================================
    Platine — lecteur audio perso pour beatmakers (PWA)
@@ -2966,11 +2966,37 @@ function closeSheet() { $('#pSheet').classList.remove('open'); $('#psDim').class
 $('#bEdit').onclick = openSheet;
 $('#psClose').onclick = closeSheet;
 $('#psDim').onclick = closeSheet;
-(() => {                                             // glisser la poignée vers le bas pour fermer
-  let y0 = null, dy = 0; const g = $('#psGrab'), sh = $('#pSheet');
-  g.addEventListener('touchstart', e => { y0 = e.touches[0].clientY; dy = 0; sh.style.transition = 'none'; }, { passive: true });
-  g.addEventListener('touchmove', e => { if (y0 == null) return; dy = Math.max(0, e.touches[0].clientY - y0); sh.style.transform = `translateY(${dy}px)`; }, { passive: true });
-  g.addEventListener('touchend', () => { if (y0 == null) return; sh.style.transition = ''; sh.style.transform = ''; if (dy > 70) closeSheet(); y0 = null; });
+(() => {   // glisser vers le bas n'importe où sur le menu pour le fermer (si le contenu est en haut)
+  const sh = $('#pSheet'), dim = $('#psDim');
+  let g = null;
+  sh.addEventListener('touchstart', e => {
+    if (e.touches.length !== 1 || e.target.closest('input[type=range],input,textarea')) { g = null; return; }
+    const t = e.touches[0]; g = { x0: t.clientX, y0: t.clientY, t0: performance.now(), dy: 0, drag: false, done: false, fromGrab: !!e.target.closest('#psGrab') };
+  }, { passive: true });
+  sh.addEventListener('touchmove', e => {
+    if (!g) return;
+    const t = e.touches[0], dx = t.clientX - g.x0, dy = t.clientY - g.y0;
+    if (!g.done) {
+      if (Math.abs(dx) < 7 && Math.abs(dy) < 7) return;
+      g.done = true;
+      g.drag = dy > 0 && Math.abs(dy) > Math.abs(dx) && (g.fromGrab || sh.scrollTop <= 0);
+      if (g.drag) { sh.style.transition = 'none'; dim.style.transition = 'none'; g.y0 = t.clientY; }
+    }
+    if (!g.drag) return;
+    e.preventDefault();
+    g.dy = Math.max(0, t.clientY - g.y0);
+    sh.style.transform = `translateY(${g.dy}px)`;
+    dim.style.opacity = String(Math.max(0, 1 - g.dy / 400));
+  }, { passive: false });
+  const end = () => {
+    if (!g || !g.drag) { g = null; return; }
+    const v = g.dy / Math.max(1, performance.now() - g.t0);           // px/ms
+    sh.style.transition = ''; dim.style.transition = ''; dim.style.opacity = '';
+    sh.style.transform = '';
+    if (g.dy > 90 || (g.dy > 28 && v > 0.35)) closeSheet();
+    g = null;
+  };
+  sh.addEventListener('touchend', end); sh.addEventListener('touchcancel', end);
 })();
 $('#revToggle').onclick = () => {
   if (current.settings.mode === 'tempo') return toast('Le Reverse marche en mode Varispeed');

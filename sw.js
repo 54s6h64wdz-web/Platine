@@ -2,7 +2,7 @@
 // L'app est servie depuis la copie enregistrée sur l'appareil ; à chaque ouverture,
 // index.html compare son build avec version.json (GitHub) et se met à jour si besoin.
 // À chaque mise à jour : même numéro que BUILD dans index.html et que version.json.
-const CACHE = 'platine-build-76';
+const CACHE = 'platine-build-77';
 const FONTS = 'platine-fonts';   // polices Google (Unbounded), gardées d'une version à l'autre
 const ASSETS = ['./', './index.html', './manifest.webmanifest',
   './scratch-worklet.js', './regle.html', './fonts/inter-400.woff', './fonts/inter-500.woff', './fonts/inter-600.woff', './fonts/inter-700.woff', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png'];
