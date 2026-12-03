@@ -351,7 +351,7 @@ html:not(.desktop) .desk-only{display:none!important}
 .desktop .row,.desktop .ptile,.desktop .frow,.desktop #pMeta,.desktop .mini-txt{-webkit-user-drag:element}
 .desktop .row{cursor:default;border-radius:10px;padding-left:6px;padding-right:6px}
 body.wide #library,body.wide #collection{right:460px}
-body.wide #player{left:auto;width:460px;border-left:1px solid var(--line);transform:none!important;visibility:visible;padding-top:30px;overflow-y:auto}
+body.wide #player{left:auto;width:460px;border-left:1px solid var(--line);transform:none!important;visibility:visible;padding-top:30px;overflow:hidden;overflow:clip}   /* pas de défilement : le menu caché restait accessible */
 body.wide #player:not(.open){visibility:hidden}
 body.wide #pClose,body.wide .mini{display:none!important}
 body.wide:not(.player-open) #library,body.wide:not(.player-open) #collection{right:0}
@@ -1096,7 +1096,7 @@ window.addEventListener('unhandledrejection', e => { const r = e.reason; dlog('E
   document.addEventListener('visibilitychange', () => { try { localStorage.setItem('platine.vis', document.visibilityState); } catch (e) {} });
 })();
 /* Numéro de build : à augmenter à chaque mise à jour (et le même dans sw.js) */
-const BUILD = { n: 94, version: '5.7.1', date: '03/12/2026' };
+const BUILD = { n: 95, version: '5.7.1', date: '03/12/2026' };
 dlog('info', `Démarrage build ${BUILD.n} · ${navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 120)} · écran ${screen.width}×${screen.height}`);
 /* =========================================================
    Platine — lecteur audio perso pour beatmakers (PWA)
