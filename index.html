@@ -517,7 +517,7 @@ html:has(#player.open){background:var(--amb-base,#0f0f10)}
 
 /* ---------- Bibliothèque façon maquette « Liste » (Thermique) ---------- */
 :root{--lime:#d4ef6f;--lime-sub:#c9d99a}
-#library,#collection{background:#121212 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");background-size:160px 160px;background-blend-mode:overlay}
+#library,#collection{background:#121212}
 .lib-amb{position:absolute;left:50%;top:calc(var(--sat) - 480px);width:800px;height:610px;margin-left:-400px;border-radius:50%;pointer-events:none;z-index:0;
   background:radial-gradient(ellipse at 50% 50%,#c6f4ff 0 12%,#8a86ff 22%,#ff5a4a 32%,#3f9a3a 42%,#7b6cff 52%,rgba(18,18,18,0) 68%);filter:blur(24px);opacity:.95}
 #library > :not(.lib-amb){position:relative;z-index:1}
@@ -612,7 +612,7 @@ html:has(#player.open){background:var(--amb-base,#0f0f10)}
 
 /* ---------- Feuille « Edit » du lecteur, façon maquette ---------- */
 #player .psheet{--sh-acc:var(--amb-play,#d4ef6f);--sh-accfg:var(--amb-playfg,#121212);
-  background:rgba(16,16,22,.74) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");background-size:160px 160px;background-blend-mode:overlay;
+  background:rgba(16,16,22,.74);
   -webkit-backdrop-filter:blur(30px) saturate(1.5);backdrop-filter:blur(30px) saturate(1.5);
   box-shadow:0 -20px 50px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.08);color:#fff}
 #player .ps-grab{background:transparent}
@@ -653,6 +653,16 @@ html:has(#player.open){background:var(--amb-base,#0f0f10)}
 /* grain seulement sur la pochette imprimée, comme un autocollant (le CD nu et les CD vierges restent lisses) */
 #player .sheen::before{display:none}
 #player .disc .label::after{content:"";position:absolute;inset:0;border-radius:50%;pointer-events:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='d'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch' seed='7'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -2.4 0 0 0 1.2'/%3E%3C/filter%3E%3Cfilter id='l'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch' seed='7'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 2.4 0 0 0 -1.2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url%28%23d%29'/%3E%3Crect width='100%25' height='100%25' filter='url%28%23l%29'/%3E%3C/svg%3E") 0 0/160px 160px;opacity:.42}
+
+/* grain de pellicule animé aussi dans la bibliothèque et les menus */
+.ga{position:sticky;top:0;height:0;z-index:0;pointer-events:none}
+.ga i{position:absolute;left:-90px;right:-90px;top:-90px;height:calc(100vh + 180px);background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E") 0 0/160px 160px;mix-blend-mode:overlay;opacity:.38;will-change:transform;animation:filmGrain .3333s steps(1,end) infinite}
+#library > :not(.lib-amb):not(.ga),#collection > :not(.ga),.modal-card > :not(.ga){position:relative;z-index:1}
+#pSheet > :not(.ga):not(.ps-grab){position:relative;z-index:1}
+#pSheet .ps-grab{z-index:2}
+.modal-card{isolation:isolate}
+body.player-open #library .ga i,body.player-open #collection .ga i,#pSheet:not(.open) .ga i{animation-play-state:paused}
+@media (prefers-reduced-motion:reduce){.ga i{animation:none}}
 </style>
 </head>
 <body>
@@ -662,6 +672,7 @@ html:has(#player.open){background:var(--amb-base,#0f0f10)}
 <div id="dragbar"></div>
 <section id="library">
   <div class="lib-amb" aria-hidden="true"></div>
+  <div class="ga" aria-hidden="true"><i></i></div>
   <header class="lib-head">
     <div class="brand"><h1>Platine<span>.</span></h1><small>by genetic</small></div>
     <div class="lib-actions">
@@ -828,6 +839,7 @@ html:has(#player.open){background:var(--amb-base,#0f0f10)}
 
   <div class="ps-dim" id="psDim"></div>
   <div class="psheet" id="pSheet">
+    <div class="ga" aria-hidden="true"><i></i></div>
     <div class="ps-grab" id="psGrab"><i></i></div>
     <div class="panel">
       <div class="tabs">
@@ -1055,7 +1067,7 @@ window.addEventListener('unhandledrejection', e => { const r = e.reason; dlog('E
   document.addEventListener('visibilitychange', () => { try { localStorage.setItem('platine.vis', document.visibilityState); } catch (e) {} });
 })();
 /* Numéro de build : à augmenter à chaque mise à jour (et le même dans sw.js) */
-const BUILD = { n: 86, version: '5.6.0', date: '03/12/2026' };
+const BUILD = { n: 87, version: '5.6.1', date: '03/12/2026' };
 dlog('info', `Démarrage build ${BUILD.n} · ${navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 120)} · écran ${screen.width}×${screen.height}`);
 /* =========================================================
    Platine — lecteur audio perso pour beatmakers (PWA)
@@ -2460,6 +2472,7 @@ function closeCollection() {
   renderLibrary();
 }
 $('#cBack').onclick = closeCollection;
+[$('#collection'), ...document.querySelectorAll('.modal-card')].forEach(el => { if (!el.querySelector(':scope > .ga')) el.insertAdjacentHTML('afterbegin', '<div class="ga" aria-hidden="true"><i></i></div>'); });
 
 /* Glisser depuis le bord gauche de l'écran vers la droite : retour en arrière (comme sur iOS) */
 function backTarget() {
