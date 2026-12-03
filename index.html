@@ -523,7 +523,7 @@ html:has(#player.open){background:var(--amb-base,#0f0f10)}
 #library > :not(.lib-amb){position:relative;z-index:1}
 .brand h1,.lib-head h1{font-family:var(--display);font-weight:800;color:var(--lime);font-size:28px}
 .lib-head h1 span{display:none}
-.brand small{font-family:inherit;text-transform:uppercase;letter-spacing:.14em;color:var(--lime-sub);font-size:8.5px;font-weight:600;margin-top:1px;opacity:.85}
+.brand small{font-family:inherit;text-transform:uppercase;letter-spacing:.14em;color:var(--lime-sub);font-size:6px;font-weight:600;margin-top:1px;opacity:.85}
 #library .round,#collection .round{background:rgba(255,255,255,.12);color:#fff}
 #library .round.accent{background:var(--lime);color:#121212}
 .sync-info{color:rgba(255,255,255,.5)}
@@ -1045,7 +1045,7 @@ window.addEventListener('unhandledrejection', e => { const r = e.reason; dlog('E
   document.addEventListener('visibilitychange', () => { try { localStorage.setItem('platine.vis', document.visibilityState); } catch (e) {} });
 })();
 /* Numéro de build : à augmenter à chaque mise à jour (et le même dans sw.js) */
-const BUILD = { n: 75, version: '5.4.3', date: '03/12/2026' };
+const BUILD = { n: 76, version: '5.4.4', date: '03/12/2026' };
 dlog('info', `Démarrage build ${BUILD.n} · ${navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 120)} · écran ${screen.width}×${screen.height}`);
 /* =========================================================
    Platine — lecteur audio perso pour beatmakers (PWA)
