@@ -1045,7 +1045,7 @@ window.addEventListener('unhandledrejection', e => { const r = e.reason; dlog('E
   document.addEventListener('visibilitychange', () => { try { localStorage.setItem('platine.vis', document.visibilityState); } catch (e) {} });
 })();
 /* Numéro de build : à augmenter à chaque mise à jour (et le même dans sw.js) */
-const BUILD = { n: 79, version: '5.4.7', date: '03/12/2026' };
+const BUILD = { n: 80, version: '5.4.8', date: '03/12/2026' };
 dlog('info', `Démarrage build ${BUILD.n} · ${navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 120)} · écran ${screen.width}×${screen.height}`);
 /* =========================================================
    Platine — lecteur audio perso pour beatmakers (PWA)
@@ -1945,7 +1945,9 @@ function projKey(t) { let k = ''; try { k = vKey(t); } catch (e) {} return k || 
 function ambFor(proj) {
   const h = hashStr('amb:' + proj);
   const style = AMB_STYLES.includes(prefs.amb) ? prefs.amb : AMB_STYLES[h % 2];
-  const o = style === 'chrome' ? ((h >>> 5) % 31) - 22 : style === 'thermique' ? ((h >>> 5) % 31) - 15 : ((h >>> 5) % 51) - 25;
+  // Chrome : sept familles de couleurs (vert d'eau, cyan, bleu, violet, magenta, rose, orangé), un peu de variation en plus
+  const CHROME = [-110, -55, -22, 0, 45, 85, 140];
+  const o = style === 'chrome' ? CHROME[(h >>> 5) % CHROME.length] + ((h >>> 11) % 13) - 6 : style === 'thermique' ? ((h >>> 5) % 31) - 15 : ((h >>> 5) % 51) - 25;
   return { style, o };
 }
 const blend = (h, s2, l, a) => `radial-gradient(circle, ${hsla(h, s2, l, a)} 0, ${hsla(h, s2, l, a * .55)} 32%, ${hsla(h, s2, l, 0)} 66%)`;
