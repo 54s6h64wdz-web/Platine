@@ -579,6 +579,11 @@ html:has(#player.open){background:var(--amb-base,#0f0f10)}
 /* le lecteur ne doit jamais défiler (le fond déborde un peu pour la parallaxe) */
 #player{overflow:hidden;overflow:clip}
 #player .p-main{overflow:hidden;overflow:clip}
+
+/* petits CD (bibliothèque, mini-lecteur) */
+.cd{border-radius:50%;-webkit-mask-image:radial-gradient(circle,transparent 0 8%,#000 8.6%);mask-image:radial-gradient(circle,transparent 0 8%,#000 8.6%);box-shadow:none}
+.pt-cover.cd::after,.mini-cover.cd::before{content:"";position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle,rgba(225,230,240,.5) 0 13.6%,rgba(255,255,255,.75) 14%,rgba(205,210,222,.32) 14.6% 20.6%,rgba(110,115,135,.55) 21%,rgba(0,0,0,0) 21.8%),linear-gradient(140deg,rgba(255,255,255,.42) 0%,rgba(255,255,255,0) 36%,rgba(255,255,255,0) 64%,rgba(255,255,255,.16) 100%)}
+.pt-cover.cd.printed::after,.mini-cover.cd.printed::before{background:radial-gradient(circle,rgba(228,232,240,.9) 0 13.6%,rgba(255,255,255,.95) 14%,rgba(214,218,228,.9) 14.6% 20.6%,rgba(110,115,135,.6) 21%,rgba(0,0,0,0) 21.8%),linear-gradient(140deg,rgba(255,255,255,.42) 0%,rgba(255,255,255,0) 36%,rgba(255,255,255,0) 64%,rgba(255,255,255,.16) 100%)}
 </style>
 </head>
 <body>
@@ -972,7 +977,7 @@ window.addEventListener('unhandledrejection', e => { const r = e.reason; dlog('E
   document.addEventListener('visibilitychange', () => { try { localStorage.setItem('platine.vis', document.visibilityState); } catch (e) {} });
 })();
 /* Numéro de build : à augmenter à chaque mise à jour (et le même dans sw.js) */
-const BUILD = { n: 65, version: '5.3.0', date: '03/12/2026' };
+const BUILD = { n: 66, version: '5.3.1', date: '03/12/2026' };
 dlog('info', `Démarrage build ${BUILD.n} · ${navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 120)} · écran ${screen.width}×${screen.height}`);
 /* =========================================================
    Platine — lecteur audio perso pour beatmakers (PWA)
@@ -2047,6 +2052,9 @@ function coverCSS(t) {
   queueArt(k);
   return `linear-gradient(135deg,hsl(${t.hue} 45% 30%),hsl(${(t.hue + 45) % 360} 50% 18%))`;
 }
+/* Vignettes en petit CD : vierge (argent irisé) ou imprimé avec la pochette du projet */
+const CD_SILVER = a => "repeating-radial-gradient(circle,rgba(255,255,255,.08) 0 1px,rgba(0,0,0,.04) 1px 2px),conic-gradient(from "+(a+90)+"deg,rgba(255,255,255,0) 0 10%,rgba(255,120,220,.3) 13%,rgba(120,230,255,.3) 16%,rgba(255,240,140,.3) 19%,rgba(255,255,255,0) 23% 60%,rgba(255,120,220,.24) 63%,rgba(120,230,255,.24) 66%,rgba(255,240,140,.24) 69%,rgba(255,255,255,0) 73%),conic-gradient(from "+a+"deg,#c9cdd5 0deg,#c9a8ff 16deg,#7fe3ff 28deg,#9cf5a0 38deg,#fff08a 48deg,#ff9ccc 60deg,#cdd0d8 78deg,#eceef2 128deg,#c9cdd5 180deg,#c9a8ff 196deg,#7fe3ff 208deg,#9cf5a0 218deg,#fff08a 228deg,#ff9ccc 240deg,#cdd0d8 258deg,#eceef2 308deg,#c9cdd5 360deg)";
+const cdThumb = (url, seed) => { const a = seed ? hashStr('cd:' + seed) % 360 : 25; return url ? `url('${url}') center/95.2% no-repeat,conic-gradient(from ${a}deg,#c9cdd5 0deg,#c9a8ff 16deg,#7fe3ff 28deg,#9cf5a0 38deg,#fff08a 48deg,#ff9ccc 60deg,#cdd0d8 78deg,#eceef2 128deg,#c9cdd5 180deg,#c9a8ff 196deg,#7fe3ff 208deg,#9cf5a0 218deg,#fff08a 228deg,#ff9ccc 240deg,#cdd0d8 258deg,#eceef2 308deg,#c9cdd5 360deg)` : CD_SILVER(a); };
 const artAttr = t => coverOf(t) ? '' : ` data-art="${esc(artKey(t))}"`;
 function squareImage(file, size = 700) {
   return new Promise((res, rej) => {
@@ -2201,7 +2209,7 @@ function renderLibrary() {
       const vers = n > 1 ? ord.slice(0, 4).map(t => `<span>${esc(vLabel(t, PI && PI.base))}</span>`).join('') + (n > 4 ? `<span class="more">+${n - 4}</span>` : '') : '';
       const folder = m.project && m.project !== IMPORTS ? m.project : '';
       return `<div class="card ptile${cur ? ' is-current' : ''}" data-i="${i}" style="animation-delay:${Math.min(i, 12) * 25}ms">
-      <div class="pt-cover"${hasOwn ? '' : ` data-art="${esc(artK)}"`} style="background-image:${cov}"></div>
+      <div class="pt-cover cd${coverOf(it.main) ? ' printed' : ''}" style="background:${cdThumb(coverOf(it.main), projKey(it.main))}"></div>
       <div class="pt-body"><div class="pt-top"><h3>${esc(it.name)}</h3>${it.date ? `<time>${when(it.date)}</time>` : ''}</div>
         <p class="pt-meta">${meta || '&nbsp;'}</p>
         ${vers ? `<div class="pt-vers">${vers}</div>` : folder ? `<p class="pt-folder">${esc(folder)}</p>` : ''}</div>
@@ -3690,7 +3698,7 @@ requestAnimationFrame(frame);
 function updateMini() {
   if (!current) return;
   $('#mini').classList.remove('off');
-  $('#miniCover').style.backgroundImage = coverCSS(current); $('#miniCover').dataset.art = coverOf(current) ? '' : artKey(current);
+  { const cov = coverOf(current), mc = $('#miniCover'); mc.style.background = cdThumb(cov, projKey(current)); mc.dataset.art = ''; mc.classList.add('cd'); mc.classList.toggle('printed', !!cov); }
   $('#miniTitle').textContent = current.title;
   { const PI = prodInfo(current); $('#miniTitle').textContent = PI ? `${PI.name} · ${PI.version}` : workTitle(current); }
   $('#miniArtist').textContent = [artistOf(current), current.project && current.project !== IMPORTS ? current.project : ''].filter(Boolean).join(' • ') || fmt(current.duration);
