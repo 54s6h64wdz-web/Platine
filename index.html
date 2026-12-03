@@ -675,6 +675,11 @@ body.player-open .lib-grain i{animation-play-state:paused}
 
 /* le grain déborde volontairement : les menus ne doivent jamais défiler de côté */
 .modal-card,#pSheet{overflow-x:hidden;touch-action:pan-y}
+#covSave .cs-txt{font-size:14.5px;line-height:1.45;margin:6px 4px 14px;opacity:.92}
+#covSave .cs-txt b{font-weight:600}
+#covSave .cs-txt code{font:600 13px/1.3 ui-monospace,Menlo,monospace;background:rgba(255,255,255,.1);padding:2px 6px;border-radius:6px;word-break:break-word}
+#covSave .cs-go{display:block;width:100%;padding:13px;font-size:15.5px}
+#covSave .cs-never{display:block;margin:12px auto 2px;opacity:.6}
 </style>
 </head>
 <body>
@@ -965,6 +970,16 @@ body.player-open .lib-grain i{animation-play-state:paused}
   </div>
 </div>
 
+<!-- ===== Pochette → dossier iCloud (iPhone) ===== -->
+<div id="covSave" class="modal hidden">
+  <div class="modal-card">
+    <div class="m-head"><button class="pill ghost" id="csLater">Plus tard</button><b>Pochette dans iCloud</b><span style="width:60px"></span></div>
+    <p class="cs-txt" id="csText"></p>
+    <button class="pill accent cs-go" id="csGo">Enregistrer dans Fichiers…</button>
+    <button class="link cs-never" id="csNever">Ne plus proposer</button>
+  </div>
+</div>
+
 <!-- ===== Playlist intelligente ===== -->
 <div id="smartSheet" class="modal hidden">
   <div class="modal-card">
@@ -1009,6 +1024,7 @@ body.player-open .lib-grain i{animation-play-state:paused}
     <div class="ctl row"><span>Loop activée par défaut</span><button class="switch" id="stLoop"><i></i></button></div>
     <p class="hint">Sur tous les sons dont le BPM est connu : dans le nom, d'après les autres versions, ou détecté. Si tu coupes la Loop sur un son, elle reste coupée.</p>
     <div class="ctl row"><span>Détecter le BPM automatiquement</span><button class="switch" id="stAutoBpm"><i></i></button></div>
+    <div class="ctl row" id="stCovRow"><span>Proposer de ranger les pochettes dans iCloud</span><button class="switch" id="stCovAsk"><i></i></button></div>
     <p class="hint">Pour les sons sans BPM dans le nom (affiché « ≈ »). Corrige-le avec ÷2, ×2 ou en le tapant dans Edit → Loop.</p>
     <label style="margin-bottom:6px">Downbeat par défaut</label>
     <div class="seg" id="stDown"><button data-d="start">Début du fichier</button><button data-d="auto">Détection auto</button></div>
@@ -1079,7 +1095,7 @@ window.addEventListener('unhandledrejection', e => { const r = e.reason; dlog('E
   document.addEventListener('visibilitychange', () => { try { localStorage.setItem('platine.vis', document.visibilityState); } catch (e) {} });
 })();
 /* Numéro de build : à augmenter à chaque mise à jour (et le même dans sw.js) */
-const BUILD = { n: 91, version: '5.7.1', date: '03/12/2026' };
+const BUILD = { n: 92, version: '5.7.1', date: '03/12/2026' };
 dlog('info', `Démarrage build ${BUILD.n} · ${navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 120)} · écran ${screen.width}×${screen.height}`);
 /* =========================================================
    Platine — lecteur audio perso pour beatmakers (PWA)
@@ -1843,6 +1859,98 @@ async function importFiles(fileList) {
    Les nouveaux sons sont ajoutés, les sons modifiés mis à jour, le reste ignoré.
    Chaque sous-dossier devient un projet. Rien n'est supprimé automatiquement. */
 let syncing = false;
+/* ---------- Pochettes dans le dossier iCloud ----------
+   Une pochette choisie dans Platine peut être rangée à côté des sons :
+   « Nom du projet - pochette.jpg ». À chaque synchro (iPhone ou Mac),
+   ces fichiers sont repris et appliqués à toutes les versions du projet. */
+const COVER_RE = /^(.+?)\s*[-–_]\s*(pochette|cover)\.(jpe?g|png|webp)$/i;
+const normName = x => deaccent(String(x || '')).replace(/[^a-z0-9]+/g, ' ').trim();
+const dirOf = p => (p || '').split('/').slice(0, -1).join('/');
+function coverFileName(t) {
+  const g = groupOf(t), n = (g && g.name) || cleanName(workTitle(t)) || t.title || 'Pochette';
+  return n.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) + ' - pochette.jpg';
+}
+function coverSeen() { try { return JSON.parse(localStorage.getItem('platine.coverSeen') || '{}'); } catch (e) { return {}; } }
+function markCoverSeen(key, size, mtime) { const S = coverSeen(); S[key] = `${size}:${Math.round((mtime || 0) / 1000)}`; try { localStorage.setItem('platine.coverSeen', JSON.stringify(S)); } catch (e) {} }
+async function squareJpeg(blob, max = 800) {             // recadre au centre, comme « Ajuster » le fait par défaut
+  const img = await createImageBitmap(blob), side = Math.min(img.width, img.height), out = Math.min(max, side);
+  const c = document.createElement('canvas'); c.width = c.height = out;
+  const g = c.getContext('2d'); g.imageSmoothingQuality = 'high';
+  g.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, out, out);
+  try { img.close(); } catch (e) {}
+  return await new Promise(r => c.toBlob(r, 'image/jpeg', 0.88));
+}
+async function setProjectCover(g, blob) {
+  for (const u of g.list) if (u !== g.main && u.hasCover) {
+    await blobDel('cover:' + u.id); u.hasCover = false;
+    if (coverURLs.has(u.id)) URL.revokeObjectURL(coverURLs.get(u.id)); coverURLs.delete(u.id); await dbPut(u);
+  }
+  const m = g.main;
+  await blobPut('cover:' + m.id, blob); m.hasCover = true;
+  if (coverURLs.has(m.id)) URL.revokeObjectURL(coverURLs.get(m.id));
+  coverURLs.set(m.id, URL.createObjectURL(blob)); await dbPut(m);
+}
+async function applyFolderCovers(all, { D, prefix = '' }) {
+  const cand = all.filter(f => COVER_RE.test(f.name) && !f.name.startsWith('._'));
+  if (!cand.length) return 0;
+  resetVersionCache();
+  const seen = coverSeen(), P = prods();
+  const where = t => D ? dirOf(t.path) : dirOf(t.src);
+  let n = 0;
+  for (const f of cand) {
+    const key = D ? f.path : prefix + (f.webkitRelativePath || f.name);
+    const sig = `${f.size}:${Math.round((f.lastModified || 0) / 1000)}`;
+    if (seen[key] === sig) continue;                  // déjà appliquée, fichier inchangé
+    const dir = D ? dirOf(f.path) : dirOf(key), want = normName(f.name.match(COVER_RE)[1]);
+    const near = P.filter(g => g.list.some(t => where(t) === dir));
+    let g = near.find(g => normName(g.name) === want) || P.find(g => normName(g.name) === want)
+      || near.find(g => g.list.some(t => normName(cleanName(workTitle(t))) === want || normName(t.title) === want));
+    if (!g && near.length === 1) g = near[0];         // un seul projet dans ce dossier : c'est le sien
+    if (!g) { slog(`Pochette sans projet correspondant : ${f.name}`); continue; }
+    try {
+      const raw = D ? new Blob([await DESK.readFile(f.path)]) : f;
+      const blob = await squareJpeg(raw);
+      if (!blob) throw new Error('image illisible');
+      await setProjectCover(g, blob);
+      markCoverSeen(key, f.size, f.lastModified); n++;
+    } catch (e) { slog(`Pochette illisible : ${f.name} (${e && e.message || e})`); }
+  }
+  if (n) { ambKeyCur = ''; if (current) { renderPlayer(); updateMini(); updateMediaSession(); } }
+  return n;
+}
+// Après avoir choisi une pochette à la main : on la range dans le dossier iCloud du projet
+let covSaveJob = null;
+async function offerCoverSave(t, blob) {
+  const name = coverFileName(t);
+  if (DESK && DESK.writeCover && t.path) {          // Mac : automatique
+    const dir = dirOf(t.path);
+    try {
+      const r = await DESK.writeCover(dir, name, await blob.arrayBuffer());
+      if (r && r.path) markCoverSeen(r.path, r.size, r.mtime);
+      toast(`Pochette enregistrée dans « ${dir.split('/').pop()} »`, 3000);
+      slog(`Pochette enregistrée : ${r && r.path || dir + '/' + name}`);
+    } catch (e) { toast(`Pochette non enregistrée dans le dossier : ${e && e.message || e}`, 4500); }
+    return;
+  }
+  if (DESK || !t.src || prefs.coverSaveAsk === false) return;
+  const file = new File([blob], name, { type: 'image/jpeg' });
+  if (!(navigator.canShare && navigator.canShare({ files: [file] }))) return;
+  const dir = dirOf(t.src) || t.src.split('/')[0];
+  covSaveJob = { file, key: (dir ? dir + '/' : '') + name };
+  $('#csText').innerHTML = `Range-la à côté des sons pour la retrouver sur ton Mac et tes autres appareils :<br><br>1. Touche le bouton ci-dessous<br>2. Choisis <b>« Enregistrer dans Fichiers »</b><br>3. Ouvre le dossier <code>${esc((dir || '?').split('/').join(' › '))}</code> dans iCloud Drive, puis <b>Enregistrer</b>.`;
+  setTimeout(() => $('#covSave').classList.remove('hidden'), 350);
+}
+$('#csLater').onclick = () => { $('#covSave').classList.add('hidden'); covSaveJob = null; };
+$('#csNever').onclick = () => { prefs.coverSaveAsk = false; savePrefs(); $('#covSave').classList.add('hidden'); covSaveJob = null; toast('OK — réactivable dans Réglages', 2500); };
+$('#csGo').onclick = async () => {
+  const j = covSaveJob; if (!j) return;
+  try {
+    await navigator.share({ files: [j.file] });
+    markCoverSeen(j.key, j.file.size, j.file.lastModified);
+    $('#covSave').classList.add('hidden'); covSaveJob = null;
+  } catch (e) { if (e && e.name !== 'AbortError') toast('Partage impossible : ' + (e.message || e), 4000); }
+};
+
 async function syncFolder(fileList, opts = {}) {
   stopWait();
   const D = !!opts.desktop, Q = !!opts.quiet;
@@ -1944,6 +2052,8 @@ async function syncFolder(fileList, opts = {}) {
   const missing = doRemove ? 0 : gone.length;
   localStorage.setItem('platine.lastSync', JSON.stringify({ at: Date.now(), root: srcRoot }));
   { const S0 = loadSources(); S0[srcRoot] = { ...(S0[srcRoot] || {}), at: Date.now(), ...(opts.path && !prefix ? { path: opts.path } : {}) }; saveSources(S0); if (D && opts.path && !prefix) DESK.watch(opts.path); }
+  let covers = 0;
+  try { covers = await applyFolderCovers(all, { D, prefix }); } catch (e) { console.warn('pochettes', e); }
   syncing = false; $('#btnSync').classList.remove('spin');
   renderAll(); setTimeout(bpmQueue, 1500);
   const msg = [];
@@ -1953,6 +2063,7 @@ async function syncFolder(fileList, opts = {}) {
   if (removed) msg.push(`${removed} retiré${removed > 1 ? 's' : ''} (supprimé${removed > 1 ? 's' : ''} d'iCloud)`);
   if (failed) msg.push(`${failed} illisible${failed > 1 ? 's' : ''}`);
   if (missing) msg.push(`${missing} absent${missing > 1 ? 's' : ''} du dossier`);
+  if (covers) msg.push(`${covers} pochette${covers > 1 ? 's' : ''}`);
   const label = prefix ? `« ${root} » (dans « ${srcRoot} »)` : `« ${root} »`;
   if (!Q || msg.length) toast(msg.length ? `${label} : ` + msg.join(' · ') : `${label} : tout est à jour ✓`, 4000);
   if (!Q || msg.length) slog(`Fin de synchro ${label} : ` + (msg.length ? msg.join(' · ') : 'tout est à jour') + (failed ? ` — dernière erreur : ${lastErr}` : ''));
@@ -4136,9 +4247,11 @@ $('#eSave').onclick = async () => {
   } else if (pendingCover === null) {
     await blobDel('cover:' + t.id); t.hasCover = false; coverURLs.delete(t.id);
   }
+  const newCover = pendingCover instanceof Blob ? pendingCover : null;
   await dbPut(t);
   closeEdit(); renderAll();
   if (current && current.id === t.id) { applyLoop(); renderPlayer(); updateMini(); updateMediaSession(); }
+  if (newCover) offerCoverSave(t, newCover);
 };
 $('#eDelete').onclick = async () => {
   const t = editing; if (!t) return;
@@ -4184,6 +4297,7 @@ function renderSettings() {
   $('#stNorm').classList.toggle('on', prefs.autoNorm);
   $('#stLoop').classList.toggle('on', prefs.loopDefault);
   $('#stAutoBpm').classList.toggle('on', prefs.autoBpm !== false);
+  $('#stCovAsk').classList.toggle('on', prefs.coverSaveAsk !== false); $('#stCovRow').style.display = DESK ? 'none' : '';
   document.querySelectorAll('#stDown button').forEach(b => b.classList.toggle('on', b.dataset.d === prefs.downDefault));
   document.querySelectorAll('#stAmb button').forEach(b => b.classList.toggle('on', b.dataset.a === (AMB_STYLES.includes(prefs.amb) ? prefs.amb : 'random')));
   renderSyncLog(); renderDlog();
@@ -4215,6 +4329,7 @@ $('#stTabs').addEventListener('click', e => {
   prefs.tabs[k] = !on; savePrefs(); renderSettings(); renderLibrary();
 });
 $('#stLoop').onclick = () => { prefs.loopDefault = !prefs.loopDefault; savePrefs(); renderSettings(); };
+$('#stCovAsk').onclick = () => { prefs.coverSaveAsk = prefs.coverSaveAsk === false; savePrefs(); renderSettings(); };
 $('#stAutoBpm').onclick = () => { prefs.autoBpm = prefs.autoBpm === false; savePrefs(); renderSettings(); resetVersionCache(); renderAll(); if (current) { applyLoop(); renderPlayer(); } if (prefs.autoBpm !== false) bpmQueue(); };
 $('#stDown').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; prefs.downDefault = b.dataset.d; savePrefs(); renderSettings(); });
 $('#stUpdate').onclick = () => forceUpdate();

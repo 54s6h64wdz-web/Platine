@@ -15,6 +15,7 @@ const { execFile } = require('child_process');
 
 const REMOTE = 'https://54s6h64wdz-web.github.io/Platine/';
 const AUDIO = /\.(wav|wave|aif|aiff|mp3|m4a|aac|flac|caf)$/i;
+const COVER = /^.+\s*[-–_]\s*(pochette|cover)\.(jpe?g|png|webp)$/i;   // « Projet - pochette.jpg »
 let win = null;
 
 /* Dossiers autorisés (choisis par l'utilisateur), mémorisés entre les lancements */
@@ -68,11 +69,12 @@ ipcMain.handle('scan', async (e, root) => {
       let name = en.name, cloud = false;
       const m = /^\.(.+)\.icloud$/.exec(name);
       if (m) { name = m[1]; cloud = true; } else if (name.startsWith('.')) continue;
-      if (!AUDIO.test(name)) continue;
+      const isCover = COVER.test(name);
+      if (!AUDIO.test(name) && !isCover) continue;
       const real = path.join(d, name);
       try {
         const st = await fsp.stat(p);
-        out.push({ path: real, rel: path.relative(base, real).split(path.sep).join('/'), size: cloud ? 0 : st.size, mtime: st.mtimeMs, cloud });
+        out.push({ path: real, rel: path.relative(base, real).split(path.sep).join('/'), size: cloud ? 0 : st.size, mtime: st.mtimeMs, cloud, ...(isCover ? { cover: true } : {}) });
       } catch (err) {}
     }
   }
@@ -93,6 +95,16 @@ ipcMain.handle('readFile', async (e, p) => {
   await ensureLocal(p);
   const b = await fsp.readFile(p);
   return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
+});
+// Pochette choisie dans Platine : enregistrée à côté des sons (« Projet - pochette.jpg »)
+ipcMain.handle('writeCover', async (e, dir, name, buf) => {
+  name = String(name || '');
+  if (!COVER.test(name) || /[\\/]/.test(name)) throw new Error('Nom de pochette refusé');
+  const p = path.join(path.resolve(dir), name);
+  if (!allowed(p)) throw new Error('Dossier hors des dossiers autorisés');
+  await fsp.writeFile(p, Buffer.from(buf));
+  const st = await fsp.stat(p);
+  return { path: p, size: st.size, mtime: st.mtimeMs };
 });
 ipcMain.handle('share', async (e, paths) => {
   paths = (paths || []).filter(allowed);
