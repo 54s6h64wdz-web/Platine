@@ -1025,6 +1025,7 @@ body.player-open .lib-grain i{animation-play-state:paused}
     <p class="hint">Sur tous les sons dont le BPM est connu : dans le nom, d'après les autres versions, ou détecté. Si tu coupes la Loop sur un son, elle reste coupée.</p>
     <div class="ctl row"><span>Détecter le BPM automatiquement</span><button class="switch" id="stAutoBpm"><i></i></button></div>
     <div class="ctl row" id="stCovRow"><span>Proposer de ranger les pochettes dans iCloud</span><button class="switch" id="stCovAsk"><i></i></button></div>
+    <button class="ctl row" id="stCovAll" style="width:100%;text-align:left"><span>Ranger toutes mes pochettes dans iCloud <small id="stCovN" style="opacity:.6"></small></span><span style="color:var(--accent)">Ranger ›</span></button>
     <p class="hint">Pour les sons sans BPM dans le nom (affiché « ≈ »). Corrige-le avec ÷2, ×2 ou en le tapant dans Edit → Loop.</p>
     <label style="margin-bottom:6px">Downbeat par défaut</label>
     <div class="seg" id="stDown"><button data-d="start">Début du fichier</button><button data-d="auto">Détection auto</button></div>
@@ -1095,7 +1096,7 @@ window.addEventListener('unhandledrejection', e => { const r = e.reason; dlog('E
   document.addEventListener('visibilitychange', () => { try { localStorage.setItem('platine.vis', document.visibilityState); } catch (e) {} });
 })();
 /* Numéro de build : à augmenter à chaque mise à jour (et le même dans sw.js) */
-const BUILD = { n: 93, version: '5.7.1', date: '03/12/2026' };
+const BUILD = { n: 94, version: '5.7.1', date: '03/12/2026' };
 dlog('info', `Démarrage build ${BUILD.n} · ${navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 120)} · écran ${screen.width}×${screen.height}`);
 /* =========================================================
    Platine — lecteur audio perso pour beatmakers (PWA)
@@ -1906,10 +1907,11 @@ async function applyFolderCovers(all, { D, prefix = '' }) {
     const tagged = f.name.match(COVER_RE), want = normName(tagged ? tagged[1] : f.name.match(IMG_RE)[1]);
     const dir = D ? dirOf(f.path) : dirOf(key);
     const near = P.filter(g => g.list.some(t => where(t) === dir));
+    const covDir = /(^|\/)(pochettes?|covers?)$/i.test(dir);   // dossier « Pochettes » : vaut pour tous les projets
     // « Projet.jpg » : seulement à côté des sons du projet ; « Projet - pochette.jpg » : partout
     let g = near.find(g => normName(g.name) === want)
       || near.find(g => g.list.some(t => normName(cleanName(workTitle(t))) === want || normName(t.title) === want))
-      || (tagged && P.find(g => normName(g.name) === want));
+      || ((tagged || covDir) && P.find(g => normName(g.name) === want));
     if (!g && tagged && near.length === 1) g = near[0];   // « pochette.jpg » dans un dossier à un seul projet
     if (!g) { if (tagged) slog(`Pochette sans projet correspondant : ${f.name}`); continue; }   // autre image : ignorée
     try {
@@ -1947,11 +1949,41 @@ async function offerCoverSave(t, blob) {
 }
 $('#csLater').onclick = () => { $('#covSave').classList.add('hidden'); covSaveJob = null; };
 $('#csNever').onclick = () => { prefs.coverSaveAsk = false; savePrefs(); $('#covSave').classList.add('hidden'); covSaveJob = null; toast('OK — réactivable dans Réglages', 2500); };
+function coveredProjects() {                        // projets qui ont une pochette choisie à la main
+  return prods().map(g => ({ g, u: g.list.find(t => t.hasCover) })).filter(x => x.u);
+}
+$('#stCovAll').onclick = async () => {
+  const L = coveredProjects(); if (!L.length) return toast('Aucune pochette personnalisée');
+  if (DESK && DESK.writeCover) {                    // Mac : chaque pochette à côté des sons de son projet
+    let ok = 0, ko = 0;
+    for (const { g, u } of L) {
+      const t = g.list.find(x => x.path); if (!t) { ko++; continue; }
+      try { const b = await blobGet('cover:' + u.id); const r = await DESK.writeCover(dirOf(t.path), coverFileName(g.main), await b.arrayBuffer()); if (r && r.path) markCoverSeen(r.path, r.size, r.mtime); ok++; } catch (e) { ko++; }
+    }
+    return toast(`${ok} pochette${ok > 1 ? 's' : ''} rangée${ok > 1 ? 's' : ''} dans les dossiers` + (ko ? ` · ${ko} impossible${ko > 1 ? 's' : ''}` : ''), 4000);
+  }
+  if (DESK) return toast("Mets à jour l'app Mac pour ranger les pochettes", 4000);
+  const files = [], names = new Set(), roots = new Set();
+  for (const { g, u } of L) {
+    const name = coverFileName(g.main); if (names.has(name.toLowerCase())) continue; names.add(name.toLowerCase());
+    const b = await blobGet('cover:' + u.id); if (!b) continue;
+    files.push(new File([b], name, { type: 'image/jpeg' }));
+    const r = (g.list.find(t => t.src) || {}).src; if (r) roots.add(r.split('/')[0]);
+  }
+  if (!files.length) return;
+  if (!(navigator.canShare && navigator.canShare({ files }))) return toast("Ton iPhone ne permet pas d'enregistrer ces images d'ici", 4000);
+  const root = [...roots][0] || 'ton dossier de synchro';
+  covSaveJob = { files, keys: files.map(f => root + '/Pochettes/' + f.name) };
+  $('#csText').innerHTML = `${files.length} pochette${files.length > 1 ? 's' : ''} à ranger dans iCloud, en une fois :<br><br>1. Touche le bouton ci-dessous<br>2. Choisis <b>« Enregistrer dans Fichiers »</b> (pas « Enregistrer les images »)<br>3. Ouvre <code>${esc(root)}</code> dans iCloud Drive, crée un dossier <b>Pochettes</b> (icône dossier en haut à droite), ouvre-le puis <b>Enregistrer</b>.<br><br>Le Mac les reprendra toutes à la prochaine synchro.`;
+  $('#settings') && $('#settings').classList.add('hidden');
+  $('#covSave').classList.remove('hidden');
+};
 $('#csGo').onclick = async () => {
   const j = covSaveJob; if (!j) return;
+  const files = j.files || [j.file], keys = j.keys || [j.key];
   try {
-    await navigator.share({ files: [j.file] });
-    markCoverSeen(j.key, j.file.size, j.file.lastModified);
+    await navigator.share({ files });
+    files.forEach((f, i) => markCoverSeen(keys[i], f.size, f.lastModified));
     $('#covSave').classList.add('hidden'); covSaveJob = null;
   } catch (e) { if (e && e.name !== 'AbortError') toast('Partage impossible : ' + (e.message || e), 4000); }
 };
@@ -4303,6 +4335,7 @@ function renderSettings() {
   $('#stLoop').classList.toggle('on', prefs.loopDefault);
   $('#stAutoBpm').classList.toggle('on', prefs.autoBpm !== false);
   $('#stCovAsk').classList.toggle('on', prefs.coverSaveAsk !== false); $('#stCovRow').style.display = DESK ? 'none' : '';
+  { const n = coveredProjects().length; $('#stCovN').textContent = n ? `· ${n}` : ''; $('#stCovAll').style.display = n ? '' : 'none'; }
   document.querySelectorAll('#stDown button').forEach(b => b.classList.toggle('on', b.dataset.d === prefs.downDefault));
   document.querySelectorAll('#stAmb button').forEach(b => b.classList.toggle('on', b.dataset.a === (AMB_STYLES.includes(prefs.amb) ? prefs.amb : 'random')));
   renderSyncLog(); renderDlog();
