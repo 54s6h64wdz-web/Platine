@@ -1045,7 +1045,7 @@ window.addEventListener('unhandledrejection', e => { const r = e.reason; dlog('E
   document.addEventListener('visibilitychange', () => { try { localStorage.setItem('platine.vis', document.visibilityState); } catch (e) {} });
 })();
 /* Numéro de build : à augmenter à chaque mise à jour (et le même dans sw.js) */
-const BUILD = { n: 73, version: '5.4.1', date: '03/12/2026' };
+const BUILD = { n: 74, version: '5.4.2', date: '03/12/2026' };
 dlog('info', `Démarrage build ${BUILD.n} · ${navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 120)} · écran ${screen.width}×${screen.height}`);
 /* =========================================================
    Platine — lecteur audio perso pour beatmakers (PWA)
@@ -3645,7 +3645,7 @@ function drawWave() {
     g2.fillStyle = outLoop ? 'rgba(255,255,255,.26)' : played ? (E.rev ? REV_COLOR : '#ffffff') : 'rgba(255,255,255,.62)';
     g2.beginPath(); if (rr) g2.roundRect(x, mid - bh / 2, bw, bh, bw / 2); else g2.rect(x, mid - bh / 2, bw, bh); g2.fill();
   }
-  // mesures : petits repères sous l'onde (plus grands toutes les 4 mesures, avec le numéro)
+  // mesures : lignes de haut en bas (plus marquées toutes les 4 mesures, avec le numéro en bas)
   const G = barGrid();
   if (G) {
     const pxBar = G.bar / span * w; let k = 1; while (pxBar * k < 6 * dpr) k *= 2;
@@ -3654,9 +3654,9 @@ function drawWave() {
     for (let i = first; i <= lastI; i++) {
       if (i % k) continue;
       const tt = G.start + i * G.bar; if (tt > dur) break;
-      const x = X(tt), strong = i % (4 * k) === 0, th = strong ? tickH : tickH * 0.45;
+      const x = X(tt), strong = i % (4 * k) === 0;
       g2.fillStyle = selMode ? (strong ? 'rgba(255,138,61,.95)' : 'rgba(255,138,61,.6)') : (strong ? 'rgba(255,255,255,.7)' : 'rgba(255,255,255,.32)');
-      g2.fillRect(x - dpr / 2, h - th, Math.max(1, dpr * (strong ? 1.5 : 1)), th);
+      g2.fillRect(x - dpr / 2, 0, Math.max(1, dpr * (strong ? 1.5 : 1)), h);   // ligne de mesure sur toute la hauteur
       if (strong && pxBar * k > 22 * dpr) { g2.fillStyle = 'rgba(255,255,255,.55)'; g2.fillText(String(i + 1), x + 3 * dpr, h - 1 * dpr); }
     }
   }
