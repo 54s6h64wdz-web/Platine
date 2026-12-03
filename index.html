@@ -603,6 +603,12 @@ html:has(#player.open){background:var(--amb-base,#0f0f10)}
   #player .p-bottom{margin-top:2px}
   .mini{left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right))}
 }
+
+/* aperçu du CD pour placer la pochette */
+.cov-prev{width:min(260px,70vw);aspect-ratio:1;margin:4px auto 0;position:relative;border-radius:50%;background:conic-gradient(from 25deg,#c9cdd5 0deg,#c9a8ff 16deg,#7fe3ff 28deg,#9cf5a0 38deg,#fff08a 48deg,#ff9ccc 60deg,#cdd0d8 78deg,#eceef2 128deg,#c9cdd5 180deg,#c9a8ff 196deg,#7fe3ff 208deg,#9cf5a0 218deg,#fff08a 228deg,#ff9ccc 240deg,#cdd0d8 258deg,#eceef2 308deg,#c9cdd5 360deg);-webkit-mask-image:radial-gradient(circle,transparent 0 7%,#000 7.4%);mask-image:radial-gradient(circle,transparent 0 7%,#000 7.4%);touch-action:none;cursor:grab;box-shadow:0 18px 40px rgba(0,0,0,.5)}
+.cov-prev canvas{position:absolute;inset:2.4%;width:95.2%;height:95.2%;border-radius:50%;-webkit-mask-image:radial-gradient(circle,transparent 0 22.6%,#000 23%);mask-image:radial-gradient(circle,transparent 0 22.6%,#000 23%)}
+.cov-txt{position:absolute;inset:0;pointer-events:none}.cov-txt svg{width:100%;height:100%}
+.cov-hub{position:absolute;inset:0;border-radius:50%;pointer-events:none;background:radial-gradient(circle,rgba(225,230,240,.5) 0 13.6%,rgba(255,255,255,.75) 14%,rgba(205,210,222,.32) 14.6% 20.6%,rgba(110,115,135,.55) 21%,rgba(0,0,0,0) 21.8%),linear-gradient(140deg,rgba(255,255,255,.42) 0%,rgba(255,255,255,0) 36%,rgba(255,255,255,0) 64%,rgba(255,255,255,.16) 100%)}
 </style>
 </head>
 <body>
@@ -844,12 +850,21 @@ html:has(#player.open){background:var(--amb-base,#0f0f10)}
 </section>
 
 <!-- ===== Modifier un son ===== -->
+<div id="coverSheet" class="modal hidden" style="z-index:30">
+  <div class="modal-card">
+    <div class="m-head"><button class="pill ghost" id="covCancel">Annuler</button><b>Ajuster la pochette</b><button class="pill accent" id="covOk">OK</button></div>
+    <div class="cov-prev" id="covPrev"><canvas id="covCv"></canvas><div class="cov-txt" id="covTxt"></div><div class="cov-hub"></div></div>
+    <div class="ctl" style="margin-top:18px"><div class="ctl-head"><span>Zoom</span><b id="covZoomV">100 %</b></div><input type="range" id="covZoom" min="1" max="4" step="0.01" value="1"></div>
+    <p class="hint" style="text-align:center">Fais glisser l'image sur le disque pour la placer, pince ou utilise le curseur pour zoomer.</p>
+    <div class="quick" style="justify-content:center;margin-top:6px"><button id="covReset">Recentrer</button></div>
+  </div>
+</div>
 <div id="edit" class="modal hidden">
   <div class="modal-card">
     <div class="m-head"><button class="pill ghost" id="eCancel">Annuler</button><b>Modifier</b><button class="pill accent" id="eSave">OK</button></div>
     <div class="e-cover-row">
       <div class="e-cover" id="eCover"></div>
-      <div><button class="pill" id="eCoverBtn">Choisir une pochette</button><button class="link" id="eCoverDel">Retirer la pochette</button><p class="hint" style="margin:4px 2px 0">Vaut pour toutes les versions du projet.</p></div>
+      <div><button class="pill" id="eCoverBtn">Choisir une pochette</button><button class="link" id="eCoverAdj">Ajuster sur le disque</button><button class="link" id="eCoverDel">Retirer la pochette</button><p class="hint" style="margin:4px 2px 0">Vaut pour toutes les versions du projet.</p></div>
     </div>
     <label>Titre<input id="eTitle" autocomplete="off"></label>
     <label>Artiste<input id="eArtist" autocomplete="off"></label>
@@ -996,7 +1011,7 @@ window.addEventListener('unhandledrejection', e => { const r = e.reason; dlog('E
   document.addEventListener('visibilitychange', () => { try { localStorage.setItem('platine.vis', document.visibilityState); } catch (e) {} });
 })();
 /* Numéro de build : à augmenter à chaque mise à jour (et le même dans sw.js) */
-const BUILD = { n: 70, version: '5.3.5', date: '03/12/2026' };
+const BUILD = { n: 72, version: '5.4.0', date: '03/12/2026' };
 dlog('info', `Démarrage build ${BUILD.n} · ${navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 120)} · écran ${screen.width}×${screen.height}`);
 /* =========================================================
    Platine — lecteur audio perso pour beatmakers (PWA)
@@ -2668,22 +2683,78 @@ function logoLLL(col) {
 }
 
 /* Inscriptions du CD (toutes inventées : pas de logos officiels) */
-function cdSvg(t, printed) {
+/* Pochette imprimée : on mesure la clarté de l'image sous chaque inscription
+   pour écrire en clair sur le sombre et en foncé sur le clair. */
+const coverInk = new Map();   // url -> { hub, rim, L, R } : 'light' (encre claire) ou 'dark'
+function measureInk(url) {
+  return new Promise(res => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const N = 128, c = document.createElement('canvas'); c.width = c.height = N;
+        const g = c.getContext('2d'); g.drawImage(img, 0, 0, N, N);
+        const d = g.getImageData(0, 0, N, N).data;
+        const lum = (x, y) => {                    // point du disque (repère 276) -> clarté de la pochette affichée
+          const u = (x - 6.62) / 262.8, v = (y - 6.62) / 262.8;
+          const ix = Math.min(N - 1, Math.max(0, Math.round((0.5 + (u - 0.5) / 1.12) * (N - 1))));
+          const iy = Math.min(N - 1, Math.max(0, Math.round((0.5 + (v - 0.5) / 1.12) * (N - 1))));
+          const i = (iy * N + ix) * 4; return (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255;
+        };
+        const ring = (r0, r1) => { let s = 0, n = 0; for (let k = 0; k < 96; k++) { const a = k / 96 * Math.PI * 2; for (let r = r0; r <= r1; r += 2) { s += lum(138 + r * Math.cos(a), 138 + r * Math.sin(a)); n++; } } return s / n; };
+        const rect = (x0, y0, x1, y1) => { let s = 0, n = 0; for (let x = x0; x <= x1; x += 2) for (let y = y0; y <= y1; y += 2) { s += lum(x, y); n++; } return s / n; };
+        const pick = v => v > 0.56 ? 'dark' : 'light';
+        const around = (r0, r1) => Array.from({ length: 120 }, (_, k) => { const a = -Math.PI / 2 + k / 120 * Math.PI * 2; let s = 0, n = 0; for (let r = r0; r <= r1; r += 1.5) { s += lum(138 + r * Math.cos(a), 138 + r * Math.sin(a)); n++; } return s / n; });
+        res({ hub: pick(ring(50, 58)), rim: pick(ring(117, 125)), L: pick(rect(44, 148, 78, 166)), R: pick(rect(196, 147, 250, 167)),
+              hubA: around(50, 57), rimA: around(119, 124) });   // clarté tout autour, lettre par lettre
+      } catch (e) { res(null); }
+    };
+    img.onerror = () => res(null);
+    img.src = url;
+  });
+}
+function cdSvg(t, printed, preview) {
   const PI = prodInfo(t), title = (PI ? PI.name : workTitle(t)) || 'Sans titre';
-  const col = printed ? 'rgba(255,255,255,.92)' : 'rgba(34,36,52,.72)';
+  const cov = printed && !preview ? coverOf(t) : null;
+  let ink = null;
+  if (cov) {
+    if (!coverInk.has(cov)) { coverInk.set(cov, undefined); measureInk(cov).then(v => { coverInk.set(cov, v); if (current && coverOf(current) === cov) $('#cdTxt').innerHTML = cdSvg(current, true); }); }
+    ink = coverInk.get(cov) || null;
+  }
+  const BLANK = 'rgba(34,36,52,.72)';
+  const fillOf = k => !printed ? BLANK : (ink && ink[k] === 'dark') ? 'rgba(20,22,34,.88)' : 'rgba(255,255,255,.94)';
+  const haloOf = k => !printed ? 'none' : (ink && ink[k] === 'dark') ? 'rgba(255,255,255,.45)' : 'rgba(0,0,0,.45)';
+  const txtFx = k => printed ? `stroke="${haloOf(k)}" stroke-width=".9" stroke-linejoin="round" paint-order="stroke"` : '';
+  const logoFx = k => printed ? ` style="filter:drop-shadow(0 0 .8px ${haloOf(k)}) drop-shadow(0 0 .8px ${haloOf(k)})"` : '';
   const bpm = bpmOf(t), artist = (artistOf(t) || 'genetic').toUpperCase();
   let hub = `${artist} · ${title.toUpperCase()}${bpm ? ` · ${Math.round(bpm)} BPM` : ''} · PLATINE · `;
-  if (hub.length > 46) hub = hub.slice(0, 44) + '… · ';
+  const hubR = printed ? 50 : 46, rimR = printed ? 119 : 131;               // avec pochette : tout reste dans le cercle de l'image
+  const hubMax = Math.floor(hubR * 2 * Math.PI / 6.4);
+  if (hub.length > hubMax) hub = hub.slice(0, hubMax - 4) + '… · ';
   const cat = 'GNTC-' + String(hashStr('cat:' + projKey(t)) % 10000).padStart(4, '0');
   const year = new Date(t.mtime || t.created || Date.now()).getFullYear();
   const fs = title.length <= 10 ? 17 : Math.max(9, 17 - (title.length - 10) * 0.55);
   const rim = `℗ © ${year} ${artist} · ${cat} · TOUS DROITS DU PRODUCTEUR ET DE L'AUTEUR RÉSERVÉS · REPRODUCTION, LOCATION, PRÊT ET DIFFUSION INTERDITS · LOOPS ONLY · LISTEN LOUD · MADE IN FRANCE · `;
-  return `<svg viewBox="0 0 276 276" aria-hidden="true"><defs><path id="cdHub" d="M138,138 m-46,0 a46,46 0 1,1 92,0 a46,46 0 1,1 -92,0"/><path id="cdTop" d="M138,138 m-96,0 a96,96 0 1,1 192,0"/><path id="cdRim" d="M138,7 a131,131 0 1,1 -0.01,0"/></defs>
-<text font-family="Inter, sans-serif" font-size="7.5" font-weight="600" letter-spacing="2.2" fill="${printed ? 'rgba(40,44,60,.6)' : col}"><textPath href="#cdHub">${esc(hub)}</textPath></text>
-${printed ? '' : `<text font-family="Unbounded, Inter, sans-serif" font-size="${fs.toFixed(1)}" font-weight="700" letter-spacing="1" fill="${col}" text-anchor="middle"><textPath href="#cdTop" startOffset="50%">${esc(title)}</textPath></text>`}
-<text font-family="Inter, sans-serif" font-size="4.7" font-weight="600" fill="${printed ? 'rgba(255,255,255,.85)' : 'rgba(34,36,52,.58)'}"><textPath href="#cdRim" textLength="818" lengthAdjust="spacing">${esc(rim)}</textPath></text>
-<svg x="202" y="147" width="56" height="19.8" viewBox="0 0 260 92">${logoLoopDisc(col)}</svg>
-<svg x="40" y="148" width="34" height="17.9" viewBox="0 0 160 84">${logoLLL(col)}</svg></svg>`;
+  const circ = (r, id) => `<path id="${id}" d="M138,${138 - r} a${r},${r} 0 1,1 -0.01,0"/>`;
+  // avec pochette : chaque lettre prend l'encre lisible sur l'image juste en dessous
+  const inked = (str, arr, step) => {
+    if (!printed || !arr) return esc(str);
+    const chars = [...str]; let out = '', run = '', cur = null;
+    chars.forEach((ch, k) => {
+      const f = step ? ((k + 0.5) * step) % 1 : (k + 0.5) / chars.length;
+      const dark = arr[Math.floor(f * arr.length) % arr.length] > 0.56;
+      if (cur !== null && dark !== cur) { out += `<tspan fill="${cur ? 'rgba(20,22,34,.88)' : 'rgba(255,255,255,.94)'}" stroke="${cur ? 'rgba(255,255,255,.45)' : 'rgba(0,0,0,.45)'}">${esc(run)}</tspan>`; run = ''; }
+      cur = dark; run += ch;
+    });
+    if (run) out += `<tspan fill="${cur ? 'rgba(20,22,34,.88)' : 'rgba(255,255,255,.94)'}" stroke="${cur ? 'rgba(255,255,255,.45)' : 'rgba(0,0,0,.45)'}">${esc(run)}</tspan>`;
+    return out;
+  };
+  return `<svg viewBox="0 0 276 276" aria-hidden="true"><defs>${circ(hubR, 'cdHub')}<path id="cdTop" d="M138,138 m-96,0 a96,96 0 1,1 192,0"/>${circ(rimR, 'cdRim')}</defs>
+<text font-family="Inter, sans-serif" font-size="7.5" font-weight="600" letter-spacing="2.2" fill="${fillOf('hub')}" ${txtFx('hub')}><textPath href="#cdHub">${inked(hub, ink && ink.hubA, (7.5 * 0.62 + 2.2) / (2 * Math.PI * hubR))}</textPath></text>
+${printed ? '' : `<text font-family="Unbounded, Inter, sans-serif" font-size="${fs.toFixed(1)}" font-weight="700" letter-spacing="1" fill="${BLANK}" text-anchor="middle"><textPath href="#cdTop" startOffset="50%">${esc(title)}</textPath></text>`}
+<text font-family="Inter, sans-serif" font-size="4.7" font-weight="600" fill="${printed ? fillOf('rim') : 'rgba(34,36,52,.58)'}" ${txtFx('rim')}><textPath href="#cdRim" textLength="${(2 * Math.PI * rimR - 5).toFixed(0)}" lengthAdjust="spacing">${inked(rim, ink && ink.rimA, 0)}</textPath></text>
+${printed ? `<svg x="196" y="147.5" width="54" height="19.1" viewBox="0 0 260 92"${logoFx('R')}>${logoLoopDisc(fillOf('R'))}</svg>
+<svg x="44" y="148" width="34" height="17.9" viewBox="0 0 160 84"${logoFx('L')}>${logoLLL(fillOf('L'))}</svg>` : `<svg x="202" y="147" width="56" height="19.8" viewBox="0 0 260 92">${logoLoopDisc(BLANK)}</svg>
+<svg x="40" y="148" width="34" height="17.9" viewBox="0 0 160 84">${logoLLL(BLANK)}</svg>`}</svg>`;
 }
 
 function fitDeck() {
@@ -3789,11 +3860,72 @@ $('#pEdit').onclick = () => current && openEdit(current);
 $('#eCancel').onclick = closeEdit;
 $('#edit').addEventListener('click', e => { if (e.target.id === 'edit') closeEdit(); });
 $('#eCoverBtn').onclick = () => $('#coverInput').click();
+/* Ajuster la pochette : aperçu du CD en temps réel, zoom et cadrage, puis l'image est recadrée et enregistrée */
+let adj = null;   // { img, z, px, py }
+function loadImg(src) { return new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = src; }); }
+function adjCrop() {
+  const { img, z } = adj, m = Math.min(img.width, img.height), side = m / z;
+  const mx = (img.width - side) / 2, my = (img.height - side) / 2;
+  adj.px = clamp(adj.px, -1, 1); adj.py = clamp(adj.py, -1, 1);
+  return [img.width / 2 - side / 2 + adj.px * mx, img.height / 2 - side / 2 + adj.py * my, side, mx, my];
+}
+function drawAdj() {
+  const cv = $('#covCv'), d = window.devicePixelRatio || 1, W = Math.round(cv.clientWidth * d);
+  if (!W) return;
+  if (cv.width !== W) { cv.width = cv.height = W; }
+  const g = cv.getContext('2d'), [sx, sy, side] = adjCrop();
+  g.clearRect(0, 0, W, W); g.imageSmoothingQuality = 'high';
+  g.drawImage(adj.img, sx, sy, side, side, -0.06 * W, -0.06 * W, 1.12 * W, 1.12 * W);   // comme sur le disque : image à 112 %
+  $('#covZoomV').textContent = Math.round(adj.z * 100) + ' %';
+  $('#covZoom').style.setProperty('--a', '0%'); $('#covZoom').style.setProperty('--b', ((adj.z - 1) / 3 * 100).toFixed(1) + '%');
+}
+async function openCoverAdjust(src) {
+  try { adj = { img: await loadImg(src), z: 1, px: 0, py: 0 }; } catch (e) { return toast('Image illisible'); }
+  $('#covZoom').value = 1;
+  $('#covTxt').innerHTML = editing ? cdSvg(editing, true, true) : '';
+  $('#coverSheet').classList.remove('hidden');
+  requestAnimationFrame(drawAdj);
+}
+$('#covZoom').addEventListener('input', e => { if (!adj) return; adj.z = +e.target.value; drawAdj(); });
+$('#covReset').onclick = () => { if (!adj) return; adj.z = 1; adj.px = adj.py = 0; $('#covZoom').value = 1; drawAdj(); };
+$('#covCancel').onclick = () => { $('#coverSheet').classList.add('hidden'); adj = null; };
+$('#covOk').onclick = () => {
+  if (!adj) return;
+  const [sx, sy, side] = adjCrop(), out = Math.min(800, Math.round(side)) || 700, c = document.createElement('canvas');
+  c.width = c.height = out; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high';
+  g.drawImage(adj.img, sx, sy, side, side, 0, 0, out, out);
+  c.toBlob(b => {
+    if (!b) return toast('Image illisible');
+    pendingCover = b; $('#eCover').style.backgroundImage = `url("${URL.createObjectURL(b)}")`;
+    $('#coverSheet').classList.add('hidden'); adj = null;
+  }, 'image/jpeg', 0.88);
+};
+(() => {   // glisser pour cadrer, pincer pour zoomer
+  const el = $('#covPrev'), pts = new Map(); let pinch = null;
+  el.addEventListener('pointerdown', e => { el.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pts.size === 2 && adj) { const [a, b] = [...pts.values()]; pinch = { d0: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, z0: adj.z }; } });
+  el.addEventListener('pointermove', e => {
+    if (!adj || !pts.has(e.pointerId)) return;
+    const prev = pts.get(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pinch && pts.size >= 2) { const [a, b] = [...pts.values()]; adj.z = clamp(pinch.z0 * Math.hypot(a[0] - b[0], a[1] - b[1]) / pinch.d0, 1, 4); $('#covZoom').value = adj.z; drawAdj(); return; }
+    const [, , side, mx, my] = adjCrop(), W = el.clientWidth * 0.952 * 1.12;
+    const dx = (e.clientX - prev[0]) * side / W, dy = (e.clientY - prev[1]) * side / W;   // déplacement du doigt -> pixels de l'image
+    if (mx > 0) adj.px -= dx / mx; if (my > 0) adj.py -= dy / my;
+    drawAdj();
+  });
+  const up = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; };
+  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  el.addEventListener('wheel', e => { if (!adj) return; e.preventDefault(); adj.z = clamp(adj.z * (e.deltaY < 0 ? 1.06 : 0.94), 1, 4); $('#covZoom').value = adj.z; drawAdj(); }, { passive: false });
+})();
 $('#coverInput').onchange = async e => {
   const f = e.target.files[0]; e.target.value = '';
   if (!f) return;
-  try { pendingCover = await squareImage(f); $('#eCover').style.backgroundImage = `url("${URL.createObjectURL(pendingCover)}")`; }
-  catch (err) { toast('Image illisible'); }
+  openCoverAdjust(URL.createObjectURL(f));
+};
+$('#eCoverAdj').onclick = () => {
+  const src = pendingCover instanceof Blob ? URL.createObjectURL(pendingCover) : (editing && coverOf(editing));
+  if (!src) return $('#coverInput').click();
+  openCoverAdjust(src);
 };
 $('#eCoverDel').onclick = () => { pendingCover = null; $('#eCover').style.backgroundImage = `linear-gradient(135deg,hsl(${editing.hue} 72% 72%),hsl(${(editing.hue + 45) % 360} 62% 52%))`; };
 $('#eSave').onclick = async () => {
