@@ -1045,7 +1045,7 @@ window.addEventListener('unhandledrejection', e => { const r = e.reason; dlog('E
   document.addEventListener('visibilitychange', () => { try { localStorage.setItem('platine.vis', document.visibilityState); } catch (e) {} });
 })();
 /* Numéro de build : à augmenter à chaque mise à jour (et le même dans sw.js) */
-const BUILD = { n: 78, version: '5.4.6', date: '03/12/2026' };
+const BUILD = { n: 79, version: '5.4.7', date: '03/12/2026' };
 dlog('info', `Démarrage build ${BUILD.n} · ${navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 120)} · écran ${screen.width}×${screen.height}`);
 /* =========================================================
    Platine — lecteur audio perso pour beatmakers (PWA)
@@ -2970,21 +2970,31 @@ $('#psDim').onclick = closeSheet;
   const sh = $('#pSheet'), dim = $('#psDim');
   let g = null;
   sh.addEventListener('touchstart', e => {
-    if (e.touches.length !== 1 || e.target.closest('input[type=range],input,textarea')) { g = null; return; }
-    const t = e.touches[0]; g = { x0: t.clientX, y0: t.clientY, t0: performance.now(), dy: 0, drag: false, done: false, fromGrab: !!e.target.closest('#psGrab') };
+    const rg = e.target.closest('input[type=range]');
+    if (e.touches.length !== 1 || (!rg && e.target.closest('input,textarea'))) { g = null; return; }
+    const t = e.touches[0]; g = { x0: t.clientX, y0: t.clientY, t0: performance.now(), dy: 0, drag: false, done: false, fromGrab: !!e.target.closest('#psGrab'), rg, v0: rg ? rg.value : null };
   }, { passive: true });
   sh.addEventListener('touchmove', e => {
     if (!g) return;
     const t = e.touches[0], dx = t.clientX - g.x0, dy = t.clientY - g.y0;
     if (!g.done) {
-      if (Math.abs(dx) < 7 && Math.abs(dy) < 7) return;
-      g.done = true;
-      g.drag = dy > 0 && Math.abs(dy) > Math.abs(dx) && (g.fromGrab || sh.scrollTop <= 0);
-      if (g.drag) { sh.style.transition = 'none'; dim.style.transition = 'none'; g.y0 = t.clientY; }
+      if (g.rg) {                                   // parti d'un curseur : il faut un vrai grand geste vers le bas
+        if (Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy)) { g.done = true; g.drag = false; return; }   // c'est un réglage
+        const v = dy / Math.max(1, performance.now() - g.t0);
+        if (!(dy > 2.2 * Math.abs(dx) && (dy > 60 || (dy > 35 && v > 0.8)) && sh.scrollTop <= 0)) return;
+        g.done = true; g.drag = true;
+        if (g.rg.value !== g.v0) { g.rg.value = g.v0; g.rg.dispatchEvent(new Event('input', { bubbles: true })); }   // on annule le petit réglage involontaire
+      } else {
+        if (Math.abs(dx) < 7 && Math.abs(dy) < 7) return;
+        g.done = true;
+        g.drag = dy > 0 && Math.abs(dy) > Math.abs(dx) && (g.fromGrab || sh.scrollTop <= 0);
+      }
+      if (g.drag) { sh.style.transition = 'none'; dim.style.transition = 'none'; g.y0 = t.clientY - (g.rg ? 30 : 0); }
     }
     if (!g.drag) return;
     e.preventDefault();
     g.dy = Math.max(0, t.clientY - g.y0);
+    if (g.rg && g.rg.value !== g.v0) { g.rg.value = g.v0; g.rg.dispatchEvent(new Event('input', { bubbles: true })); }
     sh.style.transform = `translateY(${g.dy}px)`;
     dim.style.opacity = String(Math.max(0, 1 - g.dy / 400));
   }, { passive: false });
