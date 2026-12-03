@@ -3,8 +3,13 @@
    Lit le son échantillon par échantillon à une vitesse variable,
    y compris en marche arrière.
    - hold  : doigt posé sur le disque → tape stop (freinage jusqu'à l'arrêt).
-   - follow: le disque tourne sous le doigt → le son suit, plafonné à ×2
-             (en avant comme en arrière), avec l'inertie du plateau.
+   - follow: le disque tourne sous le doigt → le son suit le doigt.
+             Les positions du doigt arrivent par à-coups (60 à 120 fois
+             par seconde, avec du « tremblé ») : on les relie par des
+             segments droits, avec un petit retard (35 ms) pour toujours
+             avoir le point suivant, puis on lisse deux fois la trajectoire.
+             La vitesse (= la hauteur du son) devient une courbe douce
+             au lieu d'une suite de marches.
    - spin  : doigt relâché : le plateau garde son élan puis revient
              doucement à la vitesse de lecture (moteur de platine)
              ou s'arrête (si la lecture était en pause).
@@ -17,8 +22,10 @@ class ScratchProcessor extends AudioWorkletProcessor {
     this.loop = null; this.g = 0; this.gTarget = 0; this.stopping = false;
     this.cnt = 0; this.settled = true; this.ended = false;
     this.hpX = [0, 0]; this.hpY = [0, 0];            // anti-continu (évite le « pop » doigt immobile)
+    this.D = 0.035; this.q = []; this.qi = 0; this.clk = 0; this.latest = 0; this.s1 = 0; this.s2 = 0; this.glide = null;
     this.port.onmessage = e => this.onMsg(e.data);
   }
+  ks() { const C = this.cfg || {}, sm = C.smooth ?? 0.05; return sm <= 0 ? 1 : 1 - Math.exp(-1 / (sampleRate * sm / 3)); }
   onMsg(d) {
     const k = this.bsr / sampleRate;                 // échantillons du son par échantillon de sortie
     switch (d.type) {
@@ -29,14 +36,28 @@ class ScratchProcessor extends AudioWorkletProcessor {
         this.vmax = (this.cfg.cap || d.vmax || 2) * k;
         this.brake = k / (Math.max(0.03, this.cfg.tapeStop || 0.28) * sampleRate);   // tape stop : ×1 → 0 en 0,28 s par défaut
         this.mode = 'hold'; this.gTarget = 1; this.stopping = false; this.loop = d.loop; this.ended = false;
+        this.glide = null; this.q = []; this.qi = 0;
         break;
-      case 'drag':                                   // d.delta : rotation du disque depuis le toucher (en secondes de son)
-        if (this.mode === 'hold') { this.anchor = this.pos - d.delta * this.bsr; this.mode = 'follow'; }
-        if (this.mode === 'follow') this.target = this.anchor + d.delta * this.bsr;
+      case 'drag': {                                 // d.pts : [[instant du doigt (s), rotation depuis le toucher (s de son)], …]
+        const P = d.pts; if (!P || !P.length) break;
+        if (this.mode === 'hold' || this.mode === 'spin') {
+          this.anchor = this.pos - P[0][1] * this.bsr; this.mode = 'follow';
+          this.q = []; this.qi = 0; this.clk = P[0][0] - this.D;
+          this.s2 = this.pos; this.s1 = this.pos + this.v / this.ks(); this.s0 = this.s1 + this.v / this.ks();   // on part avec la vitesse du moment (pas de cassure)
+        }
+        if (this.mode !== 'follow') break;
+        const q = this.q;
+        for (const [t, dl] of P) if (!q.length || t > q[q.length - 1][0]) q.push([t, this.anchor + dl * this.bsr]);
+        if (q.length > 64) { const cut = q.length - 32; q.splice(0, cut); this.qi = Math.max(0, this.qi - cut); }
+        this.latest = q[q.length - 1][0];
         break;
+      }
       case 'release':                                // lancer : vitesse de départ donnée par le geste
         if (d.cfg) { this.cfg = d.cfg; this.vmax = (d.cfg.cap || 2) * k; }
-        if (typeof d.v0 === 'number') this.v = d.v0 * k;
+        if (typeof d.v0 === 'number') {
+          if (this.mode === 'follow') this.glide = { v: d.v0 * k, n: Math.round(0.04 * sampleRate) };   // on rejoint l'élan en douceur
+          else this.v = d.v0 * k;
+        }
         this.mode = 'spin'; this.tv = d.targetRate * k; this.loop = d.loop; this.settled = false; break;
       case 'target': this.tv = d.targetRate * k; this.settled = false; break;
       case 'stop': this.gTarget = 0; this.stopping = true; break;
@@ -54,14 +75,32 @@ class ScratchProcessor extends AudioWorkletProcessor {
     const near = 0.18 * one, kEase = 1 - Math.exp(-1 / (sr * Math.max(0.02, C.ease ?? 0.35)));     // arrivée en douceur
     const kG = 1 - Math.exp(-1 / (sr * 0.004));
     const a = 0.995, L = this.loop, nc = this.ch.length, last = this.len - 2;
+    const ks = this.ks(), dt = 1 / sr, q = this.q;
+    if (this.mode === 'follow' && this.latest - this.clk > 3 * this.D) this.clk = this.latest - this.D;   // trop de retard : on rattrape
     for (let i = 0; i < n; i++) {
       if (this.mode === 'hold') {                     // tape stop
         this.v = Math.abs(this.v) <= this.brake ? 0 : this.v - this.brake * Math.sign(this.v);
         this.pos += this.v;
-      } else if (this.mode === 'follow') {            // le son suit le disque, plafonné à ×2
-        let vd = (this.target - this.pos) * follow;
-        vd = vd > vmax ? vmax : vd < -vmax ? -vmax : vd;
-        this.v += (vd - this.v) * kSlew;
+      } else if (this.mode === 'follow') {            // le son suit le doigt, trajectoire lissée
+        this.clk += dt;
+        let tgt;
+        if (!q.length) tgt = this.s2;
+        else if (this.clk <= q[0][0]) tgt = q[0][1];
+        else {
+          while (this.qi < q.length - 2 && q[this.qi + 1][0] <= this.clk) this.qi++;
+          const A = q[this.qi], B = q[this.qi + 1];
+          tgt = !B || this.clk >= B[0] ? (B || A)[1] : A[1] + (B[1] - A[1]) * (this.clk - A[0]) / (B[0] - A[0]);
+          if (B && this.clk >= B[0]) this.qi = q.length - 1;
+        }
+        this.s0 += (tgt - this.s0) * ks; this.s1 += (this.s0 - this.s1) * ks; this.s2 += (this.s1 - this.s2) * ks;
+        let st = this.s2 - this.pos;
+        st = st > vmax ? vmax : st < -vmax ? -vmax : st;
+        this.v = st; this.pos += st;
+      }
+      else if (this.mode === 'spin' && this.glide) {   // juste après le lâcher : on rejoint l'élan du lancer en 40 ms
+        this.v += (this.glide.v - this.v) / Math.max(1, this.glide.n);
+        if (--this.glide.n <= 0) { this.v = this.glide.v; this.glide = null; }
+        if (this.v > vmax) this.v = vmax; else if (this.v < -vmax) this.v = -vmax;
         this.pos += this.v;
       }
       else if (this.mode === 'spin') {
@@ -75,7 +114,8 @@ class ScratchProcessor extends AudioWorkletProcessor {
         if (this.v > vmax) this.v = vmax; else if (this.v < -vmax) this.v = -vmax;
         this.pos += this.v;
       }
-      if (L && this.v > 0 && this.pos >= L[1] * bsr) this.pos -= (L[1] - L[0]) * bsr;     // boucle active
+      if (this.mode === 'follow') {}                 // au doigt : pas de saut de boucle (le doigt garde la main)
+      else if (L && this.v > 0 && this.pos >= L[1] * bsr) this.pos -= (L[1] - L[0]) * bsr;     // boucle active
       else if (L && this.v < 0 && this.pos < L[0] * bsr) this.pos += (L[1] - L[0]) * bsr;  // boucle en reverse
       if (this.pos < 0) {
         this.pos = 0;
