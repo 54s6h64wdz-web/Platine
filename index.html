@@ -672,6 +672,9 @@ body.player-open .lib-grain i{animation-play-state:paused}
 
 /* économies : le flou du menu Edit n'existe que lorsqu'il est ouvert */
 #player .psheet:not(.open){-webkit-backdrop-filter:none;backdrop-filter:none}
+
+/* le grain déborde volontairement : les menus ne doivent jamais défiler de côté */
+.modal-card,#pSheet{overflow-x:hidden;touch-action:pan-y}
 </style>
 </head>
 <body>
@@ -1076,7 +1079,7 @@ window.addEventListener('unhandledrejection', e => { const r = e.reason; dlog('E
   document.addEventListener('visibilitychange', () => { try { localStorage.setItem('platine.vis', document.visibilityState); } catch (e) {} });
 })();
 /* Numéro de build : à augmenter à chaque mise à jour (et le même dans sw.js) */
-const BUILD = { n: 90, version: '5.7.0', date: '03/12/2026' };
+const BUILD = { n: 91, version: '5.7.1', date: '03/12/2026' };
 dlog('info', `Démarrage build ${BUILD.n} · ${navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 120)} · écran ${screen.width}×${screen.height}`);
 /* =========================================================
    Platine — lecteur audio perso pour beatmakers (PWA)
