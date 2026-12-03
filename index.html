@@ -996,7 +996,7 @@ window.addEventListener('unhandledrejection', e => { const r = e.reason; dlog('E
   document.addEventListener('visibilitychange', () => { try { localStorage.setItem('platine.vis', document.visibilityState); } catch (e) {} });
 })();
 /* Numéro de build : à augmenter à chaque mise à jour (et le même dans sw.js) */
-const BUILD = { n: 68, version: '5.3.3', date: '03/12/2026' };
+const BUILD = { n: 69, version: '5.3.4', date: '03/12/2026' };
 dlog('info', `Démarrage build ${BUILD.n} · ${navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 120)} · écran ${screen.width}×${screen.height}`);
 /* =========================================================
    Platine — lecteur audio perso pour beatmakers (PWA)
@@ -2682,9 +2682,9 @@ function cdSvg(t, printed) {
 <text font-family="Inter, sans-serif" font-size="7.5" font-weight="600" letter-spacing="2.2" fill="${printed ? 'rgba(40,44,60,.6)' : col}"><textPath href="#cdHub">${esc(hub)}</textPath></text>
 ${printed ? '' : `<text font-family="Unbounded, Inter, sans-serif" font-size="${fs.toFixed(1)}" font-weight="700" letter-spacing="1" fill="${col}" text-anchor="middle"><textPath href="#cdTop" startOffset="50%">${esc(title)}</textPath></text>`}
 <text font-family="Inter, sans-serif" font-size="4.7" font-weight="600" fill="${printed ? 'rgba(255,255,255,.85)' : 'rgba(34,36,52,.58)'}"><textPath href="#cdRim" textLength="818" lengthAdjust="spacing">${esc(rim)}</textPath></text>
-<svg x="60" y="194.5" width="40" height="21" viewBox="0 0 160 84">${logoLLL(col)}</svg>
-<svg x="104" y="192" width="74" height="26.2" viewBox="0 0 260 92">${logoLoopDisc(col)}</svg>
-<svg x="182" y="188" width="34" height="34" viewBox="0 0 150 150">${logoSeal(col, 'cdSeal')}</svg></svg>`;
+<svg x="202" y="147" width="56" height="19.8" viewBox="0 0 260 92">${logoLoopDisc(col)}</svg>
+<svg x="37" y="142" width="30" height="30" viewBox="0 0 150 150">${logoSeal(col, 'cdSeal')}</svg>
+<svg x="35" y="176" width="34" height="17.9" viewBox="0 0 160 84">${logoLLL(col)}</svg></svg>`;
 }
 
 function fitDeck() {
