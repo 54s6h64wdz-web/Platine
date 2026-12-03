@@ -1055,7 +1055,7 @@ window.addEventListener('unhandledrejection', e => { const r = e.reason; dlog('E
   document.addEventListener('visibilitychange', () => { try { localStorage.setItem('platine.vis', document.visibilityState); } catch (e) {} });
 })();
 /* Numéro de build : à augmenter à chaque mise à jour (et le même dans sw.js) */
-const BUILD = { n: 85, version: '5.5.3', date: '03/12/2026' };
+const BUILD = { n: 86, version: '5.6.0', date: '03/12/2026' };
 dlog('info', `Démarrage build ${BUILD.n} · ${navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 120)} · écran ${screen.width}×${screen.height}`);
 /* =========================================================
    Platine — lecteur audio perso pour beatmakers (PWA)
@@ -2321,7 +2321,7 @@ $('#libSeg').addEventListener('click', e => {
   const lib = $('#library'); let x0 = null, y0 = 0, t0 = 0;
   lib.addEventListener('touchstart', e => {
     const t = e.touches[0];
-    if (e.touches.length > 1 || selOn || e.target.closest('input,.crumbs,.seg:not(#libSeg),.pt-vers')) { x0 = null; return; }
+    if (e.touches.length > 1 || selOn || t.clientX < 22 || e.target.closest('input,.crumbs,.seg:not(#libSeg),.pt-vers')) { x0 = null; return; }   // depuis le bord gauche : c'est le retour
     x0 = t.clientX; y0 = t.clientY; t0 = Date.now();
   }, { passive: true });
   lib.addEventListener('touchend', e => {
@@ -2460,6 +2460,58 @@ function closeCollection() {
   renderLibrary();
 }
 $('#cBack').onclick = closeCollection;
+
+/* Glisser depuis le bord gauche de l'écran vers la droite : retour en arrière (comme sur iOS) */
+function backTarget() {
+  const mods = [...document.querySelectorAll('.modal:not(.hidden)')];
+  if (mods.length) return { kind: 'modal', el: mods[mods.length - 1] };
+  if ($('#pSheet').classList.contains('open')) return { kind: 'sheet' };
+  if (playerOpen && !wideDesk()) return { kind: 'player', el: $('#player') };
+  if ($('#collection').classList.contains('open')) return { kind: 'collection', el: $('#collection') };
+  if (libTab === 'folders' && folderPath().path.length) return { kind: 'folder' };
+  return null;
+}
+function doBack(b) {
+  if (b.kind === 'modal') {
+    const id = b.el.id;
+    if (id === 'edit') closeEdit(); else if (id === 'coverSheet') $('#covCancel').click(); else b.el.classList.add('hidden');
+  } else if (b.kind === 'sheet') closeSheet();
+  else if (b.kind === 'player') closePlayer();
+  else if (b.kind === 'collection') closeCollection();
+  else if (b.kind === 'folder') $('#fBack').click();
+}
+(() => {
+  let g = null;
+  const follow = (el, dx) => { if (!el) return; el.style.transition = dx ? 'none' : ''; el.style.transform = dx ? `translateX(${dx}px)` : ''; };
+  document.addEventListener('touchstart', e => {
+    g = null;
+    const t = e.touches[0];
+    if (e.touches.length !== 1 || t.clientX > 20) return;
+    const b = backTarget(); if (!b) return;
+    g = { x: t.clientX, y: t.clientY, t0: performance.now(), b, drag: false, dx: 0 };
+  }, { capture: true, passive: true });
+  document.addEventListener('touchmove', e => {
+    if (!g) return;
+    const t = e.touches[0], dx = t.clientX - g.x, dy = t.clientY - g.y;
+    if (!g.drag) {
+      if (dx > 10 && dx > 1.4 * Math.abs(dy)) g.drag = true;
+      else if (Math.abs(dy) > 14 || dx < -6) { g = null; return; }
+      else return;
+    }
+    e.preventDefault(); e.stopPropagation();
+    g.dx = Math.max(0, dx);
+    if (g.b.kind === 'player' || g.b.kind === 'collection') follow(g.b.el, g.dx);
+  }, { capture: true, passive: false });
+  const end = e => {
+    if (!g) return;
+    const b = g.b, drag = g.drag, dx = g.dx, v = dx / Math.max(1, performance.now() - g.t0); g = null;
+    if (!drag) return;
+    e.stopPropagation();
+    if (b.kind === 'player' || b.kind === 'collection') follow(b.el, 0);
+    if (dx > 90 || (dx > 40 && v > 0.45)) doBack(b);
+  };
+  document.addEventListener('touchend', end, { capture: true }); document.addEventListener('touchcancel', end, { capture: true });
+})();
 function renderCollection() {
   if (!view) return;
   const isPl = view.kind === 'playlist';
