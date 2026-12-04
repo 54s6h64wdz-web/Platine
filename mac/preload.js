@@ -4,7 +4,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 const ok = location.protocol === 'file:' || location.origin === 'https://54s6h64wdz-web.github.io';
 if (ok) contextBridge.exposeInMainWorld('platineDesktop', {
   platform: process.platform,
-  version: '1.2.2',
+  version: '1.2.3',
   chooseFolder: () => ipcRenderer.invoke('chooseFolder'),
   roots: () => ipcRenderer.invoke('roots'),
   forgetRoot: p => ipcRenderer.invoke('forgetRoot', p),
@@ -15,6 +15,7 @@ if (ok) contextBridge.exposeInMainWorld('platineDesktop', {
   startDrag: paths => ipcRenderer.send('drag', paths),
   prefetch: p => ipcRenderer.invoke('prefetch', p),
   writeCover: (dir, name, buf) => ipcRenderer.invoke('writeCover', dir, name, buf),
+  fetchImage: url => ipcRenderer.invoke('fetchImage', url),
   onDragMissing: cb => ipcRenderer.on('drag-missing', (e, n) => cb(n)),
   watch: root => ipcRenderer.invoke('watch', root),
   onChange: cb => ipcRenderer.on('fs-change', (e, root) => cb(root))

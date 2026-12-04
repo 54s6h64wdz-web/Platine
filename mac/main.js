@@ -7,7 +7,7 @@
    - Fonctions Mac : Finder, partage macOS, glisser vers d'autres apps,
      surveillance des dossiers (nouveaux fichiers détectés tout seuls).
    ========================================================= */
-const { app, BrowserWindow, ipcMain, dialog, shell, ShareMenu, nativeImage, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, ShareMenu, nativeImage, Menu, net } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const fsp = fs.promises;
@@ -95,6 +95,18 @@ ipcMain.handle('readFile', async (e, p) => {
   await ensureLocal(p);
   const b = await fsp.readFile(p);
   return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
+});
+// Image du web pour une pochette (glissée depuis un navigateur ou trouvée dans la recherche) :
+// téléchargée par l'app, sans le blocage « autre site » du navigateur
+ipcMain.handle('fetchImage', async (e, url) => {
+  if (!/^https?:\/\//i.test(String(url))) throw new Error('Adresse refusée');
+  const r = await net.fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh) Platine' } });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const ct = r.headers.get('content-type') || '';
+  if (ct && !/^image\//i.test(ct)) throw new Error("Ce n'est pas une image");
+  const buf = Buffer.from(await r.arrayBuffer());
+  if (buf.length > 25e6) throw new Error('Image trop lourde');
+  return buf;
 });
 // Pochette choisie dans Platine : enregistrée à côté des sons (« Projet - pochette.jpg »)
 ipcMain.handle('writeCover', async (e, dir, name, buf) => {
