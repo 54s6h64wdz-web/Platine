@@ -135,7 +135,7 @@ ipcMain.handle('watch', (e, root) => {
   root = path.resolve(root); if (!allowed(root) || watchers.has(root)) return true;
   try {
     const w = fs.watch(root, { recursive: true }, (ev, f) => {
-      if (!f || !(AUDIO.test(f) || /\.icloud$/.test(f) || !path.extname(f))) return;
+      if (!f || !(AUDIO.test(f) || COVER.test(path.basename(f)) || /\.icloud$/.test(f) || !path.extname(f))) return;   // sons, pochettes, dossiers
       clearTimeout(timers.get(root));
       timers.set(root, setTimeout(() => { if (win) win.webContents.send('fs-change', root); }, 1500));
     });

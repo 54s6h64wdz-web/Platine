@@ -4,7 +4,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 const ok = location.protocol === 'file:' || location.origin === 'https://54s6h64wdz-web.github.io';
 if (ok) contextBridge.exposeInMainWorld('platineDesktop', {
   platform: process.platform,
-  version: '1.2.1',
+  version: '1.2.2',
   chooseFolder: () => ipcRenderer.invoke('chooseFolder'),
   roots: () => ipcRenderer.invoke('roots'),
   forgetRoot: p => ipcRenderer.invoke('forgetRoot', p),
