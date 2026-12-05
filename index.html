@@ -1008,7 +1008,7 @@ body.player-open .lib-grain i{animation-play-state:paused}
       <button class="pill accent" id="ifKeySave">Enregistrer la clé</button>
     </div>
     <div id="ifGrid" class="if-grid"></div>
-    <div class="if-foot"><a href="#" id="ifGoogle">Chercher sur Google Images ›</a><span>Photos : <a href="https://www.pexels.com" target="_blank" rel="noopener">Pexels</a> · <a href="#" id="ifKeyChange">clé</a></span></div>
+    <div class="if-foot"><a href="#" id="ifGoogle">Chercher sur Google Images ›</a><span id="ifSrc">Images libres : <a href="https://openverse.org" target="_blank" rel="noopener">Openverse</a></span></div>
   </div>
 </div>
 
@@ -1140,7 +1140,7 @@ window.addEventListener('unhandledrejection', e => { const r = e.reason; dlog('E
   document.addEventListener('visibilitychange', () => { try { localStorage.setItem('platine.vis', document.visibilityState); } catch (e) {} });
 })();
 /* Numéro de build : à augmenter à chaque mise à jour (et le même dans sw.js) */
-const BUILD = { n: 98, version: '5.7.1', date: '03/12/2026' };
+const BUILD = { n: 99, version: '5.7.1', date: '03/12/2026' };
 dlog('info', `Démarrage build ${BUILD.n} · ${navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 120)} · écran ${screen.width}×${screen.height}`);
 /* =========================================================
    Platine — lecteur audio perso pour beatmakers (PWA)
@@ -4451,19 +4451,16 @@ document.addEventListener('drop', e => {
 // Recherche d'images (Pexels : photos libres, clé gratuite)
 let ifState = { q: '', page: 1, next: false, busy: false };
 $('#eCoverFind').onclick = () => {
-  const g = editing && groupOf(editing);
-  if (!$('#ifQ').value) $('#ifQ').value = '';
   $('#imgFind').classList.remove('hidden');
   ifKeyUI();
-  if (prefs.pexelsKey && !$('#ifGrid').children.length) ifMsg('Tape un mot (une ambiance, une couleur, un objet…) puis OK.');
-  setTimeout(() => $(prefs.pexelsKey ? '#ifQ' : '#ifKeyIn').focus(), 250);
+  if (!$('#ifGrid').children.length) ifMsg('Tape un mot (une ambiance, une couleur, un objet… en anglais ça trouve plus) puis OK.');
+  setTimeout(() => $('#ifQ').focus(), 250);
 };
 $('#ifClose').onclick = () => $('#imgFind').classList.add('hidden');
 $('#imgFind').addEventListener('click', e => { if (e.target.id === 'imgFind') $('#imgFind').classList.add('hidden'); });
-function ifKeyUI() { $('#ifKey').classList.toggle('hidden', !!prefs.pexelsKey); $('#ifGrid').style.display = prefs.pexelsKey ? '' : 'none'; }
+function ifKeyUI() { $('#ifKey').classList.add('hidden'); $('#ifGrid').style.display = ''; }   // plus de clé nécessaire (Openverse)
 function ifMsg(t) { $('#ifGrid').innerHTML = `<div class="if-msg">${t}</div>`; }
 $('#ifKeySave').onclick = () => { const k = $('#ifKeyIn').value.trim(); if (k.length < 20) return toast('Clé trop courte : copie-la en entier'); prefs.pexelsKey = k; savePrefs(); ifKeyUI(); ifMsg('Clé enregistrée. Tape un mot puis OK.'); $('#ifQ').focus(); };
-$('#ifKeyChange').onclick = e => { e.preventDefault(); $('#ifKeyIn').value = prefs.pexelsKey || ''; prefs.pexelsKey = ''; savePrefs(); ifKeyUI(); };
 $('#ifGoogle').onclick = e => {
   e.preventDefault();
   const q = $('#ifQ').value.trim() || (editing ? (groupOf(editing) || {}).name || editing.title : '');
@@ -4471,34 +4468,59 @@ $('#ifGoogle').onclick = e => {
   toast("Sur Google : appui long (ou clic droit) → « Copier l'image », puis reviens et touche Coller", 6000);
 };
 $('#ifForm').onsubmit = e => { e.preventDefault(); const q = $('#ifQ').value.trim(); if (!q) return; $('#ifQ').blur(); ifState = { q, page: 1, next: false, busy: false }; $('#ifGrid').innerHTML = ''; ifSearch(); };
+// Openverse : moteur d'images libres (Creative Commons), sans clé ni compte.
+// Pexels reste utilisé si une clé a été enregistrée avant la fermeture des inscriptions.
+async function ifSearchOpenverse() {
+  const u = `https://api.openverse.org/v1/images/?q=${encodeURIComponent(ifState.q)}&page_size=20&page=${ifState.page}`;
+  const r = await fetch(u, { headers: { Accept: 'application/json' } });
+  if (r.status === 429) throw Object.assign(new Error('limite'), { limit: true });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const j = await r.json();
+  return {
+    photos: (j.results || []).map(x => ({
+      thumb: x.thumbnail || x.url, credit: x.creator || x.source || '',
+      tries: [x.url, x.thumbnail && x.thumbnail + (x.thumbnail.includes('?') ? '&' : '?') + 'full_size=true', x.thumbnail].filter(Boolean),
+    })),
+    next: (j.page_count || 0) > ifState.page && ifState.page < 12,
+  };
+}
+async function ifSearchPexels() {
+  const u = `https://api.pexels.com/v1/search?query=${encodeURIComponent(ifState.q)}&per_page=30&page=${ifState.page}&locale=fr-FR`;
+  const r = await fetch(u, { headers: { Authorization: prefs.pexelsKey } });
+  if (r.status === 401 || r.status === 403) { prefs.pexelsKey = ''; savePrefs(); return ifSearchOpenverse(); }
+  if (r.status === 429) throw Object.assign(new Error('limite'), { limit: true });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const j = await r.json();
+  return { photos: (j.photos || []).map(ph => ({ thumb: ph.src.medium, credit: ph.photographer || '', tries: [ph.src.large2x || ph.src.large] })), next: !!j.next_page };
+}
+async function fetchFirstImage(urls) {                    // essaie l'original, puis les versions servies par le moteur
+  let err;
+  for (const u of urls) { try { const b = await fetchImageBlob(u); if (b && b.size > 500) return b; } catch (e) { err = e; } }
+  throw err || new Error('image indisponible');
+}
 async function ifSearch() {
-  if (!prefs.pexelsKey) return ifKeyUI();
   if (ifState.busy) return; ifState.busy = true;
   $('#ifGrid').querySelector('.if-more')?.remove();
   if (ifState.page === 1) ifMsg('Recherche…');
   try {
-    const u = `https://api.pexels.com/v1/search?query=${encodeURIComponent(ifState.q)}&per_page=30&page=${ifState.page}&locale=fr-FR`;
-    const r = await fetch(u, { headers: { Authorization: prefs.pexelsKey } });
-    if (r.status === 401 || r.status === 403) { ifMsg('Clé Pexels refusée. Touche « clé » en bas pour la recoller.'); return; }
-    if (r.status === 429) { ifMsg('Trop de recherches pour cette heure (limite Pexels). Réessaie un peu plus tard, ou passe par Google Images.'); return; }
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const j = await r.json(), G = $('#ifGrid');
+    const j = prefs.pexelsKey ? await ifSearchPexels() : await ifSearchOpenverse(), G = $('#ifGrid');
     if (ifState.page === 1) G.innerHTML = '';
-    if (!j.photos || !j.photos.length) { if (ifState.page === 1) ifMsg('Aucune image pour ce mot. Essaie en anglais ou un mot plus simple.'); return; }
+    if (!j.photos.length) { if (ifState.page === 1) ifMsg('Aucune image pour ce mot. Essaie en anglais ou un mot plus simple.'); return; }
     for (const ph of j.photos) {
       const b = document.createElement('button');
-      b.innerHTML = `<img loading="lazy" alt="" src="${esc(ph.src.medium)}"><span>${esc(ph.photographer || '')}</span>`;
+      b.innerHTML = `<img loading="lazy" alt="" src="${esc(ph.thumb)}"><span>${esc(ph.credit)}</span>`;
+      b.querySelector('img').onerror = () => b.remove();   // vignette cassée : on la retire
       b.onclick = async () => {
         if (b.classList.contains('busy')) return; b.classList.add('busy');
-        try { const blob = await fetchImageBlob(ph.src.large2x || ph.src.large); $('#imgFind').classList.add('hidden'); openCoverAdjust(URL.createObjectURL(blob)); }
+        try { const blob = await fetchFirstImage(ph.tries); $('#imgFind').classList.add('hidden'); openCoverAdjust(URL.createObjectURL(blob)); }
         catch (err) { toast("Image indisponible, essaie une autre", 3000); }
         finally { b.classList.remove('busy'); }
       };
       G.appendChild(b);
     }
-    ifState.next = !!j.next_page;
+    ifState.next = j.next;
     if (ifState.next) { const m = document.createElement('button'); m.className = 'if-more'; m.textContent = "Plus d'images"; m.onclick = () => { ifState.page++; ifSearch(); }; G.appendChild(m); }
-  } catch (err) { ifMsg('Recherche impossible (connexion ?). Tu peux passer par Google Images en bas.'); }
+  } catch (err) { ifMsg(err && err.limit ? 'Trop de recherches d’un coup : attends une minute, ou passe par Google Images en bas.' : 'Recherche impossible (connexion ?). Tu peux passer par Google Images en bas.'); }
   finally { ifState.busy = false; }
 }
 
