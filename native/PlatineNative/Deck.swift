@@ -402,9 +402,11 @@ final class Deck: ObservableObject {
                 if self.track == t {
                     var n = self.s; n.bpmAuto = b; self.quiet = true; self.s = n; self.quiet = false
                     self.refreshLoop()
+                    if b > 0 { Tagger.shared.changed(t) }
                 } else {
                     var n = Self.stored(t); n.bpmAuto = b
                     if let d = try? JSONEncoder().encode(n) { UserDefaults.standard.set(d, forKey: Self.settingsKey(t)) }
+                    if b > 0 { Tagger.shared.changed(t) }
                 }
             }
         }
@@ -625,6 +627,7 @@ final class Deck: ObservableObject {
         n.loopOn = n.loopOn || (!had && enableLoop)
         if n.loopOn { n.loopSet = true }
         s = n; refreshLoop()
+        if let t = track { Tagger.shared.changed(t) }
     }
     func detectTempoNow() {
         guard let p = pcm, let t = track else { return }

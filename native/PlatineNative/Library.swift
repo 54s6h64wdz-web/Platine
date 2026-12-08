@@ -88,6 +88,7 @@ final class Library: ObservableObject {
         metas[t.id] = m.isEmpty ? nil : m
         if let d = try? JSONEncoder().encode(metas) { UserDefaults.standard.set(d, forKey: "platine.native.meta") }
         regroup()
+        if let n = tracks.first(where: { $0.id == t.id }) { Tagger.shared.changed(n) }
     }
     /// Étoile : choisir la version principale d'un projet
     func setMain(_ t: Track) {
@@ -122,6 +123,7 @@ final class Library: ObservableObject {
         for i in raw.indices where ids.contains(raw[i].id) { raw[i].coverURL = dest }
         coverStamp += 1
         regroup()
+        Tagger.shared.changed(tracks.filter { ids.contains($0.id) })
         slog("Pochette enregistrée : \(dest.lastPathComponent) dans « \(dir.lastPathComponent) »")
         return dest
     }

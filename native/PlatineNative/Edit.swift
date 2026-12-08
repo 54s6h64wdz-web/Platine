@@ -105,6 +105,12 @@ struct TrackEditView: View {
                     if let p = lib.project(of: track), p.list.count > 1, p.main != track {
                         pillButton("★ En faire la version principale") { lib.setMain(track); message = "Version principale du projet" }
                     }
+                    pillButton("Écrire les infos dans le fichier") {
+                        apply()
+                        message = "Écriture…"
+                        let t = lib.tracks.first { $0.id == track.id } ?? track
+                        Tagger.shared.write(t, force: !Prefs.shared.writeTags) { message = $0 }
+                    }
                 }
                 .padding(20)
             }
@@ -151,7 +157,9 @@ struct TrackEditView: View {
             if let t = Deck.shared.track, lib.project(of: t)?.list.contains(track) ?? (t == track) { Deck.shared.reloadCover() }
         } else { message = "Pochette non enregistrée : dossier inaccessible" }
     }
-    private func save() {
+    private func save() { apply(); dismiss() }
+    /// Enregistre ce qui est tapé dans Platine (sans fermer)
+    private func apply() {
         let b = Double(bpm.replacingOccurrences(of: ",", with: "."))
         let t = title.trimmingCharacters(in: .whitespaces)
         var m = TrackMeta()
@@ -163,9 +171,8 @@ struct TrackEditView: View {
         m.key = k.isEmpty || k == Names.meta(track.stem).key ? nil : k
         m.project = project.trimmingCharacters(in: .whitespaces).isEmpty ? nil : project.trimmingCharacters(in: .whitespaces)
         m.notes = notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : notes
-        lib.setMeta(track, m)
+        if m != lib.meta(track) { lib.setMeta(track, m) }
         Deck.shared.refreshTrack()
-        dismiss()
     }
 }
 struct IdentImage: Identifiable { let id = UUID(); let img: UIImage }
@@ -439,6 +446,8 @@ struct SettingsView: View {
                 hint("Sur tous les sons dont le BPM est connu : dans le nom, d'après les autres versions, ou détecté. Si tu coupes la Loop sur un son, elle reste coupée.")
                 toggle("Détecter le BPM automatiquement", $prefs.autoBpm)
                 hint("Pour les sons sans BPM dans le nom (affiché « ≈ »). Corrige-le avec ÷2, ×2 ou en le tapant dans Edit → Loop.")
+                toggle("Modifier automatiquement les métadonnées", $prefs.writeTags)
+                hint("Platine écrit le titre, l'artiste, le BPM, la tonalité et la pochette dans tes fichiers (WAV, MP3, M4A) dès que tu les changes, pour les retrouver dans FL Studio, le Finder ou Musique. Le son n'est pas touché et la date du fichier est gardée.")
                 toggle("Moniteur de performances", $prefs.monitor)
                 label("Downbeat par défaut")
                 Picker("", selection: $prefs.downDefault) { Text("Début du fichier").tag("start"); Text("Détection auto").tag("auto") }.pickerStyle(.segmented)

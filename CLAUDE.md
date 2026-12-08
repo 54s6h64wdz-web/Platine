@@ -1,7 +1,7 @@
 # Platine — passage de relais pour Claude Code
 
 Ce fichier est lu au début de chaque session. Il résume le projet, les règles de travail
-et où on en est (9 décembre 2026, 2e session). Mets-le à jour à la fin de chaque session.
+et où on en est (9 décembre 2026, 3e session). Mets-le à jour à la fin de chaque session.
 
 ## Avec qui tu travailles
 
@@ -69,7 +69,8 @@ Pour lire le code de la V1 sans le dépôt : `curl` de https://54s6h64wdz-web.gi
 | `Deck.swift` | La platine : décodage, mémoire des versions décodées d'avance (650 Mo max), réglages par son (`TrackSettings`), loop (A/B, downbeat en deux temps, mesures), BPM (nom, manuel, détecté), gain/normalisation, mute, écran verrouillé. |
 | `Analysis.swift` | Portage de la V1 : enveloppe, `analyzeLoop` (downbeat + mesures en multiple de 4), longueur de queue, `detectTempo` (flux spectral, FFT Accelerate). |
 | `Library.swift` | Dossiers iCloud (signets), scan, pochettes, regroupement en projets/versions, infos modifiées (`TrackMeta`), étoile, playlists (+ intelligentes), écriture de « Nom du projet.jpg ». |
-| `Names.swift` | Lecture des noms de fichiers (BPM, tonalité, « Artiste - Titre », versions). |
+| `Names.swift` | Lecture des noms de fichiers (BPM, tonalité, « Artiste - Titre », versions). Testé par le banc d'essai `Tests/` (voir plus bas). |
+| `Tags.swift` | Écrit titre, artiste, BPM, tonalité, pochette DANS les fichiers (MP3 : ID3v2 ; WAV : bloc « id3 » + LIST/INFO ; M4A : métadonnées iTunes, copie sans réencodage). Copie vérifiée (même durée) puis remplacement, date du fichier gardée. `Tagger` : quand écrire (réglage `Prefs.writeTags`, éteint par défaut ; bouton dans Modifier). |
 | `PlayerView.swift` | Lecteur : disque (images en cache, seule l'impression tourne), forme d'onde, A · Downbeat · temps · B, transport, mute, feuille Edit (Vitesse/Volume/Loop), réglages de la platine. |
 | `ContentView.swift` | Bibliothèque : Projets / Dossiers / Tous / Playlists, tris, menu « … », vue playlist, mini-lecteur. |
 | `Edit.swift` | Modifier un son, ajuster la pochette sur le disque, recherche d'images Openverse, ajout à une playlist, playlist intelligente, Paramètres. |
@@ -160,6 +161,23 @@ Code de référence de la V1 dans `index.html` : `analyzeLoop`, `buildLoopBuffer
 - Mounir relit l'historique pour retrouver d'anciennes demandes : les ajouter à la section
   « Demandes en dehors de la V1 » de la liste.
 
+- Session 3 (9 déc.) — à tester sur l'iPhone :
+  - **Banc d'essai des noms** : `Tests/noms.tsv` (≈130 noms : vrais noms d'origine de prods de rappeurs
+    trouvés sur les « trackers » de fuites — Ye, Ken Carson —, habitudes courantes des beatmakers, cas de la
+    bibliothèque de Mounir) avec le BPM, la tonalité et le projet attendus. Lancer `Tests/lancer.sh` (compile
+    `Names.swift` sur le Mac) : 274/274. **À relancer après chaque changement de `Names.swift`**, et y ajouter
+    les noms des packs de beatmakers que Mounir apportera.
+  - `Names.swift` lit maintenant : BPM sans le mot « bpm » (« @140 », « (140) », « [140] », « Titre_140_Cmin »,
+    « Titre - 140 - Gm », « 140 » collé à une tonalité) ; tonalités « Cmin / C minor / Cm / c#m / Bbm / CMIN »,
+    en français (« Fa mineur », « do majeur », « La# min ») ; « _AM_ » ou « am » n'est plus une tonalité ;
+    regroupement : « Copy of X », « X - Copie », « X (1) », « Artiste - Titre Master v2.0 » (on coupe au
+    premier mot de version), « Rewind - 20260809-134550_bass » (pistes d'une même prise ensemble), noms par
+    défaut (« New Recording », « Pattern », « Sans titre ») jamais regroupés.
+  - Réglage « Modifier automatiquement les métadonnées » (Paramètres, éteint par défaut) : à chaque changement
+    (Modifier, pochette, BPM tapé ou détecté), Platine écrit les infos dans le fichier. Bouton « Écrire les
+    infos dans le fichier » dans Modifier (marche même réglage éteint). Testé sur des copies au Mac (WAV, MP3,
+    M4A relus par AVFoundation, date gardée) ; pas encore sur l'iPhone ni dans FL Studio.
+
 ### Reste à faire
 
 1. Police Unbounded (titres) : l'ajouter à l'app (fichier de police + Info.plist) ; Inter est
@@ -167,7 +185,9 @@ Code de référence de la V1 dans `index.html` : `analyzeLoop`, `buildLoopBuffer
 2. Bandeau d'attente pendant la synchro (comme la V1).
 3. Vérifier la fluidité : le moniteur doit afficher ~120 i/s pendant la lecture ; sinon
    alléger l'ambiance animée (`AuraBackground`, 60 i/s en `drawingGroup`).
-4. Plus tard : version Mac native, disques et ambiances en plus, dons et achats cosmétiques
+4. Réglages de Platine dans iCloud (fichier dans le dossier AUDIO), pour les retrouver sur un autre appareil
+   (Mounir intéressé).
+5. Plus tard : version Mac native, disques et ambiances en plus, dons et achats cosmétiques
    (compte développeur payant), faire tester à des beatmakers (Richie Beats).
 
 ## Ailleurs

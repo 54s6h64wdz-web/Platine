@@ -15,6 +15,8 @@ final class Prefs: ObservableObject {
     @Published var amb: String { didSet { ud.set(amb, forKey: "p.amb") } }
     @Published var coverAuto: Bool { didSet { ud.set(coverAuto, forKey: "p.coverAuto") } }
     @Published var monitor: Bool { didSet { ud.set(monitor, forKey: "p.monitor") } }
+    /// Écrire titre, artiste, BPM, tonalité et pochette dans les fichiers audio (éteint par défaut)
+    @Published var writeTags: Bool { didSet { ud.set(writeTags, forKey: "p.writeTags") } }
     /// Catégories affichées dans la bibliothèque
     @Published var tabs: [String: Bool] { didSet { ud.set(tabs, forKey: "p.tabs") } }
     @Published var disc: DiscConfig {
@@ -31,6 +33,7 @@ final class Prefs: ObservableObject {
         amb = ud.string(forKey: "p.amb") ?? "random"
         coverAuto = b("p.coverAuto", true)
         monitor = b("p.monitor", false)
+        writeTags = b("p.writeTags", false)
         tabs = ud.dictionary(forKey: "p.tabs") as? [String: Bool] ?? [:]
         if let d = ud.data(forKey: "p.disc"), let v = try? JSONDecoder().decode(DiscConfig.self, from: d) { disc = v } else { disc = DiscConfig() }
     }

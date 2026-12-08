@@ -1,0 +1,152 @@
+# Banc d'essai des noms de fichiers de Platine N.
+# Une ligne = un nom de fichier (sans extension), puis ce que Platine doit en comprendre, séparés par des TABULATIONS :
+#   nom <TAB> bpm <TAB> tonalité <TAB> groupe
+#   - bpm : nombre attendu, « - » = aucun BPM, vide = on ne vérifie pas (cas ambigu)
+#   - tonalité : « C min », « F# maj »… « - » = aucune, vide = on ne vérifie pas
+#   - groupe : les noms qui ont le même groupe doivent former UN projet (versions) ; deux groupes différents
+#     ne doivent PAS se mélanger ; vide = on ne vérifie pas
+# Source « vraie vie » : noms d'origine (« OG filename ») listés par les trackers de fuites de rappeurs
+# (Ye / Donda 2, Ken Carson), décembre 2026. Le reste : habitudes courantes des beatmakers.
+
+## --- Vraie vie : Ye / Donda 2
+A BEAUTIFUL LIFE (Dem Jointz Edit 143bpm)	143		beautiful
+NABRASKA drums strings cd v1 115bpm	115		nabraska
+530 digital nas 165 bpm	165		530
+530 OxV MIKE DEAN GROOVE ADD BASS AND GUITARS LIMITED Fivio Foreign			
+NEVER FORGIVE URSELF_ YEAH I KNOW Dem Jointz _ Boogz (144-120BPM)
+MAINTENANCE (will scratch)	-		maintenance
+Maintenance - Ye Vocals.05 Ref	-
+MR MIAGI MIKE DEAN MIX 102 CLEAN			
+Mr Miyagi_AM_DrumsV3 APEX MARTIN (M DEAN PRODUCER) DRUM ADDS	-	-	miyagi
+SECURITY DABABY_02042022	-	-	security
+63.7 - First Time In A Long Time (Boogz Version) 12.15.21 (take1)	-		firsttime
+CyHi - FIRST TIME IN A LONG TIME V1	-		firsttime
+Lift Me Up Ye Ref.01	-		liftmeup
+Louis Bags.14 v.1 Rough OxV	-		louisbags
+Plain Jane v3.1_RTK x YE_SKIP	-		plainjane
+Suzy (OxV) V.3	-		suzy
+suzy digital nas 115.30			suzy
+TOO EASY - Ye New Vocals over BH Inst.02 - Original Chorus.05	-
+too easy digital nas	-		tooeasy
+Its Not Supposed To Be Sad final Draft	-		sad
+keep it burning (Evan V1)	-		burning
+New Recording 16	-	-
+AUDIO_6737	-	-
+True love YE and GAME Voice Memo	-
+WE DID IT KID (Dem Jointz _ Mike Dean_ Oji_Volta Edit TWO 6-11-22)_1	-		wedidit
+We Did It Kid BH V1	-		wedidit
+BROKEN ROAD V2 (Malik, Pop, Fya, Jabrae, Eli)	-		brokenroad
+Ye x Boogz - Symphonic Blues 87.87			symphonic
+PABLO synth bass no 808 not hihats chase v1	-		pablo
+
+## --- Vraie vie : Ken Carson (sons d'un même artiste, souvent « artiste - titre vX.Y »)
+ken carson - know the price v1.0	-		knowtheprice
+ken carson - know the price v1.1	-		knowtheprice
+Ken Carson - Pissed Off Mix v1.0	-		pissedoff
+Ken Carson - Pissed Off Master	-		pissedoff
+KEN CARSON - WHY	-		why
+Ken Carson - Why Master v2.0	-		why
+ken - what you know	-		whatyouknow
+ken - what you know 2.2	-		whatyouknow
+ken x lancey foux - what you know	-		whatyouknow
+Kens First Song Change v1.0	-		firstsong
+Kens First Song Change v2.0	-		firstsong
+ken carson - free the guys v2 (DD jube 139)			freetheguys
+3012 DRUGS🔫 ☆ ® 156BPM STAR BOY OUTTATOWN ken carson	156
+ken carson - party all day v1.2	-		partyallday
+ken carson - shake v1.0	-		shake
+Ken Carson - High As Shit v2.4	-		high
+Can't - Ken Carson (Rough Mix)	-
+Lancey x Ken - 1 (prod richie)	-
+Missing KP Ken Carson 1-12-21 V2	-	-
+
+## --- Habitudes courantes : BPM écrit de toutes les façons
+Nuit Blanche 140bpm	140	-	nuitblanche
+Nuit Blanche 140 bpm	140	-	nuitblanche
+Nuit Blanche_140BPM_v2	140	-	nuitblanche
+Nuit Blanche - 140 BPM - final	140	-	nuitblanche
+NUIT BLANCHE (140)	140	-	nuitblanche
+Nuit Blanche [140]	140	-	nuitblanche
+Nuit Blanche @140	140	-	nuitblanche
+nuit blanche bpm140	140	-	nuitblanche
+Nuit Blanche 140.5bpm	140.5	-	nuitblanche
+Nuit Blanche 92,5 BPM	92.5	-	nuitblanche
+Mirage_140_Cmin	140	C min	mirage
+Mirage 140 C#m	140	C# min	mirage
+Mirage - 140 - Gm	140	G min	mirage
+Mirage Gm 140	140	G min	mirage
+Mirage 140 Am final	140	A min	mirage
+Mirage (140 Fm)	140	F min	mirage
+Mirage_v3_FINAL_140	140	-	mirage
+
+## --- Tonalité écrite de toutes les façons
+Orage Cmin	-	C min	orage
+Orage C min	-	C min	orage
+Orage C minor	-	C min	orage
+Orage Cm	-	C min	orage
+Orage c#m	-	C# min	orage
+Orage C# minor	-	C# min	orage
+Orage Bbm	-	Bb min	orage
+Orage Ab major	-	Ab maj	orage
+Orage Ebmaj	-	Eb maj	orage
+Orage key Am	-	A min	orage
+Orage F#min 120bpm	120	F# min	orage
+Orage Fa mineur	-	F min	orage
+Orage Sol mineur 90	90	G min	orage
+Orage do majeur	-	C maj	orage
+Orage La# min	-	A# min	orage
+
+## --- Versions : mots de version, doublons, copies
+Velours	-	-	velours
+Velours final	-	-	velours
+Velours FINAL FINAL	-	-	velours
+Velours final v2 (use this one)	-	-	velours
+Velours_mixdown	-	-	velours
+Velours (Master)	-	-	velours
+Velours mastered	-	-	velours
+Velours no drums	-	-	velours
+Velours 2	-	-	velours
+Velours (1)	-	-	velours
+Velours - Copie	-	-	velours
+Copy of Velours	-	-	velours
+Copie de Velours	-	-	velours
+Velours_2024-03-12	-	-	velours
+Velours 12.03.24	-	-	velours
+Velours REF	-	-	velours
+Velours rough	-	-	velours
+Velours open verse	-	-	velours
+Velours tagged	-	-	velours
+Velours untagged	-	-	velours
+
+## --- Beats vendus en ligne (type beat, prod by, crochets)
+[FREE] Drake Type Beat - "Lumière" (prod. genetic) 140bpm Cmin	140	C min	lumiere
+Drake Type Beat - Lumière | 140 BPM	140	-	lumiere
+Lumière (prod. by genetic) 140 Cmin	140	C min	lumiere
+genetic - Lumière	-	-	lumiere
+LUMIERE 140 CMIN	140	C min	lumiere
+
+## --- Noms par défaut des logiciels et du téléphone : ne doivent rien regrouper
+Untitled	-	-
+Untitled 34	-	-
+Sans titre 3	-	-
+Nouveau projet 12	-	-
+New Recording 3	-	-
+Enregistrement 4	-	-
+Pattern 1	-	-
+
+## --- Vraie vie (bibliothèque de Mounir) : cas qui ont fait évoluer Platine
+Cantstop_137_GNTK	137	-	cantstop
+Maybenot_142	142	-	maybenot
+Maybenot_142_Current	142	-	maybenot
+muchacho2000_194_sans_bass_gntk	194	-	muchacho
+muchacho2000_194_gntk	194	-	muchacho
+Kanye West - Apologies (GNetik edit) instrumental 2	-	-	apologies
+Kanye West - Apologies (GNetik edit)	-	-	apologies
+Rewind - 20260809-134550_bass	-	-	rewind1
+Rewind - 20260809-134550_vocals_2	-	-	rewind1
+Rewind - 20260809-134550	-	-	rewind1
+Rewind - 20260809-145831_drums	-	-	rewind2
+Rewind - 20260809-145831	-	-	rewind2
+BlackTears_LEAD2 - Part_1	-	-	blacktears
+BlackTears_LEAD2	-	-	blacktears
+Pattern 1_2	-	-	
