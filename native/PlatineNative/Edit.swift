@@ -1,0 +1,494 @@
+// Feuilles de la V1 : Modifier un son (pochette, titre, artiste, BPM, tonalité, projet, notes),
+// Ajuster la pochette sur le disque, Chercher une image (Openverse), Ajouter à une playlist,
+// Playlist intelligente, Paramètres.
+import SwiftUI
+import PhotosUI
+import UniformTypeIdentifiers
+
+// MARK: - Petits éléments communs des feuilles
+struct SheetHead: View {
+    var title: String
+    var left: String? = "Annuler"
+    var right: String = "OK"
+    var onLeft: () -> Void = {}
+    var onRight: () -> Void
+    var body: some View {
+        HStack {
+            if let l = left {
+                Button(l, action: onLeft).font(.system(size: 15, weight: .semibold))
+                    .padding(.horizontal, 14).frame(height: 38).background(.white.opacity(0.1), in: Capsule())
+            } else { Color.clear.frame(width: 60, height: 38) }
+            Spacer()
+            Text(title).font(.system(size: 17, weight: .bold)).lineLimit(1)
+            Spacer()
+            Button(right, action: onRight).font(.system(size: 15, weight: .bold))
+                .padding(.horizontal, 18).frame(height: 38).foregroundStyle(Theme.bg).background(Theme.lime, in: Capsule())
+        }
+    }
+}
+struct Field: View {
+    var label: String
+    @Binding var text: String
+    var placeholder = ""
+    var numeric = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(label).font(.system(size: 13, weight: .semibold)).opacity(0.7)
+            TextField(placeholder, text: $text)
+                .keyboardType(numeric ? .decimalPad : .default)
+                .padding(.horizontal, 14).frame(height: 46)
+                .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+        }
+    }
+}
+func pillButton(_ s: String, accent: Bool = false, _ act: @escaping () -> Void) -> some View {
+    Button(action: act) {
+        Text(s).font(.system(size: 14, weight: .semibold)).padding(.horizontal, 14).frame(height: 36)
+            .foregroundStyle(accent ? Theme.bg : .white)
+            .background(accent ? Theme.lime : .white.opacity(0.12), in: Capsule())
+    }
+}
+
+// MARK: - Modifier un son
+struct TrackEditView: View {
+    let track: Track
+    @ObservedObject private var lib = Library.shared
+    @Environment(\.dismiss) private var dismiss
+    @State private var title = ""
+    @State private var artist = ""
+    @State private var bpm = ""
+    @State private var key = ""
+    @State private var project = ""
+    @State private var notes = ""
+    @State private var photo: PhotosPickerItem?
+    @State private var importing = false
+    @State private var searching = false
+    @State private var adjusting: UIImage?
+    @State private var message: String?
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    SheetHead(title: "Modifier", onLeft: { dismiss() }, onRight: save)
+                    HStack(spacing: 16) {
+                        CDThumb(cover: lib.coverURL(for: track), size: 96).id(lib.coverStamp)
+                        VStack(alignment: .leading, spacing: 8) {
+                            PhotosPicker(selection: $photo, matching: .images) {
+                                Text("Choisir une pochette").font(.system(size: 15, weight: .semibold)).padding(.horizontal, 14).frame(height: 38)
+                                    .foregroundStyle(Theme.bg).background(Theme.lime, in: Capsule())
+                            }
+                            HStack(spacing: 6) {
+                                pillButton("Chercher une image") { searching = true }
+                                pillButton("Coller") { paste() }
+                            }
+                            pillButton("Fichiers…") { importing = true }
+                        }
+                    }
+                    if let m = message { Text(m).font(.system(size: 13)).foregroundStyle(Theme.lime) }
+                    Text("La pochette est rangée dans le dossier iCloud du projet (« \(lib.coverFileName(track)) ») et vaut pour toutes ses versions.")
+                        .font(.system(size: 12)).opacity(0.55)
+                    Field(label: "Titre", text: $title)
+                    Field(label: "Artiste", text: $artist, placeholder: "genetic")
+                    HStack(spacing: 12) {
+                        Field(label: "BPM", text: $bpm, numeric: true)
+                        Field(label: "Tonalité", text: $key, placeholder: "ex : G min")
+                    }
+                    Field(label: "Projet", text: $project, placeholder: lib.project(of: track)?.name ?? "")
+                    Text("Le projet regroupe les versions : donne le même nom à plusieurs sons pour les réunir.").font(.system(size: 12)).opacity(0.55)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Notes").font(.system(size: 13, weight: .semibold)).opacity(0.7)
+                        TextField("Idées, artiste visé, version…", text: $notes, axis: .vertical).lineLimit(3...8)
+                            .padding(14).background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+                    }
+                    Text("Fichier : \(track.stem) · \(track.folder)").font(.system(size: 12)).opacity(0.45)
+                    if let p = lib.project(of: track), p.list.count > 1, p.main != track {
+                        pillButton("★ En faire la version principale") { lib.setMain(track); message = "Version principale du projet" }
+                    }
+                }
+                .padding(20)
+            }
+            .foregroundStyle(.white)
+            .background(Theme.bg.ignoresSafeArea())
+            .navigationDestination(isPresented: $searching) {
+                ImageSearchView(query: lib.project(of: track)?.name ?? "") { img in searching = false; adjusting = img }
+            }
+        }
+        .preferredColorScheme(.dark)
+        .onAppear {
+            let m = lib.meta(track)
+            title = m.title ?? track.title; artist = m.artist ?? ""; bpm = (m.bpm ?? track.bpm).map { fmtBpmPlain($0) } ?? ""
+            key = m.key ?? track.key ?? ""; project = m.project ?? ""; notes = m.notes ?? ""
+        }
+        .onChange(of: photo) { _, item in
+            guard let item else { return }
+            Task {
+                if let d = try? await item.loadTransferable(type: Data.self), let img = UIImage(data: d) { adjusting = img }
+                photo = nil
+            }
+        }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.image]) { r in
+            guard case .success(let u) = r else { return }
+            let ok = u.startAccessingSecurityScopedResource()
+            defer { if ok { u.stopAccessingSecurityScopedResource() } }
+            if let d = try? Data(contentsOf: u), let img = UIImage(data: d) { adjusting = img }
+        }
+        .fullScreenCover(item: Binding(get: { adjusting.map { IdentImage(img: $0) } }, set: { adjusting = $0?.img })) { it in
+            CoverAdjustView(image: it.img, title: lib.project(of: track)?.name ?? title) { jpeg in
+                adjusting = nil
+                if let jpeg { store(jpeg) }
+            }
+        }
+    }
+
+    private func paste() {
+        if let img = UIPasteboard.general.image { adjusting = img } else { message = "Aucune image dans le presse-papiers" }
+    }
+    private func store(_ jpeg: Data) {
+        if let u = lib.writeCover(jpeg, for: track) {
+            message = "Pochette enregistrée dans « \(u.deletingLastPathComponent().lastPathComponent) »"
+            if let t = Deck.shared.track, lib.project(of: t)?.list.contains(track) ?? (t == track) { Deck.shared.reloadCover() }
+        } else { message = "Pochette non enregistrée : dossier inaccessible" }
+    }
+    private func save() {
+        let b = Double(bpm.replacingOccurrences(of: ",", with: "."))
+        let t = title.trimmingCharacters(in: .whitespaces)
+        var m = TrackMeta()
+        m.title = t.isEmpty || t == track.stem ? nil : t
+        m.artist = artist.trimmingCharacters(in: .whitespaces).isEmpty ? nil : artist.trimmingCharacters(in: .whitespaces)
+        let nameBpm = Names.meta(track.stem).bpm
+        m.bpm = (b != nil && b! >= 40 && b! <= 250 && b != nameBpm) ? b : nil
+        let k = key.trimmingCharacters(in: .whitespaces)
+        m.key = k.isEmpty || k == Names.meta(track.stem).key ? nil : k
+        m.project = project.trimmingCharacters(in: .whitespaces).isEmpty ? nil : project.trimmingCharacters(in: .whitespaces)
+        m.notes = notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : notes
+        lib.setMeta(track, m)
+        Deck.shared.refreshTrack()
+        dismiss()
+    }
+}
+struct IdentImage: Identifiable { let id = UUID(); let img: UIImage }
+
+// MARK: - Ajuster la pochette (on la place sur le disque, comme la V1)
+struct CoverAdjustView: View {
+    let image: UIImage
+    var title: String
+    var done: (Data?) -> Void
+    @State private var zoom: CGFloat = 1
+    @State private var baseZoom: CGFloat = 1
+    @State private var off: CGSize = .zero
+    @State private var baseOff: CGSize = .zero
+    private let side: CGFloat = 280
+
+    var body: some View {
+        VStack(spacing: 18) {
+            SheetHead(title: "Ajuster la pochette", onLeft: { done(nil) }, onRight: { done(render()) })
+            ZStack {
+                Image(uiImage: DiscArt.base(side)).resizable().frame(width: side, height: side)
+                Image(uiImage: image).resizable().scaledToFill()
+                    .frame(width: side, height: side)
+                    .scaleEffect(zoom).offset(off)
+                    .frame(width: side * 0.952, height: side * 0.952).clipShape(Circle())
+                    .mask(RadialGradient(stops: [.init(color: .clear, location: 0.319), .init(color: .black, location: 0.325)],
+                                         center: .center, startRadius: 0, endRadius: side * 0.476))
+                Image(uiImage: DiscArt.sheen(side)).resizable().frame(width: side, height: side).allowsHitTesting(false)
+            }
+            .frame(width: side, height: side)
+            .contentShape(Circle())
+            .gesture(DragGesture().onChanged { v in off = CGSize(width: baseOff.width + v.translation.width, height: baseOff.height + v.translation.height) }
+                .onEnded { _ in baseOff = off })
+            .simultaneousGesture(MagnifyGesture().onChanged { v in zoom = max(1, min(4, baseZoom * v.magnification)) }.onEnded { _ in baseZoom = zoom })
+            VStack(alignment: .leading, spacing: 6) {
+                HStack { Text("Zoom").opacity(0.8); Spacer(); Text("\(Int(zoom * 100)) %").bold().monospacedDigit() }
+                Slider(value: Binding(get: { zoom }, set: { zoom = $0; baseZoom = $0 }), in: 1...4).tint(Theme.lime)
+            }
+            .padding(16).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 18))
+            Text("Fais glisser l'image sur le disque pour la placer, pince ou utilise le curseur pour zoomer.")
+                .font(.system(size: 13)).opacity(0.6).multilineTextAlignment(.center)
+            pillButton("Recentrer") { withAnimation { zoom = 1; baseZoom = 1; off = .zero; baseOff = .zero } }
+            Spacer()
+        }
+        .padding(20)
+        .foregroundStyle(.white)
+        .background(Theme.bg.ignoresSafeArea())
+        .preferredColorScheme(.dark)
+    }
+
+    /// Carré de 800 px, cadré comme à l'écran
+    private func render() -> Data? {
+        let out: CGFloat = 800, k = out / side
+        let w = image.size.width, h = image.size.height
+        guard w > 0, h > 0 else { return nil }
+        let fill = max(side / w, side / h) * zoom
+        let dw = w * fill * k, dh = h * fill * k
+        let r = UIGraphicsImageRenderer(size: CGSize(width: out, height: out), format: { let f = UIGraphicsImageRendererFormat(); f.scale = 1; return f }())
+        let img = r.image { _ in
+            UIColor.black.setFill(); UIRectFill(CGRect(x: 0, y: 0, width: out, height: out))
+            image.draw(in: CGRect(x: out / 2 - dw / 2 + off.width * k, y: out / 2 - dh / 2 + off.height * k, width: dw, height: dh))
+        }
+        return img.jpegData(compressionQuality: 0.88)
+    }
+}
+
+// MARK: - Chercher une image (images libres de droits, Openverse)
+struct ImageSearchView: View {
+    @State var query: String
+    var pick: (UIImage) -> Void
+    @Environment(\.openURL) private var openURL
+    @Environment(\.dismiss) private var dismiss
+    struct Photo: Identifiable { let id = UUID(); let thumb: URL; let tries: [URL]; let credit: String }
+    @State private var photos: [Photo] = []
+    @State private var page = 1
+    @State private var more = false
+    @State private var loading = false
+    @State private var status: String?
+
+    var body: some View {
+        VStack(spacing: 12) {
+            HStack {
+                TextField("ex. néon, désert, voiture la nuit…", text: $query).submitLabel(.search)
+                    .onSubmit { search(reset: true) }
+                    .padding(.horizontal, 14).frame(height: 44).background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+                pillButton("OK", accent: true) { search(reset: true) }
+            }
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 6)], spacing: 6) {
+                    ForEach(photos) { p in
+                        AsyncImage(url: p.thumb) { img in img.resizable().scaledToFill() } placeholder: { Color.white.opacity(0.06) }
+                            .frame(height: 104).clipped().clipShape(RoundedRectangle(cornerRadius: 10))
+                            .onTapGesture { fetch(p) }
+                    }
+                }
+                if more { pillButton(loading ? "…" : "Plus d'images") { search(reset: false) }.padding(.top, 10) }
+                if let s = status { Text(s).font(.system(size: 13)).opacity(0.65).padding(.top, 10) }
+            }
+            HStack {
+                Button("Chercher sur Google Images ›") {
+                    let q = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+                    if let u = URL(string: "https://www.google.com/search?tbm=isch&q=\(q)") { openURL(u) }
+                }
+                Spacer()
+                Text("Images libres : Openverse").opacity(0.6)
+            }
+            .font(.system(size: 12.5))
+        }
+        .padding(16)
+        .foregroundStyle(.white)
+        .background(Theme.bg.ignoresSafeArea())
+        .navigationTitle("Chercher une image").navigationBarTitleDisplayMode(.inline)
+        .onAppear { if photos.isEmpty && !query.isEmpty { search(reset: true) } }
+    }
+
+    private func search(reset: Bool) {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty, !loading else { return }
+        if reset { page = 1; photos = [] } else { page += 1 }
+        loading = true; status = nil
+        var c = URLComponents(string: "https://api.openverse.org/v1/images/")!
+        c.queryItems = [.init(name: "q", value: q), .init(name: "page_size", value: "20"), .init(name: "page", value: "\(page)")]
+        var req = URLRequest(url: c.url!); req.setValue("application/json", forHTTPHeaderField: "Accept")
+        URLSession.shared.dataTask(with: req) { d, r, _ in
+            var list: [Photo] = [], next = false, err: String?
+            if (r as? HTTPURLResponse)?.statusCode == 429 { err = "Trop de recherches d'un coup : réessaie dans une minute." }
+            else if let d, let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
+                for x in j["results"] as? [[String: Any]] ?? [] {
+                    let url = (x["url"] as? String).flatMap(URL.init(string:))
+                    let th = (x["thumbnail"] as? String).flatMap(URL.init(string:))
+                    guard let thumb = th ?? url else { continue }
+                    var tries: [URL] = []
+                    if let url { tries.append(url) }
+                    if let s = x["thumbnail"] as? String, let full = URL(string: s + (s.contains("?") ? "&" : "?") + "full_size=true") { tries.append(full) }
+                    if let th { tries.append(th) }
+                    list.append(Photo(thumb: thumb, tries: tries, credit: (x["creator"] as? String) ?? ""))
+                }
+                next = ((j["page_count"] as? Int) ?? 0) > page && page < 12
+                if list.isEmpty && page == 1 { err = "Aucune image trouvée" }
+            } else { err = "Recherche impossible (réseau ?)" }
+            DispatchQueue.main.async { photos += list; more = next; loading = false; status = err }
+        }.resume()
+    }
+    private func fetch(_ p: Photo) {
+        status = "Téléchargement…"
+        func attempt(_ i: Int) {
+            guard i < p.tries.count else { DispatchQueue.main.async { status = "Image indisponible, essaie une autre" }; return }
+            URLSession.shared.dataTask(with: p.tries[i]) { d, _, _ in
+                if let d, let img = UIImage(data: d), img.size.width >= 120 { DispatchQueue.main.async { status = nil; pick(img) } }
+                else { attempt(i + 1) }
+            }.resume()
+        }
+        attempt(0)
+    }
+}
+
+// MARK: - Ajouter à une playlist
+struct AddToPlaylistView: View {
+    let tracks: [Track]
+    @ObservedObject private var lib = Library.shared
+    @Environment(\.dismiss) private var dismiss
+    @State private var newName = ""
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                SheetHead(title: "Ajouter à une playlist", left: nil, onRight: { dismiss() })
+                ForEach(lib.playlists.filter { $0.smart == nil }) { p in
+                    let all = tracks.allSatisfy { p.ids.contains($0.id) }
+                    Button {
+                        for t in tracks where p.ids.contains(t.id) == all { lib.toggle(t, in: lib.playlists.first { $0.id == p.id } ?? p) }
+                    } label: {
+                        HStack {
+                            Image(systemName: "music.note.list").frame(width: 40, height: 40).background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+                            VStack(alignment: .leading) { Text(p.name).font(.system(size: 16, weight: .semibold)); Text("\(p.ids.count) son\(p.ids.count > 1 ? "s" : "")").font(.system(size: 13)).opacity(0.55) }
+                            Spacer()
+                            Image(systemName: all ? "checkmark.circle.fill" : "circle").font(.system(size: 22)).foregroundStyle(all ? Theme.lime : .white.opacity(0.4))
+                        }
+                    }
+                }
+                HStack {
+                    TextField("Nouvelle playlist…", text: $newName)
+                        .padding(.horizontal, 14).frame(height: 44).background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+                    pillButton("Créer", accent: true) {
+                        let n = newName.trimmingCharacters(in: .whitespaces); guard !n.isEmpty else { return }
+                        var p = lib.createPlaylist(n); p.ids = tracks.map(\.id); lib.updatePlaylist(p); newName = ""
+                    }
+                }
+            }
+            .padding(20)
+        }
+        .foregroundStyle(.white)
+        .background(Theme.bg.ignoresSafeArea())
+        .preferredColorScheme(.dark)
+    }
+}
+
+// MARK: - Playlist intelligente
+struct SmartPlaylistView: View {
+    var existing: Playlist?
+    @ObservedObject private var lib = Library.shared
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var rule = SmartRule()
+    @State private var bpmMin = ""
+    @State private var bpmMax = ""
+    private var current: SmartRule {
+        var r = rule
+        r.bpmMin = Double(bpmMin.replacingOccurrences(of: ",", with: ".")); r.bpmMax = Double(bpmMax.replacingOccurrences(of: ",", with: "."))
+        return r
+    }
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                SheetHead(title: "Playlist intelligente", onLeft: { dismiss() }) {
+                    let n = name.trimmingCharacters(in: .whitespaces).isEmpty ? "Playlist intelligente" : name
+                    if var p = existing { p.name = n; p.smart = current; lib.updatePlaylist(p) } else { lib.createPlaylist(n, smart: current) }
+                    dismiss()
+                }
+                Field(label: "Nom", text: $name, placeholder: "ex : Shortlists 140 BPM")
+                Text("Dossiers (aucun coché = tous)").font(.system(size: 13, weight: .semibold)).opacity(0.7)
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(lib.folders, id: \.self) { f in
+                        Button {
+                            if let i = rule.folders.firstIndex(of: f) { rule.folders.remove(at: i) } else { rule.folders.append(f) }
+                        } label: {
+                            HStack {
+                                Image(systemName: rule.folders.contains(f) ? "checkmark.square.fill" : "square").foregroundStyle(rule.folders.contains(f) ? Theme.lime : .white.opacity(0.5))
+                                Text(f).font(.system(size: 14)).lineLimit(1)
+                                Spacer()
+                            }
+                        }
+                    }
+                }
+                .padding(12).background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
+                HStack(spacing: 12) { Field(label: "BPM min", text: $bpmMin, numeric: true); Field(label: "BPM max", text: $bpmMax, numeric: true) }
+                HStack(spacing: 12) { Field(label: "Nom contient", text: $rule.text, placeholder: "ex : GNTK"); Field(label: "Tonalité contient", text: $rule.key, placeholder: "ex : min") }
+                let n = lib.tracks(of: Playlist(id: "", name: "", ids: [], smart: current, created: Date())).count
+                Text("\(n) son\(n > 1 ? "s" : "") correspondent").font(.system(size: 13)).opacity(0.6)
+            }
+            .padding(20)
+        }
+        .foregroundStyle(.white)
+        .background(Theme.bg.ignoresSafeArea())
+        .preferredColorScheme(.dark)
+        .onAppear {
+            if let p = existing, let r = p.smart {
+                name = p.name; rule = r
+                bpmMin = r.bpmMin.map { fmtBpmPlain($0) } ?? ""; bpmMax = r.bpmMax.map { fmtBpmPlain($0) } ?? ""
+            }
+        }
+    }
+}
+
+// MARK: - Paramètres
+struct SettingsView: View {
+    @ObservedObject private var prefs = Prefs.shared
+    @ObservedObject private var lib = Library.shared
+    @Environment(\.dismiss) private var dismiss
+    @State private var disc = false
+    @State private var addingFolder = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                SheetHead(title: "Paramètres", left: nil, onRight: { dismiss() })
+                toggle("Normaliser le volume par défaut", $prefs.autoNorm)
+                hint("Chaque son est monté à −0,3 dB de crête (exports trop faibles). Un réglage manuel du volume reste prioritaire.")
+                toggle("Loop activée par défaut", $prefs.loopDefault)
+                hint("Sur tous les sons dont le BPM est connu : dans le nom, d'après les autres versions, ou détecté. Si tu coupes la Loop sur un son, elle reste coupée.")
+                toggle("Détecter le BPM automatiquement", $prefs.autoBpm)
+                hint("Pour les sons sans BPM dans le nom (affiché « ≈ »). Corrige-le avec ÷2, ×2 ou en le tapant dans Edit → Loop.")
+                toggle("Moniteur de performances", $prefs.monitor)
+                label("Downbeat par défaut")
+                Picker("", selection: $prefs.downDefault) { Text("Début du fichier").tag("start"); Text("Détection auto").tag("auto") }.pickerStyle(.segmented)
+                label("Ambiance du lecteur")
+                Picker("", selection: $prefs.amb) { Text("Aléatoire").tag("random"); Text("Thermique").tag("thermique"); Text("Chrome").tag("chrome") }.pickerStyle(.segmented)
+                hint("En aléatoire, chaque projet est Thermique ou Chrome et garde ses couleurs, toujours les mêmes, et toutes ses versions se ressemblent.")
+                label("Platine")
+                Button { disc = true } label: {
+                    HStack { Text("Inertie, tape stop, vitesse max…"); Spacer(); Text("Régler ›").foregroundStyle(Theme.accent) }
+                        .padding(16).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
+                }
+                label("Catégories affichées")
+                ForEach([("projets", "Projets", "une ligne par prod"), ("dossiers", "Dossiers", "comme dans iCloud"), ("tous", "Tous", "tous les sons"), ("playlists", "Playlists", "tes sélections")], id: \.0) { k, n, s in
+                    Toggle(isOn: Binding(get: { prefs.tabOn(k) }, set: { v in
+                        var t = prefs.tabs; t[k] = v
+                        if t.values.filter({ $0 }).count + ["projets", "dossiers", "tous", "playlists"].filter({ t[$0] == nil }).count == 0 { return }   // au moins une
+                        prefs.tabs = t
+                    })) { Text(n) + Text(" · " + s).foregroundColor(.white.opacity(0.5)).font(.system(size: 13)) }
+                        .tint(Theme.lime).padding(.horizontal, 16).padding(.vertical, 10).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
+                }
+                label("Dossiers synchronisés")
+                ForEach(Roots.shared.urls, id: \.self) { u in
+                    HStack {
+                        Image(systemName: "folder.fill").foregroundStyle(Theme.lime)
+                        Text(u.lastPathComponent).lineLimit(1)
+                        Spacer()
+                        Button("Retirer") { Roots.shared.remove(u); lib.rescan() }.foregroundStyle(Theme.accent)
+                    }
+                    .padding(14).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
+                }
+                pillButton("+ Ajouter un dossier", accent: true) { addingFolder = true }
+                label("Bibliothèque")
+                hint("\(lib.tracks.count) sons · \(lib.projects.count) projets · \(lib.playlists.count) playlists")
+                label("Journal de synchro")
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(lib.syncLog.prefix(30), id: \.self) { Text($0).font(.system(size: 12).monospaced()).opacity(0.7) }
+                    if lib.syncLog.isEmpty { Text("Rien pour l'instant").font(.system(size: 12)).opacity(0.5) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12).background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))
+                label("Application")
+                hint("Platine N \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") — app native, installée depuis Xcode")
+            }
+            .padding(20)
+        }
+        .foregroundStyle(.white)
+        .background(Theme.bg.ignoresSafeArea())
+        .preferredColorScheme(.dark)
+        .sheet(isPresented: $disc) { DiscSettingsView().presentationDetents([.medium, .large]) }
+        .sheet(isPresented: $addingFolder) { FolderPicker { u in addingFolder = false; if let u { lib.addRoot(u) } }.ignoresSafeArea() }
+    }
+    private func toggle(_ s: String, _ b: Binding<Bool>) -> some View {
+        Toggle(s, isOn: b).tint(Theme.lime).padding(.horizontal, 16).padding(.vertical, 10).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
+    }
+    private func hint(_ s: String) -> some View { Text(s).font(.system(size: 12.5)).opacity(0.55).padding(.horizontal, 4) }
+    private func label(_ s: String) -> some View { Text(s).font(.system(size: 13, weight: .semibold)).opacity(0.7).padding(.top, 10) }
+}

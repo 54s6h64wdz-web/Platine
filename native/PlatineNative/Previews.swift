@@ -2,7 +2,7 @@
 import SwiftUI
 
 private func fakeTrack(_ title: String, _ folder: String, days: Double, bpm: Double?) -> Track {
-    Track(id: "/x/\(title).wav", url: URL(fileURLWithPath: "/x/\(title).wav"), title: title, folder: folder,
+    Track(id: "/x/\(title).wav", url: URL(fileURLWithPath: "/x/\(title).wav"), title: title, stem: title, folder: folder,
           modified: Date().addingTimeInterval(-days * 86400), coverURL: nil, bpm: bpm, key: nil, duration: 27)
 }
 

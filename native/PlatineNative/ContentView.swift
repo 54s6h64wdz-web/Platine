@@ -1,8 +1,12 @@
-// Bibliothèque (comme le prototype) : Projets / Dossiers / Tous, tris, lignes « Liste », mini-lecteur.
+// Bibliothèque (comme la V1) : Projets / Dossiers / Tous / Playlists, tris, lignes « Liste », mini-lecteur.
 import SwiftUI
 import UniformTypeIdentifiers
 
-enum LibTab: String, CaseIterable { case projets = "Projets", dossiers = "Dossiers", tous = "Tous" }
+enum LibTab: String, CaseIterable {
+    case projets = "Projets", dossiers = "Dossiers", tous = "Tous", playlists = "Playlists"
+    var key: String { switch self { case .projets: "projets"; case .dossiers: "dossiers"; case .tous: "tous"; case .playlists: "playlists" } }
+}
+enum AllSort: String, CaseIterable { case recent = "Récents", name = "A → Z", bpm = "BPM" }
 enum ProjSort: String, CaseIterable { case recent = "Récents", name = "A → Z", bpm = "BPM", versions = "Versions" }
 
 struct ContentView: View {
@@ -14,8 +18,38 @@ struct ContentView: View {
     @AppStorage("platine.native.tab") private var tab: LibTab = .projets
     @AppStorage("platine.native.sort") private var sort: ProjSort = .recent
     @State private var folderPath: [String] = []
+    @ObservedObject private var prefs = Prefs.shared
+    @AppStorage("platine.native.allSort") private var allSort: AllSort = .recent
+    @AppStorage("platine.native.folderSort") private var folderSort: AllSort = .recent
+    @State private var settings = false
+    @State private var openList: Playlist?
+    @State private var editTrack: Track?
+    @State private var plTracks: [Track]?
+    @State private var newPlaylist = false
+    @State private var newName = ""
+    @State private var smart = false
+    private var visibleTabs: [LibTab] { LibTab.allCases.filter { prefs.tabOn($0.key) } }
 
     var body: some View {
+        NavigationStack {
+            root
+                .navigationDestination(item: $openList) { p in CollectionView(playlist: p, deck: deck, showPlayer: $showPlayer) }
+                .toolbar(.hidden, for: .navigationBar)
+        }
+        .overlay(alignment: .topTrailing) { if prefs.monitor { MonitorOverlay().padding(.trailing, 12).padding(.top, 2) } }
+        .fullScreenCover(isPresented: $showPlayer) { PlayerView(deck: deck) { showPlayer = false } }
+        .sheet(isPresented: $settings) { SettingsView() }
+        .sheet(item: $editTrack) { t in TrackEditView(track: t) }
+        .sheet(isPresented: Binding(get: { plTracks != nil }, set: { if !$0 { plTracks = nil } })) { if let l = plTracks { AddToPlaylistView(tracks: l) } }
+        .sheet(isPresented: $smart) { SmartPlaylistView() }
+        .alert("Nouvelle playlist", isPresented: $newPlaylist) {
+            TextField("Nom", text: $newName)
+            Button("Annuler", role: .cancel) { newName = "" }
+            Button("Créer") { let n = newName.trimmingCharacters(in: .whitespaces); if !n.isEmpty { lib.createPlaylist(n) }; newName = "" }
+        }
+    }
+
+    private var root: some View {
         ZStack(alignment: .bottom) {
             Theme.bg.ignoresSafeArea()
             LibraryAura().allowsHitTesting(false)
@@ -25,10 +59,13 @@ struct ContentView: View {
                     if !lib.hasRoots { emptyState }
                     else {
                         tabs.padding(.bottom, 10)
-                        switch tab {
-                        case .projets: projectsView
-                        case .dossiers: foldersView
-                        case .tous: allView
+                        Group {
+                            switch visibleTabs.contains(tab) ? tab : (visibleTabs.first ?? .projets) {
+                            case .projets: projectsView
+                            case .dossiers: foldersView
+                            case .tous: allView
+                            case .playlists: playlistsView
+                            }
                         }
                     }
                     Color.clear.frame(height: 120)
@@ -37,6 +74,19 @@ struct ContentView: View {
             }
             .scrollIndicators(.hidden)
             .refreshable { lib.rescan() }
+            // balayer à gauche / à droite : onglet suivant / précédent ; depuis le bord gauche : retour
+            .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { v in
+                let dx = v.translation.width, dy = v.translation.height
+                guard abs(dx) > 70, abs(dx) > 2 * abs(dy) else { return }
+                if v.startLocation.x < 24 && dx > 0 {
+                    if tab == .dossiers && !folderPath.isEmpty { withAnimation(.easeOut(duration: 0.2)) { _ = folderPath.removeLast() } }
+                    return
+                }
+                let l = visibleTabs
+                guard let i = l.firstIndex(of: tab) else { return }
+                let j = dx < 0 ? i + 1 : i - 1
+                if l.indices.contains(j) { withAnimation(.easeOut(duration: 0.2)) { tab = l[j] } }
+            })
             if deck.track != nil && !showPlayer { MiniPlayer(deck: deck) { showPlayer = true } }
         }
         .preferredColorScheme(.dark)
@@ -45,7 +95,6 @@ struct ContentView: View {
         .sheet(isPresented: $picking) {
             FolderPicker { url in picking = false; if let u = url { lib.addRoot(u) } }.ignoresSafeArea()
         }
-        .fullScreenCover(isPresented: $showPlayer) { PlayerView(deck: deck) { showPlayer = false } }
     }
 
     // MARK: en-tête
@@ -57,6 +106,7 @@ struct ContentView: View {
                     Text("BY GENETIC").font(.system(size: 7, weight: .semibold)).kerning(1.6).foregroundStyle(Theme.limeSub.opacity(0.85))
                 }
                 Spacer()
+                Button { settings = true } label: { RoundIcon(name: "gearshape") }
                 Button { lib.rescan() } label: {
                     RoundIcon(name: "arrow.triangle.2.circlepath")
                         .rotationEffect(.degrees(lib.scanning ? 360 : 0))
@@ -80,7 +130,7 @@ struct ContentView: View {
     private var tabs: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
-                ForEach(LibTab.allCases, id: \.self) { t in
+                ForEach(visibleTabs, id: \.self) { t in
                     Button { withAnimation(.easeOut(duration: 0.15)) { tab = t } } label: {
                         Text(t.rawValue).font(.system(size: 15, weight: tab == t ? .semibold : .medium))
                             .padding(.horizontal, 15).frame(height: 38)
@@ -109,6 +159,65 @@ struct ContentView: View {
                 }
                 .padding(.horizontal, 14).frame(height: 44)
                 .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+                sortPills($allSort)
+            }
+        }
+        .foregroundStyle(.white)
+    }
+
+    private func sortPills(_ b: Binding<AllSort>) -> some View {
+        HStack(spacing: 4) {
+            ForEach(AllSort.allCases, id: \.self) { s in
+                Button { b.wrappedValue = s } label: {
+                    Text(s.rawValue).font(.system(size: 14, weight: .medium))
+                        .padding(.horizontal, 13).frame(height: 32)
+                        .foregroundStyle(b.wrappedValue == s ? .white : .white.opacity(0.6))
+                        .background(b.wrappedValue == s ? Color.white.opacity(0.12) : .clear, in: Capsule())
+                }
+            }
+        }
+    }
+    private func sorted(_ l: [Track], _ s: AllSort) -> [Track] {
+        switch s {
+        case .recent: return l.sorted { $0.modified > $1.modified }
+        case .name: return l.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        case .bpm: return l.sorted { ($0.bpm ?? 999, $0.title) < ($1.bpm ?? 999, $1.title) }
+        }
+    }
+    private func menu(_ t: Track) -> RowMenu {
+        RowMenu(track: t, open: { play(t, in: [t]) }, addTo: { plTracks = [t] }, edit: { editTrack = t })
+    }
+
+    // MARK: Playlists
+    private var playlistsView: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                pillButton("+ Nouvelle playlist", accent: true) { newPlaylist = true }
+                pillButton("+ Playlist intelligente") { smart = true }
+            }
+            .padding(.bottom, 8)
+            if lib.playlists.isEmpty {
+                Text("Aucune playlist. Ajoute des sons depuis la platine (bouton liste) ou le menu « … » d'un son.")
+                    .font(.system(size: 14)).opacity(0.55).padding(.vertical, 20)
+            }
+            ForEach(lib.playlists) { p in
+                let n = lib.tracks(of: p).count
+                Button { openList = p } label: {
+                    HStack(spacing: 14) {
+                        Image(systemName: p.smart != nil ? "sparkles" : "music.note.list").font(.system(size: 22)).foregroundStyle(Theme.lime)
+                            .frame(width: 54, height: 54).background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(spacing: 6) {
+                                Text(p.name).font(.system(size: 17, weight: .semibold)).lineLimit(1)
+                                if p.smart != nil { Text("AUTO").font(.system(size: 10, weight: .heavy)).padding(.horizontal, 6).padding(.vertical, 2).foregroundStyle(Theme.bg).background(Theme.lime, in: Capsule()) }
+                            }
+                            Text("\(n) son\(n > 1 ? "s" : "")").font(.system(size: 14)).foregroundStyle(.white.opacity(0.55))
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).opacity(0.35)
+                    }
+                    .padding(.vertical, 8).contentShape(Rectangle())
+                }
             }
         }
         .foregroundStyle(.white)
@@ -129,7 +238,7 @@ struct ContentView: View {
         let list = sortedProjects
         return LazyVStack(spacing: 2) {
             ForEach(list) { p in
-                ProjectRow(p: p, current: deck.track.map { t in p.list.contains(t) } ?? false, playing: deck.isPlaying) {
+                ProjectRow(p: p, current: deck.track.map { t in p.list.contains(t) } ?? false, playing: deck.isPlaying, menu: menu(p.main)) {
                     let queue = list.map(\.main)
                     if let t = deck.track, p.list.contains(t) { showPlayer = true; return }
                     deck.load(p.main, in: queue, autoplay: true); showPlayer = true
@@ -185,9 +294,11 @@ struct ContentView: View {
                     .padding(.vertical, 8).contentShape(Rectangle())
                 }
             }
-            ForEach(here.sorted { $0.modified > $1.modified }) { t in
-                TrackRow(t: t, sub: lib.project(of: t)?.label(t), current: deck.track == t, playing: deck.isPlaying) {
-                    play(t, in: here)
+            if !here.isEmpty { sortPills($folderSort).padding(.vertical, 6) }
+            let hs = sorted(here, folderSort)
+            ForEach(hs) { t in
+                TrackRow(t: t, sub: lib.project(of: t)?.label(t), current: deck.track == t, playing: deck.isPlaying, menu: menu(t)) {
+                    play(t, in: hs)
                 }
             }
         }
@@ -197,14 +308,14 @@ struct ContentView: View {
     // MARK: Tous
     private var allView: some View {
         let q = Library.norm(search)
-        let list = q.isEmpty ? lib.tracks : lib.tracks.filter {
+        let list = sorted(q.isEmpty ? lib.tracks : lib.tracks.filter {
             Library.norm($0.title + " " + $0.folder + " " + (fmtBpm($0.bpm) ?? "")).contains(q)
-        }
+        }, allSort)
         return LazyVStack(spacing: 2) {
             Text("\(list.count) son\(list.count > 1 ? "s" : "")").font(.system(size: 13)).foregroundStyle(.white.opacity(0.45))
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 4)
             ForEach(list) { t in
-                TrackRow(t: t, sub: t.folder, current: deck.track == t, playing: deck.isPlaying) { play(t, in: list) }
+                TrackRow(t: t, sub: t.folder, current: deck.track == t, playing: deck.isPlaying, menu: menu(t)) { play(t, in: list) }
             }
         }
     }
@@ -236,6 +347,7 @@ struct ProjectRow: View {
     let p: Project
     var current: Bool
     var playing: Bool
+    var menu: RowMenu? = nil
     var open: () -> Void
     var onPlay: () -> Void
     var body: some View {
@@ -257,6 +369,7 @@ struct ProjectRow: View {
                     Text(p.main.folder).font(.system(size: 13)).foregroundStyle(.white.opacity(0.45)).lineLimit(1)
                 }
             }
+            if let menu { menu }
             Button(action: onPlay) {
                 Image(systemName: current && playing ? "pause.fill" : "play.fill")
                     .font(.system(size: 17, weight: .bold))
@@ -293,10 +406,11 @@ struct TrackRow: View {
     var sub: String?
     var current: Bool
     var playing: Bool
+    var menu: RowMenu? = nil
     var open: () -> Void
     var body: some View {
         HStack(spacing: 14) {
-            CDThumb(cover: t.coverURL, size: 50)
+            CDThumb(cover: Library.shared.coverURL(for: t), size: 50)
             VStack(alignment: .leading, spacing: 3) {
                 Text(t.title).font(.system(size: 16, weight: .semibold)).lineLimit(1)
                 Text([fmtBpm(t.bpm), t.duration.map { fmtTime($0) }, sub].compactMap { $0 }.joined(separator: " · "))
@@ -306,6 +420,7 @@ struct TrackRow: View {
             if t.cloud { Image(systemName: "icloud.and.arrow.down").font(.system(size: 14)).opacity(0.4) }
             if current { Image(systemName: playing ? "waveform" : "pause.fill").foregroundStyle(Theme.lime) }
             else { Text(shortDate(t.modified)).font(.system(size: 12)).foregroundStyle(.white.opacity(0.4)) }
+            if let menu { menu }
         }
         .foregroundStyle(.white)
         .padding(.vertical, 7)
@@ -321,16 +436,34 @@ struct MiniPlayer: View {
     var body: some View {
         HStack(spacing: 12) {
             TimelineView(.animation(minimumInterval: 1 / 30, paused: !deck.isPlaying)) { _ in
-                CDThumb(cover: deck.track?.coverURL, size: 46).rotationEffect(.degrees(deck.time * 36))
+                CDThumb(cover: deck.track.flatMap { Library.shared.coverURL(for: $0) }, size: 46).rotationEffect(.degrees(deck.time * 36))
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(deck.track?.title ?? "").font(.system(size: 15, weight: .semibold)).lineLimit(1)
-                Text(deck.track?.folder ?? "").font(.system(size: 12)).opacity(0.6).lineLimit(1)
+                Text(deck.track.map { Library.shared.project(of: $0)?.name ?? $0.title } ?? "").font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                Text(deck.track.flatMap { Library.shared.meta($0).artist } ?? "genetic").font(.system(size: 12)).opacity(0.6).lineLimit(1)
             }
             Spacer()
+            TimelineView(.periodic(from: .now, by: 0.25)) { _ in
+                let pk = deck.peaks, prog = deck.duration > 0 ? deck.time / deck.duration : 0
+                Canvas { c, size in
+                    guard !pk.isEmpty else { return }
+                    let n = 28, w = size.width / CGFloat(n)
+                    for i in 0..<n {
+                        let a = i * pk.count / n, b = max(a + 1, (i + 1) * pk.count / n)
+                        let v = CGFloat(pk[a..<min(b, pk.count)].max() ?? 0)
+                        let h = max(2, v * size.height * 0.9)
+                        c.fill(Path(roundedRect: CGRect(x: CGFloat(i) * w + 0.5, y: (size.height - h) / 2, width: w - 1.5, height: h), cornerRadius: 1),
+                               with: .color(.white.opacity(Double(i) / Double(n) <= prog ? 0.95 : 0.35)))
+                    }
+                }
+            }
+            .frame(width: 70, height: 26)
             Button { deck.toggle() } label: {
                 Image(systemName: deck.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 18, weight: .bold))
                     .frame(width: 44, height: 44).foregroundStyle(Theme.bg).background(Theme.lime, in: Circle())
+            }
+            if let u = deck.track?.url {
+                ShareLink(item: u) { Image(systemName: "square.and.arrow.up").font(.system(size: 17, weight: .semibold)).frame(width: 36, height: 44) }
             }
         }
         .foregroundStyle(.white)
@@ -340,6 +473,127 @@ struct MiniPlayer: View {
         .padding(.horizontal, 12).padding(.bottom, 6)
         .contentShape(Rectangle())
         .onTapGesture(perform: open)
+    }
+}
+
+/// Menu « … » d'un son : ouvrir, ajouter à une playlist, partager, modifier
+struct RowMenu: View {
+    let track: Track
+    var open: () -> Void
+    var addTo: () -> Void
+    var edit: () -> Void
+    var body: some View {
+        Menu {
+            Button(action: open) { Label("Ouvrir dans la platine", systemImage: "play.fill") }
+            Button(action: addTo) { Label("Ajouter à une playlist", systemImage: "text.badge.plus") }
+            ShareLink(item: track.url) { Label("Partager", systemImage: "square.and.arrow.up") }
+            Button(action: edit) { Label("Modifier", systemImage: "pencil") }
+        } label: {
+            Image(systemName: "ellipsis").font(.system(size: 16, weight: .bold)).frame(width: 32, height: 44).foregroundStyle(.white.opacity(0.6))
+        }
+    }
+}
+
+/// Une playlist : lecture, recherche, choix multiple (partage), ordre, renommer, supprimer
+struct CollectionView: View {
+    let playlist: Playlist
+    @ObservedObject var deck: Deck
+    @Binding var showPlayer: Bool
+    @ObservedObject private var lib = Library.shared
+    @Environment(\.dismiss) private var dismiss
+    @State private var search = ""
+    @State private var selecting = false
+    @State private var picked: Set<String> = []
+    @State private var ordering = false
+    @State private var renaming = false
+    @State private var name = ""
+    @State private var confirmDelete = false
+    @State private var editRules = false
+    @State private var editTrack: Track?
+    @State private var plTracks: [Track]?
+    private var p: Playlist { lib.playlists.first { $0.id == playlist.id } ?? playlist }
+    private var list: [Track] {
+        let all = lib.tracks(of: p), q = Library.norm(search)
+        return q.isEmpty ? all : all.filter { Library.norm($0.title + " " + $0.folder + " " + (fmtBpm($0.bpm) ?? "")).contains(q) }
+    }
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            Theme.bg.ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 10) {
+                    Button { dismiss() } label: { RoundIcon(name: "chevron.left") }
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(p.name).font(.system(size: 20, weight: .bold)).lineLimit(1)
+                        Text("\(list.count) son\(list.count > 1 ? "s" : "")").font(.system(size: 13)).opacity(0.55)
+                    }
+                    Spacer()
+                    pillButton(selecting ? "Annuler" : "Choisir") { selecting.toggle(); picked = [] }
+                    if p.smart == nil { pillButton(ordering ? "OK" : "Ordre") { ordering.toggle() } }
+                    Button { if let f = list.first { deck.load(f, in: list, autoplay: true); showPlayer = true } } label: { RoundIcon(name: "play.fill", accent: true) }
+                }
+                HStack {
+                    Image(systemName: "magnifyingglass").opacity(0.5)
+                    TextField("Rechercher un son, un BPM…", text: $search).textInputAutocapitalization(.never).autocorrectionDisabled()
+                }
+                .padding(.horizontal, 14).frame(height: 44)
+                .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+                List {
+                    ForEach(list) { t in
+                        HStack(spacing: 10) {
+                            if selecting {
+                                Image(systemName: picked.contains(t.id) ? "checkmark.circle.fill" : "circle").font(.system(size: 22))
+                                    .foregroundStyle(picked.contains(t.id) ? Theme.lime : .white.opacity(0.4))
+                            }
+                            TrackRow(t: t, sub: t.folder, current: deck.track == t, playing: deck.isPlaying,
+                                     menu: selecting ? nil : RowMenu(track: t, open: { deck.load(t, in: list, autoplay: true); showPlayer = true }, addTo: { plTracks = [t] }, edit: { editTrack = t })) {
+                                if selecting { if picked.contains(t.id) { picked.remove(t.id) } else { picked.insert(t.id) } }
+                                else if deck.track == t { showPlayer = true } else { deck.load(t, in: list, autoplay: true); showPlayer = true }
+                            }
+                        }
+                        .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+                    }
+                    .onMove { from, to in var q = p; q.ids.move(fromOffsets: from, toOffset: to); lib.updatePlaylist(q) }
+                    .onDelete { idx in guard p.smart == nil else { return }; var q = p; let ids = idx.map { list[$0].id }; q.ids.removeAll { ids.contains($0) }; lib.updatePlaylist(q) }
+                    HStack(spacing: 10) {
+                        if p.smart != nil { pillButton("Modifier les règles") { editRules = true } }
+                        else { pillButton("Renommer la playlist") { name = p.name; renaming = true } }
+                        Button("Supprimer") { confirmDelete = true }.foregroundStyle(Theme.accent).font(.system(size: 14, weight: .semibold))
+                    }
+                    .listRowBackground(Color.clear).listRowSeparator(.hidden).padding(.top, 14)
+                    Color.clear.frame(height: 90).listRowBackground(Color.clear).listRowSeparator(.hidden)
+                }
+                .listStyle(.plain).scrollContentBackground(.hidden)
+                .environment(\.editMode, .constant(ordering ? .active : .inactive))
+            }
+            .padding(.horizontal, 20).padding(.top, 8)
+            if selecting {
+                HStack {
+                    Text("\(picked.count) choisi\(picked.count > 1 ? "s" : "")").font(.system(size: 15, weight: .semibold))
+                    pillButton("Tout") { picked = Set(list.map(\.id)) }
+                    Spacer()
+                    ShareLink(items: list.filter { picked.contains($0.id) }.map(\.url)) {
+                        Text("Partager").font(.system(size: 15, weight: .bold)).padding(.horizontal, 18).frame(height: 40)
+                            .foregroundStyle(Theme.bg).background(Theme.lime, in: Capsule())
+                    }
+                    .disabled(picked.isEmpty)
+                }
+                .padding(14).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22)).padding(12)
+            } else if deck.track != nil && !showPlayer { MiniPlayer(deck: deck) { showPlayer = true } }
+        }
+        .foregroundStyle(.white)
+        .toolbar(.hidden, for: .navigationBar)
+        .preferredColorScheme(.dark)
+        .alert("Renommer la playlist", isPresented: $renaming) {
+            TextField("Nom", text: $name)
+            Button("Annuler", role: .cancel) {}
+            Button("OK") { var q = p; q.name = name.trimmingCharacters(in: .whitespaces).isEmpty ? q.name : name; lib.updatePlaylist(q) }
+        }
+        .confirmationDialog("Supprimer « \(p.name) » ?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Supprimer la playlist", role: .destructive) { lib.deletePlaylist(p); dismiss() }
+        } message: { Text("Les sons restent dans tes dossiers.") }
+        .sheet(isPresented: $editRules) { SmartPlaylistView(existing: p) }
+        .sheet(item: $editTrack) { t in TrackEditView(track: t) }
+        .sheet(isPresented: Binding(get: { plTracks != nil }, set: { if !$0 { plTracks = nil } })) { if let l = plTracks { AddToPlaylistView(tracks: l) } }
     }
 }
 

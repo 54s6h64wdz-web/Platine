@@ -50,7 +50,9 @@ struct Ambiance: Equatable {
     static func forKey(_ key: String) -> Ambiance {
         var h: UInt64 = 1469598103934665603
         for b in key.utf8 { h = (h ^ UInt64(b)) &* 1099511628211 }
-        if h % 2 == 0 { return Ambiance(style: .thermique, o: Double(Int(h >> 8 % 31)) - 15) }
+        let pick = Prefs.shared.amb          // Paramètres : Aléatoire, Thermique ou Chrome
+        let thermique = pick == "thermique" || (pick != "chrome" && h % 2 == 0)
+        if thermique { return Ambiance(style: .thermique, o: Double(Int(h >> 8 % 31)) - 15) }
         return Ambiance(style: .chrome, o: chromeOffsets[Int((h >> 16) % 7)] + Double(Int((h >> 24) % 11)) - 5)
     }
     static func fromCover(_ img: UIImage) -> Ambiance? {

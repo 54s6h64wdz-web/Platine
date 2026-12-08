@@ -1,25 +1,35 @@
 // La platine : charge un son, le décode, le joue via le moteur temps réel (DeckCore),
-// garde les réglages de chaque son (vitesse, mode, sens, boucle, downbeat, volume).
+// garde les réglages de chaque son (vitesse enregistrée, volume, loop, downbeat, BPM).
 // Les autres versions du projet en cours sont décodées d'avance en mémoire :
 // passer de l'une à l'autre est instantané, à la même mesure, sans coupure.
+// Le comportement suit la V1 (index.html) : loop en mesures, A/B calés sur la mesure,
+// downbeat en deux temps, normalisation, détection du tempo.
 import Foundation
 import AVFoundation
 import MediaPlayer
 import UIKit
 import Combine
 
-/// Réglages mémorisés pour chaque son (comme dans le prototype)
+struct SavedSpeed: Codable, Equatable { var rate: Double; var reverse: Bool; var tempo: Bool }
+
+/// Réglages mémorisés pour chaque son
 struct TrackSettings: Codable, Equatable {
     var rate: Double = 1
     var tempo = false            // false = Varispeed (vitesse + hauteur), true = Tempo (hauteur gardée)
     var reverse = false
-    var gain: Double = 1
-    var loopOn = false           // boucle sur les mesures entières
-    var loopSet: Bool?           // true = l'utilisateur a choisi lui-même (sinon : loop dès que le BPM est connu)
+    var savedSpeed: SavedSpeed?  // « Enregistrer pour ce son » ; sinon chaque lancement repart à 100 %
+    var gainDb: Double?          // réglage manuel ; nil = normalisation auto (Paramètres)
+    var loopOn = false
+    var loopSet: Bool?           // true = choisi à la main (sinon : loop dès que le BPM est connu)
     var downbeat: Double = 0     // début de la 1re mesure
-    var a: Double?               // boucle A/B manuelle
+    var manualDown: Bool?        // nil = selon Paramètres (début du fichier ou détection)
+    var bars: Int?
+    var manualBars: Bool?
+    var wrap: Bool?              // queue de reverb recollée (nil = oui)
+    var a: Double?               // boucle libre (sans BPM)
     var b: Double?
-    var bpm: Double?             // BPM corrigé à la main
+    var bpm: Double?             // BPM tapé à la main
+    var bpmAuto: Double?         // BPM détecté (0 = introuvable)
 }
 
 enum RepeatMode: String { case off, all, one }
@@ -27,14 +37,18 @@ enum RepeatMode: String { case off, all, one }
 /// Un son décodé en mémoire (gauche / droite en Float), libéré quand plus personne ne le garde
 final class PCM {
     let L: UnsafeMutablePointer<Float>, R: UnsafeMutablePointer<Float>
-    let frames: Int, sr: Double, peaks: [Float]
-    init(L: UnsafeMutablePointer<Float>, R: UnsafeMutablePointer<Float>, frames: Int, sr: Double, peaks: [Float]) {
-        self.L = L; self.R = R; self.frames = frames; self.sr = sr; self.peaks = peaks
+    let frames: Int, sr: Double, peaks: [Float], peakDb: Double
+    lazy var env: [Float] = Analysis.envelope(self)
+    init(L: UnsafeMutablePointer<Float>, R: UnsafeMutablePointer<Float>, frames: Int, sr: Double, peaks: [Float], peakDb: Double) {
+        self.L = L; self.R = R; self.frames = frames; self.sr = sr; self.peaks = peaks; self.peakDb = peakDb
     }
     var bytes: Int { frames * 8 }
     var duration: Double { Double(frames) / sr }
     deinit { L.deallocate(); R.deallocate() }
 }
+
+/// Boucle calculée pour le son en cours
+struct LoopInfo: Equatable { var start: Double; var end: Double; var bars: Int; var maxBars: Int; var tail: Int }
 
 final class Deck: ObservableObject {
     static let shared = Deck()
@@ -43,6 +57,8 @@ final class Deck: ObservableObject {
     private let pitch = AVAudioUnitTimePitch()
     private var node: AVAudioSourceNode?
     private(set) var core: DeckCore?
+    private let prefs = Prefs.shared
+    private var bag = Set<AnyCancellable>()
 
     @Published var track: Track?
     @Published var queue: [Track] = []
@@ -53,10 +69,15 @@ final class Deck: ObservableObject {
     @Published var error: String?
     @Published var s = TrackSettings() { didSet { if !quiet { apply() }; save() } }
     @Published var repeatMode: RepeatMode = .off
+    @Published private(set) var loopInfo: LoopInfo?
+    @Published var dbCand: Double?               // downbeat en cours de choix
+    @Published var toast: String?
+    @Published var analyzing = false
 
     private var quiet = false
     private var loadID = 0
     private var ticker: Timer?
+    private var toastID = 0
 
     // Mémoire des sons décodés
     private var pcm: PCM?                                // son en cours
@@ -71,15 +92,32 @@ final class Deck: ObservableObject {
     var time: Double { core?.time ?? 0 }
     var duration: Double { pcm?.duration ?? (track?.duration ?? 0) }
     var scratching: Bool { core?.scratching ?? false }
-    var bpm: Double? { s.bpm ?? track?.bpm }
+    /// BPM : tapé à la main, sinon lu dans le nom (ou les autres versions), sinon détecté
+    var bpm: Double? {
+        if let b = s.bpm { return b }
+        if let b = track?.bpm { return b }
+        if prefs.autoBpm, let b = s.bpmAuto, b >= 40, b <= 250 { return b }
+        return nil
+    }
+    var bpmIsAuto: Bool { s.bpm == nil && track?.bpm == nil && bpm != nil }
     var bar: Double? { bpm.map { 240 / $0 } }
+    /// Grille des mesures : début (ramené avant 0) et durée d'une mesure
+    var grid: (start: Double, bar: Double)? {
+        guard let bar else { return nil }
+        let st = dbCand ?? s.downbeat
+        return (st - floor(st / bar + 1e-3) * bar, bar)
+    }
     /// Boucle active (début, fin) en secondes
     var loopRange: (Double, Double)? {
+        if bpm != nil { return loopInfo.map { ($0.start, $0.end) } }
         if let a = s.a, let b = s.b, b > a + 0.05 { return (a, b) }
-        guard s.loopOn, let bar = bar, duration > 0 else { return nil }
-        let n = floor((duration - s.downbeat) / bar + 0.02)
-        guard n >= 1 else { return nil }
-        return (s.downbeat, s.downbeat + n * bar)
+        return nil
+    }
+    var gainDb: Double { s.gainDb ?? autoGainDb }
+    var autoGainDb: Double { prefs.autoNorm ? normGainDb : 0 }
+    var normGainDb: Double {
+        guard let p = pcm, p.peakDb.isFinite else { return 0 }
+        return max(-24, min(12, ((-0.3 - p.peakDb) * 2).rounded() / 2))
     }
 
     init() {
@@ -96,6 +134,15 @@ final class Deck: ObservableObject {
             self.lru = Array(self.cache.keys)
             self.prefetchList = []
         }
+        prefs.$disc.sink { [weak self] d in self?.core?.cfg = d }.store(in: &bag)
+        prefs.$autoNorm.dropFirst().sink { [weak self] _ in DispatchQueue.main.async { self?.apply() } }.store(in: &bag)
+    }
+
+    func say(_ msg: String, _ seconds: Double = 2.2) {
+        toastID += 1
+        let id = toastID
+        toast = msg
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in if self?.toastID == id { self?.toast = nil } }
     }
 
     // MARK: réglages
@@ -104,14 +151,17 @@ final class Deck: ObservableObject {
         guard let t = track, let d = try? JSONEncoder().encode(s) else { return }
         UserDefaults.standard.set(d, forKey: Self.settingsKey(t))
     }
-    private static func stored(_ t: Track) -> TrackSettings {
+    static func stored(_ t: Track) -> TrackSettings {
         guard let d = UserDefaults.standard.data(forKey: settingsKey(t)), let v = try? JSONDecoder().decode(TrackSettings.self, from: d) else { return TrackSettings() }
         return v
     }
-    /// Réglages d'un son, avec la loop active par défaut dès que le BPM est connu (comme le prototype)
-    private static func settings(for t: Track) -> TrackSettings {
-        var n = stored(t)
-        if n.loopSet != true { n.loopOn = (n.bpm ?? t.bpm) != nil }
+    /// Réglages au lancement d'un son : vitesse enregistrée (sinon 100 %), le reste mémorisé
+    private func settings(for t: Track) -> TrackSettings {
+        var n = Self.stored(t)
+        n.rate = n.savedSpeed?.rate ?? 1
+        n.reverse = n.savedSpeed?.reverse ?? false
+        n.tempo = n.savedSpeed?.tempo ?? false
+        if n.manualDown == nil { n.manualDown = prefs.downDefault != "auto" }
         return n
     }
     private func apply() {
@@ -124,9 +174,38 @@ final class Deck: ObservableObject {
             c.speed = s.reverse ? -r : r
             pitch.bypass = true
         }
-        c.gain = Float(s.gain)
-        if let L = loopRange { c.setLoop(L.0 * c.sr, L.1 * c.sr) } else { c.setLoop(-1, -1) }
+        c.gain = Float(pow(10, gainDb / 20))
+        c.cfg = prefs.disc
+        c.setLoop(coreLoop(c.sr))
     }
+    private func coreLoop(_ sr: Double) -> DeckCore.Loop {
+        if bpm != nil, let L = loopInfo { return .init(a: L.start * sr, b: L.end * sr, tail: L.tail) }
+        if let (a, b) = loopRange { return .init(a: a * sr, b: b * sr, tail: 0) }
+        return .init()
+    }
+
+    /// Recalcule la boucle (comme applyLoop() de la V1)
+    private func computeLoop(_ p: PCM? = nil) {
+        guard let p = p ?? pcm else { loopInfo = nil; return }
+        var n = s
+        if n.loopSet != true && prefs.loopDefault && bpm != nil { n.loopOn = true }   // l'app est pensée pour la loop
+        guard n.loopOn, let bpm else {
+            if n != s { quiet = true; s = n; quiet = false }
+            loopInfo = nil; return
+        }
+        let fit = Analysis.analyzeLoop(p, env: p.env, bpm: bpm, fixedDown: n.manualDown == false ? nil : n.downbeat)
+        n.downbeat = fit.downbeat
+        let bars = n.manualBars == true ? max(1, min(fit.maxBars, n.bars ?? fit.bars)) : fit.bars
+        n.bars = bars
+        let sr = p.sr
+        let d = Int((fit.downbeat * sr).rounded())
+        let end = min(p.frames, d + Int((Double(bars) * 240 / bpm * sr).rounded()))
+        let wrap = (n.wrap ?? true) && bars >= fit.bars
+        let tail = wrap ? Analysis.tailLength(p, start: d, end: end, bpm: bpm) : 0
+        if n != s { quiet = true; s = n; quiet = false }
+        loopInfo = LoopInfo(start: Double(d) / sr, end: Double(end) / sr, bars: bars, maxBars: fit.maxBars, tail: tail)
+    }
+    private func refreshLoop() { computeLoop(); apply() }
 
     // MARK: mémoire
     private func store(_ id: String, _ p: PCM) {
@@ -148,6 +227,7 @@ final class Deck: ObservableObject {
         waiters[t.id] = [done]
         DispatchQueue.global(qos: urgent ? .userInitiated : .utility).async {
             let r = Self.decode(t.url)
+            if case .success(let p) = r { _ = p.env }          // enveloppe calculée hors de l'écran
             DispatchQueue.main.async {
                 if case .success(let p) = r { self.store(t.id, p) }
                 for w in self.waiters.removeValue(forKey: t.id) ?? [] { w(r) }
@@ -178,6 +258,7 @@ final class Deck: ObservableObject {
         loadID += 1
         let id = loadID
         error = nil
+        dbCand = nil
         if cache[t.id] == nil {
             loading = true
             if core == nil { commit(t, keep: nil, peaks: []) }       // premier son : on affiche tout de suite le titre
@@ -194,13 +275,14 @@ final class Deck: ObservableObject {
         }
     }
 
-    /// Autre version du même projet, à la même mesure, sans coupure (comme dans le prototype)
+    /// Autre version du même projet, à la même mesure, sans coupure (comme dans la V1)
     func switchVersion(_ t: Track) {
         guard let from = track, t != from else { return }
         let bf = bpm, df = s.downbeat, keep = s
         loadID += 1
         let id = loadID
         error = nil
+        dbCand = nil
         if cache[t.id] == nil { loading = true }
         // l'ancienne version continue de jouer pendant le décodage
         fetch(t, urgent: true) { [weak self] r in
@@ -210,21 +292,20 @@ final class Deck: ObservableObject {
             case .failure(let e): self.error = "Lecture impossible : \(e.localizedDescription)"
             case .success(let p):
                 self.commit(t, keep: keep, peaks: p.peaks)
-                var map = Map.same
-                if let bf, let bt = self.bpm, bf > 0, bt > 0 { map = .bars(k: bf / bt, df: df, dt: self.s.downbeat) }
-                self.present(p, autoplay: nil, map: map)
+                self.present(p, autoplay: nil, map: .bars(k: 0, df: df, dt: 0, bf: bf))
             }
         }
     }
 
-    private enum Map { case at(Double), same, bars(k: Double, df: Double, dt: Double) }
+    private enum Map { case at(Double), bars(k: Double, df: Double, dt: Double, bf: Double?) }
 
     /// Le son devient le son en cours (titre, réglages, pochette, waveform)
     private func commit(_ t: Track, keep: TrackSettings?, peaks: [Float]) {
         track = t
-        var ns = Self.settings(for: t)
+        var ns = settings(for: t)
         if let k = keep { ns.rate = k.rate; ns.tempo = k.tempo; ns.reverse = k.reverse }   // bascule de version : même vitesse
         quiet = true; s = ns; quiet = false
+        loopInfo = nil
         self.peaks = peaks
         let u = t.coverURL ?? Library.shared.project(of: t)?.cover
         if u != coverURL || (u != nil && cover == nil) {         // même pochette (versions d'un projet) : on ne touche à rien
@@ -233,36 +314,45 @@ final class Deck: ObservableObject {
         }
     }
     private var coverURL: URL?
+    /// Infos du son modifiées (titre, BPM…) : on reprend la version à jour de la bibliothèque
+    func refreshTrack() {
+        guard let t = track, let n = Library.shared.tracks.first(where: { $0.id == t.id }) else { return }
+        track = n
+        refreshLoop(); updateNowPlaying()
+    }
+    /// La pochette du projet a changé (choisie dans Modifier)
+    func reloadCover() {
+        guard let t = track else { return }
+        let u = Library.shared.coverURL(for: t)
+        coverURL = u
+        cover = u.flatMap { Self.loadImage($0) }
+    }
 
     /// Envoie le son au moteur : bascule en fondu si possible, sinon nouveau moteur
     private func present(_ p: PCM, autoplay: Bool?, map: Map) {
         let old = pcm
         if let o = old, o !== p { retired.append((o, Date())) }
         pcm = p
+        computeLoop(p)
+        // position d'arrivée : même mesure (versions) ou temps donné
+        var k = 0.0, off = 0.0, df = 0.0, dt = 0.0
+        switch map {
+        case .at(let x): off = x
+        case .bars(_, let a, _, let bf):
+            if let bf, let bt = bpm, bf > 0, bt > 0 { k = bf / bt; df = a; dt = s.downbeat } else { k = 1 }
+        }
         if let c = core, c.sr == p.sr {
             let sr = p.sr
-            var k = 0.0, off = 0.0, df = 0.0, dt = 0.0
-            switch map {
-            case .at(let x): off = x * sr
-            case .same: k = 1
-            case .bars(let kk, let a, let b): k = kk; df = a * sr; dt = b * sr
-            }
-            let L = loopRange
             c.reachedEnd = false
-            c.swap(.init(L: p.L, R: p.R, frames: p.frames, k: k, off: off, df: df, dt: dt,
-                         la: L.map { $0.0 * sr } ?? -1, lb: L.map { $0.1 * sr } ?? -1))
+            wake()
+            c.swap(.init(L: p.L, R: p.R, frames: p.frames, k: k, off: off * sr, df: df * sr, dt: dt * sr, loop: coreLoop(sr)))
             apply()
         } else {
             // première fois, ou fréquence d'échantillonnage différente : nouveau moteur
             let prevTime = core?.time ?? 0
             let was = core?.playing ?? false
-            var start: Double
-            switch map {
-            case .at(let x): start = x
-            case .same: start = prevTime
-            case .bars(let k, let df, let dt): start = prevTime < df ? min(prevTime, dt) : dt + (prevTime - df) * k
-            }
-            if let L = loopRange, start >= L.1 { start = L.0 + fmod(start - L.0, L.1 - L.0) }
+            var start = k > 0 ? (prevTime < df ? min(prevTime, dt) : dt + (prevTime - df) * k) : off
+            if k > 0, let L = loopRange, start >= L.1 { start = L.0 + fmod(start - L.0, L.1 - L.0) }
             let c = DeckCore(left: p.L, right: p.R, frames: p.frames, sampleRate: p.sr)
             let fmt = AVAudioFormat(standardFormatWithSampleRate: p.sr, channels: 2)!
             let newNode = Self.makeNode(core: c, format: fmt)
@@ -279,7 +369,27 @@ final class Deck: ObservableObject {
         }
         if let a = autoplay { if a { play() } else { pause() } }
         updateNowPlaying()
-        if let t = track { schedulePrefetch(t) }
+        if let t = track { schedulePrefetch(t); autoDetectTempo(t, p) }
+    }
+
+    /// Sons sans BPM : tempo détecté en fond (comme la V1, affiché « ≈ »)
+    private func autoDetectTempo(_ t: Track, _ p: PCM) {
+        guard prefs.autoBpm, s.bpm == nil, t.bpm == nil, s.bpmAuto == nil else { return }
+        let lib = Library.shared.tracks.compactMap(\.bpm)
+        analyzing = true
+        DispatchQueue.global(qos: .utility).async {
+            let b = Analysis.detectTempo(p, lib: lib)
+            DispatchQueue.main.async {
+                self.analyzing = false
+                if self.track == t {
+                    var n = self.s; n.bpmAuto = b; self.quiet = true; self.s = n; self.quiet = false
+                    self.refreshLoop()
+                } else {
+                    var n = Self.stored(t); n.bpmAuto = b
+                    if let d = try? JSONEncoder().encode(n) { UserDefaults.standard.set(d, forKey: Self.settingsKey(t)) }
+                }
+            }
+        }
     }
 
     private static func decode(_ url: URL) -> Result<PCM, Error> {
@@ -299,6 +409,8 @@ final class Deck: ObservableObject {
                 L.update(from: ch[0], count: n)
                 R.update(from: fmt.channelCount > 1 ? ch[1] : ch[0], count: n)
                 L[n] = 0; L[n + 1] = 0; R[n] = 0; R[n + 1] = 0
+                var peak: Float = 0
+                for i in 0..<n { peak = max(peak, abs(L[i]), abs(R[i])) }
                 let cols = 2400, step = max(1, n / cols)
                 var peaks = [Float](repeating: 0, count: cols)
                 var mx: Float = 0.0001
@@ -311,7 +423,7 @@ final class Deck: ObservableObject {
                     peaks[c] = m; mx = max(mx, m)
                 }
                 peaks = peaks.map { $0 / mx }
-                return PCM(L: L, R: R, frames: n, sr: fmt.sampleRate, peaks: peaks)
+                return PCM(L: L, R: R, frames: n, sr: fmt.sampleRate, peaks: peaks, peakDb: peak > 0 ? 20 * log10(Double(peak)) : -.infinity)
             }
         }
         if let e = coordErr { return .failure(e) }
@@ -337,7 +449,9 @@ final class Deck: ObservableObject {
     }
     func pause() { core?.playing = false; isPlaying = false; updateNowPlaying() }
     func toggle() { isPlaying ? pause() : play() }
-    func seek(_ t: Double) { core?.seek(max(0, min(duration, t))); updateNowPlaying() }
+    func seek(_ t: Double) { wake(); core?.seek(max(0, min(duration, t))); updateNowPlaying() }
+    /// Rallume le moteur audio s'il était en veille (les messages au moteur sont lus pendant la lecture)
+    private func wake() { idleSince = nil; if core != nil && !engine.isRunning { try? engine.start() } }
 
     func next() { step(1) }
     func prev() { if time > 3 { seek(loopRange?.0 ?? 0); return }; step(-1) }
@@ -349,21 +463,149 @@ final class Deck: ObservableObject {
         load(queue[j], in: queue, autoplay: true)
     }
 
-    func toggleLoop() { var n = s; n.loopOn.toggle(); n.loopSet = true; if n.loopOn { n.a = nil; n.b = nil }; s = n }
-    func setLoopOn(_ on: Bool) { var n = s; n.loopOn = on; n.loopSet = true; s = n }
-    func setA() { var n = s; n.a = time; if let b = n.b, b <= time { n.b = nil }; s = n }
-    func setB() { var n = s; if let a = n.a, time > a + 0.05 { n.b = time } else if n.a == nil { n.a = 0; n.b = time }; s = n }
-    func clearAB() { var n = s; n.a = nil; n.b = nil; s = n }
-    func setDownbeat() { var n = s; n.downbeat = time; s = n }
+    // MARK: vitesse et volume
+    func setRate(_ r: Double) { s.rate = max(0.5, min(1.5, r)) }
+    func semitone(_ d: Int) { setRate(pow(2, (12 * log2(s.rate)).rounded() / 12 + Double(d) / 12)) }
+    var speedSaved: Bool {
+        guard let v = s.savedSpeed else { return false }
+        return v.rate == s.rate && v.reverse == s.reverse && v.tempo == s.tempo
+    }
+    func saveSpeed() {
+        if s.rate == 1 && !s.reverse && !s.tempo { s.savedSpeed = nil; say("Rien à enregistrer : vitesse 100 %, sans Reverse"); return }
+        s.savedSpeed = SavedSpeed(rate: s.rate, reverse: s.reverse, tempo: s.tempo)
+        say("Enregistré : ce son démarrera à \(fmtPct(s.rate))\(s.reverse ? " en Reverse" : "")")
+    }
+    func setGainDb(_ db: Double) { s.gainDb = max(-24, min(12, db)) }
+    func resetGain() {
+        s.gainDb = nil
+        say(prefs.autoNorm ? "Volume normalisé : \(fmtDb(gainDb)) dB" : "Volume remis à 0 dB")
+    }
+    func normalize() { s.gainDb = normGainDb; say("Normalisé : \(fmtDb(normGainDb)) dB") }
+
+    // MARK: loop (boutons sous la forme d'onde et Edit → Loop)
+    func toggleLoop() {
+        guard let bpm, let p = pcm else {
+            // sans BPM : boucle libre sur tout le son
+            if s.a != nil { s.a = nil; s.b = nil; say("Loop coupée"); return }
+            s.a = 0; s.b = duration
+            say("Loop sur tout le son. Indique le BPM (Edit → Loop) pour boucler en mesures", 3.5)
+            return
+        }
+        var n = s
+        if n.loopOn { n.loopOn = false; n.loopSet = true; s = n; refreshLoop(); say("Loop coupée"); return }
+        n.loopOn = true; n.loopSet = true
+        let bar = 240 / bpm, now = time
+        if p.duration / bar > 34 && n.manualBars != true {      // morceau long : 4 mesures à partir de la phrase en cours
+            let g = grid ?? (0, bar), ph = 4 * bar
+            let A = now < g.start ? g.start : g.start + floor((now - g.start) / ph) * ph
+            n.downbeat = A; n.manualDown = true; n.bars = 4; n.manualBars = true
+        }
+        s = n; refreshLoop()
+        say("Loop activée")
+    }
+    func setLoopOn(_ on: Bool) { if on != (loopRange != nil) { toggleLoop() } }
+
+    /// A : la boucle commence au début de la mesure en cours ; B : finit à la fin de la mesure en cours
+    func mark(_ which: Character, at view: Double? = nil) {
+        let dur = duration, now = max(0, min(dur, view ?? time)), R = loopRange
+        if let g = grid {
+            let i = max(0, Int(floor((now - g.start) / g.bar + 1e-6)))
+            let bs = g.start + Double(i) * g.bar, be = min(dur, bs + g.bar)
+            var A: Double, B: Double
+            if which == "a" { A = bs; B = R.map { $0.1 > A + g.bar / 2 ? $0.1 : min(dur, A + 4 * g.bar) } ?? min(dur, A + 4 * g.bar) }
+            else { B = be; A = R.map { $0.0 < B - g.bar / 2 ? $0.0 : max(g.start, B - 4 * g.bar) } ?? max(g.start, B - 4 * g.bar) }
+            let nb = Int(((B - A) / g.bar).rounded()), no = Int(((A - g.start) / g.bar).rounded()) + 1
+            say(which == "a" ? "A : la loop commence mesure \(no) · \(nb) mes." : "B : la loop finit mesure \(no + nb - 1) · \(nb) mes.")
+            var n = s
+            n.loopOn = true; n.loopSet = true; n.downbeat = max(0, A); n.manualDown = true
+            n.bars = max(1, nb); n.manualBars = true
+            s = n; refreshLoop()
+            if which == "b" { seek(max(A, B - 2.5)) } else { seek(A) }
+        } else {
+            var A: Double, B: Double
+            if which == "a" { A = now; B = R.map { $0.1 > A + 0.25 ? $0.1 : min(dur, A + 8) } ?? min(dur, A + 8) }
+            else { B = now; A = R.map { $0.0 < B - 0.25 ? $0.0 : max(0, B - 8) } ?? max(0, B - 8) }
+            s.a = A; s.b = B
+            say(which == "a" ? "Début de la loop posé" : "Fin de la loop posée", 1.5)
+            if which == "b" { seek(max(A, B - 2.5)) } else { seek(A) }
+        }
+        if !isPlaying { play() }
+    }
+
+    /// Downbeat en deux temps : 1er toucher = on place le trait et on écoute, 2e = OK
+    func downbeatButton() {
+        if let d = dbCand {
+            dbCand = nil
+            var n = s
+            n.downbeat = d; n.manualDown = true; n.loopOn = true; n.loopSet = true
+            s = n; refreshLoop()
+            seek(d); if !isPlaying { play() }
+            say("Downbeat posé à \(String(format: "%.3f", d).replacingOccurrences(of: ".", with: ",")) s : la loop démarre ici", 2.5)
+            return
+        }
+        guard bpm != nil else { say("Il faut un BPM pour le downbeat (Edit → Loop)"); return }
+        dbCand = time
+        say("Place le trait sur le 1er temps, relâche pour écouter, puis OK", 3.5)
+    }
+    func previewDown(_ t: Double) {
+        guard dbCand != nil else { return }
+        dbCand = max(0, min(duration, t))
+        seek(dbCand!); if !isPlaying { play() }
+    }
+
+    func setBars(_ d: Int) {
+        guard let L = loopInfo else { return }
+        var n = s; n.bars = max(1, min(L.maxBars, L.bars + d)); n.manualBars = true; s = n; refreshLoop()
+    }
+    func downHere() { var n = s; n.downbeat = time; n.manualDown = true; n.manualBars = false; s = n; refreshLoop(); say("Downbeat posé à \(String(format: "%.3f", time)) s") }
+    func nudgeDown(_ d: Double) { var n = s; n.downbeat = max(0, n.downbeat + d); n.manualDown = true; s = n; refreshLoop() }
+    func downZero() { var n = s; n.downbeat = 0; n.manualDown = true; n.manualBars = false; s = n; refreshLoop() }
+    func downAuto() { var n = s; n.manualDown = false; n.manualBars = false; s = n; refreshLoop(); say("Downbeat détecté automatiquement") }
+    func setWrap(_ w: Bool) { var n = s; n.wrap = w; s = n; refreshLoop() }
+    func testJoin() {
+        guard let L = loopRange else { say("Aucune boucle active"); return }
+        seek(max(L.0, L.1 - 3)); if !isPlaying { play() }
+    }
+    func setBpm(_ v: Double, enableLoop: Bool = true) {
+        guard v >= 40 && v <= 250 else { say("BPM entre 40 et 250"); return }
+        let had = s.bpm != nil || track?.bpm != nil
+        var n = s
+        n.bpm = (v * 100).rounded() / 100
+        n.manualBars = false
+        n.loopOn = n.loopOn || (!had && enableLoop)
+        if n.loopOn { n.loopSet = true }
+        s = n; refreshLoop()
+    }
+    func detectTempoNow() {
+        guard let p = pcm, let t = track else { return }
+        say("Analyse du tempo…", 30)
+        let lib = Library.shared.tracks.compactMap(\.bpm)
+        analyzing = true
+        DispatchQueue.global(qos: .userInitiated).async {
+            let b = Analysis.detectTempo(p, lib: lib)
+            DispatchQueue.main.async {
+                self.analyzing = false
+                guard self.track == t else { return }
+                if b == 0 { self.say("Tempo introuvable : utilise Tap"); return }
+                self.setBpm(b, enableLoop: false)
+                self.say("Tempo détecté : \(fmtBpmPlain(b)) BPM (÷2 ou ×2 si c'est le double ou la moitié)", 4)
+            }
+        }
+    }
 
     // Scratch (appelé par le disque)
     func scratchBegin() { if !engine.isRunning { try? engine.start() }; core?.touchDown() }
     func scratchMove(_ pts: [(Double, Double)]) { core?.fingerMoved(pts) }
     func scratchEnd(_ v0: Double) { core?.release(v0) }
 
+    private var idleSince: Date?
     private func tick() {
         if !retired.isEmpty { retired.removeAll { Date().timeIntervalSince($0.1) > 2 } }
         guard let c = core else { return }
+        // moteur audio en veille après 30 s sans lecture (batterie), relancé au besoin
+        if c.playing || c.scratching { idleSince = nil }
+        else if idleSince == nil { idleSince = Date() }
+        else if let d = idleSince, Date().timeIntervalSince(d) > 30, engine.isRunning { engine.pause() }
         if c.reachedEnd {
             c.reachedEnd = false
             if repeatMode == .one { c.seek(loopRange?.0 ?? 0); c.playing = true }
@@ -407,3 +649,7 @@ final class Deck: ObservableObject {
         return img
     }
 }
+
+func fmtPct(_ r: Double) -> String { "\(String(format: "%g", (r * 1000).rounded() / 10).replacingOccurrences(of: ".", with: ",")) %" }
+func fmtDb(_ d: Double) -> String { (d > 0 ? "+" : "") + String(format: "%.1f", d).replacingOccurrences(of: ".", with: ",") }
+func fmtBpmPlain(_ b: Double) -> String { b == b.rounded() ? "\(Int(b))" : String(format: "%.1f", b).replacingOccurrences(of: ".", with: ",") }

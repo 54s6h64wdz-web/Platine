@@ -1,5 +1,5 @@
-// Lecteur plein écran, disposé comme le prototype :
-// titre + versions, CD (scratch), waveform à mesures, A · Downbeat · temps · B, transport, Edit.
+// Lecteur plein écran, disposé comme la V1 :
+// titre + versions, CD (scratch), forme d'onde à mesures, A · Downbeat · temps · B, transport, Edit.
 import SwiftUI
 
 /// État du disque (hors SwiftUI pour ne pas redessiner tout l'écran à chaque image)
@@ -10,7 +10,8 @@ final class DiscState {
     var base: Double = 0, acc: Double = 0, lastFinger: Double = 0
     var hist: [(Double, Double)] = []
     static let turnSeconds = 10.0          // un tour visuel = 10 s de son
-    static let secPerDeg = 1.8 * 0.4 / 360 // au doigt : 0,72 s de son par tour
+    /// au doigt : son qui défile par degré de disque (×0,4 → 0,72 s par tour)
+    static var secPerDeg: Double { 1.8 * Prefs.shared.disc.fling / 360 }
 }
 
 struct PlayerView: View {
@@ -18,16 +19,20 @@ struct PlayerView: View {
     @ObservedObject private var lib = Library.shared
     var close: () -> Void
     @State private var disc = DiscState()
-    @State private var waveDrag: Double?
-    @State private var zoom = 2                  // index dans zooms
+    @State private var viewDrag: (start: Double, cur: Double)?
+    @State private var window: Double = 8              // secondes visibles sur la forme d'onde
+    @State private var pinchBase: Double?
     @State private var editing = false
+    @State private var editingTrack = false
+    @State private var discSettings = false
     @State private var dragDown: CGFloat = 0
     @State private var screenW: CGFloat = 390
-    private let zooms: [Double] = [2, 4, 8, 16, 32]
+    @Environment(\.verticalSizeClass) private var vClass
+    private var landscape: Bool { vClass == .compact }
 
     private var project: Project? { deck.track.flatMap { lib.project(of: $0) } }
     private var amb: Ambiance {
-        if let c = deck.cover, let a = Ambiance.fromCover(c) { return a }
+        if let c = deck.cover, let a = AmbCache.shared.fromCover(c) { return a }
         return Ambiance.forKey(project?.id ?? deck.track?.id ?? "")
     }
 
@@ -36,20 +41,49 @@ struct PlayerView: View {
         ZStack {
             AuraBackground(amb: a, playing: true)
             Grain(opacity: 0.1)
-            VStack(spacing: 0) {
-                topBar
-                meta(a).padding(.top, 6)
-                Spacer(minLength: 8)
-                discView
-                Spacer(minLength: 8)
-                waveform.frame(height: 92)
-                timesRow(a).padding(.top, 8)
-                transport(a).padding(.top, 10)
-                bottomRow.padding(.top, 8)
+            if landscape {
+                // paysage : disque à gauche, commandes à droite (comme la V1)
+                HStack(spacing: 22) {
+                    discView.frame(maxWidth: screenW * 0.36)
+                    VStack(spacing: 0) {
+                        topBar
+                        meta(a).padding(.top, 4)
+                        Spacer(minLength: 4)
+                        waveform.frame(height: 70)
+                        timesRow(a).padding(.top, 6)
+                        transport(a).padding(.top, 6)
+                        bottomRow.padding(.top, 4)
+                    }
+                }
+                .padding(.horizontal, 18)
+                .padding(.bottom, 4)
+            } else {
+                VStack(spacing: 0) {
+                    topBar
+                    meta(a).padding(.top, 6)
+                    Spacer(minLength: 8)
+                    discView
+                    Spacer(minLength: 8)
+                    waveform.frame(height: 92)
+                    timesRow(a).padding(.top, 8)
+                    transport(a).padding(.top, 10)
+                    bottomRow.padding(.top, 8)
+                }
+                .padding(.horizontal, 18)
+                .padding(.bottom, 6)
             }
-            .padding(.horizontal, 18)
-            .padding(.bottom, 6)
+            if let t = deck.toast {
+                VStack {
+                    Spacer()
+                    Text(t).font(.system(size: 14, weight: .medium)).multilineTextAlignment(.center)
+                        .padding(.horizontal, 16).padding(.vertical, 10)
+                        .background(.black.opacity(0.72), in: Capsule())
+                        .padding(.bottom, 150).padding(.horizontal, 24)
+                }
+                .transition(.opacity).allowsHitTesting(false)
+            }
         }
+        .animation(.easeOut(duration: 0.2), value: deck.toast)
         .foregroundStyle(.white)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { screenW = $0 }
         .offset(y: max(0, dragDown))
@@ -60,7 +94,18 @@ struct PlayerView: View {
             withAnimation(.spring(duration: 0.3)) { dragDown = 0 }
         })
         .sheet(isPresented: $editing) {
-            EditSheet(deck: deck).presentationDetents([.medium, .large]).presentationBackground(.ultraThinMaterial)
+            EditSheet(deck: deck, accent: a.play, accentFg: a.playFg)
+                .presentationDetents([.medium, .large])
+                .presentationBackground { ZStack { Rectangle().fill(.ultraThinMaterial); Color(red: 16 / 255, green: 16 / 255, blue: 22 / 255).opacity(0.6) } }
+        }
+        .sheet(isPresented: $editingTrack) {
+            if let t = deck.track { TrackEditView(track: t) }
+        }
+        .sheet(isPresented: $discSettings) {
+            DiscSettingsView()
+                .presentationDetents([.medium])
+                .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+                .presentationBackground { ZStack { Rectangle().fill(.ultraThinMaterial); Color(red: 16 / 255, green: 16 / 255, blue: 22 / 255).opacity(0.6) } }
         }
         .preferredColorScheme(.dark)
     }
@@ -70,8 +115,9 @@ struct PlayerView: View {
         HStack(spacing: 10) {
             Button(action: close) { roundIcon("chevron.down") }
             Spacer()
+            Button { discSettings = true } label: { roundIcon("dial.medium") }
             if let u = deck.track?.url { ShareLink(item: u) { roundIcon("square.and.arrow.up") } }
-            Button { editing = true } label: {
+            Button { editingTrack = true } label: {
                 Text("Modifier").font(.system(size: 15, weight: .semibold))
                     .padding(.horizontal, 16).frame(height: 40)
                     .background(.white.opacity(0.14), in: Capsule())
@@ -86,13 +132,13 @@ struct PlayerView: View {
 
     private func meta(_ a: Ambiance) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(project?.name ?? deck.track?.title ?? "—")
-                .font(Theme.display(26)).foregroundStyle(a.title).lineLimit(1).minimumScaleFactor(0.6)
+            Marquee(text: project?.name ?? deck.track.map { lib.displayTitle($0) } ?? "—", font: Theme.display(26), color: a.title)
+                .frame(height: 34)
             HStack(spacing: 6) {
-                Text("genetic").font(.system(size: 14, weight: .medium)).foregroundStyle(a.sub)
-                if let b = fmtBpm(deck.bpm) { Chip(text: b) }
-                if let k = deck.track?.key { Chip(text: k) }
-                if deck.loading { ProgressView().tint(.white).scaleEffect(0.8) }
+                Text(deck.track.flatMap { lib.meta($0).artist } ?? "genetic").font(.system(size: 14, weight: .medium)).foregroundStyle(a.sub)
+                if let b = fmtBpm(deck.bpm) { Chip(text: (deck.bpmIsAuto ? "≈ " : "") + b) }
+                if let k = deck.track.flatMap({ lib.meta($0).key ?? $0.key }) { Chip(text: k) }
+                if deck.loading || deck.analyzing { ProgressView().tint(.white).scaleEffect(0.8) }
             }
             if let p = project, p.list.count > 1 {
                 ScrollViewReader { sp in
@@ -119,11 +165,11 @@ struct PlayerView: View {
     private var printImage: UIImage {
         let t = deck.track
         let year = Calendar.current.component(.year, from: t?.modified ?? Date())
-        return DiscPrint.image(title: project?.name ?? t?.title ?? "Platine", artist: "genetic", bpm: deck.bpm, year: year,
-                               cover: deck.cover, coverKey: t?.coverURL?.path ?? project?.cover?.path ?? "")
+        return DiscPrint.image(title: project?.name ?? t?.title ?? "Platine", artist: t.flatMap { lib.meta($0).artist } ?? "genetic", bpm: deck.bpm, year: year,
+                               cover: deck.cover, coverKey: (t?.coverURL?.path ?? project?.cover?.path ?? "") + "\(lib.coverStamp)")
     }
-    /// Taille du disque comme le prototype : 74 % de la largeur, 320 pt maximum
-    private var discMax: CGFloat { min(320, max(160, screenW * 0.74)) }
+    /// Taille du disque comme la V1 : 74 % de la largeur, 320 pt maximum
+    private var discMax: CGFloat { landscape ? min(320, screenW * 0.36) : min(320, max(160, screenW * 0.74)) }
     private var discView: some View {
         GeometryReader { g in
             let d = floor(min(g.size.width, g.size.height))
@@ -183,47 +229,61 @@ struct PlayerView: View {
         if let f = recent.first, let l = recent.last, l.0 - f.0 > 0.01 { w = (l.1 - f.1) / (l.0 - f.0) }
         disc.touching = false
         disc.lastTime = deck.time
-        deck.scratchEnd(abs(disc.acc) < 0.5 && recent.count < 2 ? 0 : w * DiscState.secPerDeg)
+        let cap = Prefs.shared.disc.cap
+        deck.scratchEnd(abs(disc.acc) < 0.5 && recent.count < 2 ? 0 : max(-cap, min(cap, w * DiscState.secPerDeg)))
     }
 
-    // MARK: waveform (le son défile sous le trait central, mesures en lignes verticales)
+    // MARK: forme d'onde (le son défile sous le trait central, mesures en lignes verticales)
     private var waveform: some View {
         GeometryReader { g in
             ZStack(alignment: .topTrailing) {
-                // le Canvas ne se redessine que si ce qu'il capture change : on lui passe le temps de lecture
+                // le Canvas ne se redessine que si ce qu'il capture change : on lui passe le temps
                 TimelineView(.animation) { ctx in
                     let now = ctx.date
                     let t = deck.time
-                    Canvas { c, size in _ = now; drawWave(c, size, t) }
+                    let center = viewDrag?.cur ?? deck.dbCand ?? t
+                    Canvas { c, size in _ = now; drawWave(c, size, center: center, play: t) }
                 }
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 2)
                     .onChanged { v in
-                        if waveDrag == nil { waveDrag = deck.time }
-                        deck.seek((waveDrag ?? 0) - Double(v.translation.width / g.size.width) * zooms[zoom])
+                        let start = viewDrag?.start ?? (deck.dbCand ?? deck.time)
+                        let cur = max(0, min(deck.duration, start - Double(v.translation.width / g.size.width) * window))
+                        viewDrag = (start, cur)
+                        if deck.dbCand != nil { deck.dbCand = cur }
                     }
-                    .onEnded { _ in waveDrag = nil })
+                    .onEnded { _ in
+                        if let d = viewDrag {
+                            if deck.dbCand != nil { deck.previewDown(d.cur) } else { deck.seek(d.cur) }
+                        }
+                        viewDrag = nil
+                    })
+                .simultaneousGesture(MagnifyGesture()
+                    .onChanged { v in
+                        let b = pinchBase ?? window
+                        pinchBase = b
+                        window = max(1, min(64, b / Double(v.magnification)))
+                    }
+                    .onEnded { _ in pinchBase = nil })
                 HStack(spacing: 14) {
-                    Button { zoom = min(zooms.count - 1, zoom + 1) } label: { Text("−").font(.system(size: 18, weight: .semibold)) }
-                    Button { zoom = max(0, zoom - 1) } label: { Text("+").font(.system(size: 18, weight: .semibold)) }
+                    Button { withAnimation(.easeOut(duration: 0.2)) { window = min(64, window * 2) } } label: { Text("−").font(.system(size: 18, weight: .semibold)) }
+                    Button { withAnimation(.easeOut(duration: 0.2)) { window = max(1, window / 2) } } label: { Text("+").font(.system(size: 18, weight: .semibold)) }
                 }
                 .foregroundStyle(.white.opacity(0.55)).offset(y: -26)
             }
         }
     }
-    private func drawWave(_ c: GraphicsContext, _ size: CGSize, _ t: Double) {
+    private func drawWave(_ c: GraphicsContext, _ size: CGSize, center t: Double, play: Double) {
         let peaks = deck.peaks, dur = deck.duration
         guard !peaks.isEmpty, dur > 0 else { return }
-        let window = zooms[zoom]
         let cx = size.width / 2, mid = size.height / 2
         let pxPerSec = size.width / window
         // mesures
-        if let bar = deck.bar, bar * pxPerSec > 6 {
-            let db = deck.s.downbeat
-            var k = Int(floor((t - window / 2 - db) / bar))
-            let every = bar * pxPerSec < 26 ? 4 : 1
+        if let g = deck.grid, g.bar * pxPerSec > 6 {
+            var k = Int(floor((t - window / 2 - g.start) / g.bar))
+            let every = g.bar * pxPerSec < 26 ? 4 : 1
             while true {
-                let bt = db + Double(k) * bar
+                let bt = g.start + Double(k) * g.bar
                 let x = cx + CGFloat(bt - t) * pxPerSec
                 if x > size.width { break }
                 if x >= 0 && bt >= 0 && bt <= dur {
@@ -262,17 +322,23 @@ struct PlayerView: View {
                 c.fill(Path(CGRect(x: xx - 1, y: 0, width: 2, height: size.height)), with: .color(Theme.accent))
             }
         }
-        c.fill(Path(CGRect(x: cx - 1, y: -4, width: 2, height: size.height + 8)), with: .color(.white))
+        // downbeat en cours de choix : ligne d'aperçu qui avance pendant l'écoute
+        if deck.dbCand != nil && viewDrag == nil {
+            let xp = cx + CGFloat(play - t) * pxPerSec
+            if xp >= 0 && xp <= size.width { c.fill(Path(CGRect(x: xp - 0.75, y: 0, width: 1.5, height: size.height)), with: .color(Theme.lime.opacity(0.8))) }
+        }
+        c.fill(Path(CGRect(x: cx - 1, y: -4, width: 2, height: size.height + 8)), with: .color(deck.dbCand != nil ? Theme.lime : .white))
     }
 
     // MARK: A · Downbeat · temps · B
     private func timesRow(_ a: Ambiance) -> some View {
         HStack(spacing: 8) {
-            abButton("A", on: deck.s.a != nil) { deck.s.a != nil && deck.s.b != nil ? deck.clearAB() : deck.setA() }
-            Button { deck.setDownbeat() } label: {
-                Text("Downbeat").font(.system(size: 14, weight: .semibold))
+            abButton("A", on: deck.loopRange != nil) { deck.mark("a", at: viewDrag?.cur) }
+            Button { deck.downbeatButton() } label: {
+                Text(deck.dbCand != nil ? "OK" : "Downbeat").font(.system(size: 14, weight: .semibold))
                     .padding(.horizontal, 14).frame(height: 40)
-                    .background(.white.opacity(0.14), in: Capsule())
+                    .foregroundStyle(deck.dbCand != nil ? Theme.bg : .white)
+                    .background(deck.dbCand != nil ? Theme.lime : .white.opacity(0.14), in: Capsule())
             }
             Spacer()
             TimelineView(.periodic(from: .now, by: 0.1)) { _ in
@@ -284,7 +350,7 @@ struct PlayerView: View {
                 .font(.system(size: 15).monospacedDigit())
             }
             Spacer()
-            abButton("B", on: deck.s.b != nil) { deck.setB() }
+            abButton("B", on: deck.loopRange != nil) { deck.mark("b", at: viewDrag?.cur) }
         }
     }
     private func abButton(_ s: String, on: Bool, _ act: @escaping () -> Void) -> some View {
@@ -324,16 +390,23 @@ struct PlayerView: View {
             Button { deck.toggleLoop() } label: {
                 Image(systemName: "repeat").font(.system(size: 17, weight: .bold))
                     .frame(width: 46, height: 46)
-                    .foregroundStyle(deck.s.loopOn ? .white : .white.opacity(0.8))
-                    .background(deck.s.loopOn ? Theme.accent : .white.opacity(0.12), in: Circle())
+                    .foregroundStyle(deck.loopRange != nil ? .white : .white.opacity(0.8))
+                    .background(deck.loopRange != nil ? Theme.accent : .white.opacity(0.12), in: Circle())
             }
         }
     }
 
+    @State private var addingToPlaylist = false
     private var bottomRow: some View {
         HStack(spacing: 10) {
+            Button { addingToPlaylist = true } label: {
+                Image(systemName: "text.badge.plus").font(.system(size: 17, weight: .semibold))
+                    .frame(width: 44, height: 44).foregroundStyle(.white.opacity(0.8))
+                    .background(.white.opacity(0.1), in: Circle())
+            }
             Button {
                 deck.repeatMode = deck.repeatMode == .off ? .all : deck.repeatMode == .all ? .one : .off
+                deck.say(["off": "Répétition désactivée", "all": "Répéter tous les sons", "one": "Répéter ce son"][deck.repeatMode.rawValue] ?? "")
             } label: {
                 Image(systemName: deck.repeatMode == .one ? "repeat.1" : "repeat")
                     .font(.system(size: 17, weight: .semibold))
@@ -349,45 +422,102 @@ struct PlayerView: View {
                     .background(.white.opacity(0.14), in: Capsule())
             }
         }
+        .sheet(isPresented: $addingToPlaylist) { if let t = deck.track { AddToPlaylistView(tracks: [t]) } }
     }
 }
 
-// MARK: - Feuille Edit : Vitesse / Volume / Loop
+/// Titre trop long : il défile, avec un fondu des deux côtés (comme la V1)
+struct Marquee: View {
+    var text: String
+    var font: Font
+    var color: Color
+    @State private var textW: CGFloat = 0
+    var body: some View {
+        GeometryReader { g in
+            let w = g.size.width
+            if textW <= w + 1 {
+                Text(text).font(font).foregroundStyle(color).lineLimit(1).fixedSize()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                let gap: CGFloat = 48, cycle = textW + gap
+                TimelineView(.animation(minimumInterval: 1 / 60)) { ctx in
+                    let t = ctx.date.timeIntervalSinceReferenceDate
+                    let period = Double(cycle) / 32 + 2.5            // 32 pt/s + pause de 2,5 s
+                    let ph = t.truncatingRemainder(dividingBy: period)
+                    let x = ph < 2.5 ? 0 : -CGFloat(ph - 2.5) * 32
+                    HStack(spacing: gap) {
+                        Text(text).font(font).foregroundStyle(color).lineLimit(1).fixedSize()
+                        Text(text).font(font).foregroundStyle(color).lineLimit(1).fixedSize()
+                    }
+                    .offset(x: x)
+                    .frame(width: w, alignment: .leading)
+                }
+                .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.05),
+                                             .init(color: .black, location: 0.92), .init(color: .clear, location: 1)],
+                                     startPoint: .leading, endPoint: .trailing))
+            }
+        }
+        .overlay(alignment: .leading) {
+            Text(text).font(font).lineLimit(1).fixedSize().hidden()
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { textW = $0 }
+        }
+        .clipped()
+    }
+}
+
+/// Ambiance tirée de la pochette, calculée une fois par image
+final class AmbCache {
+    static let shared = AmbCache()
+    private var last: (UIImage, Ambiance?)?
+    func fromCover(_ img: UIImage) -> Ambiance? {
+        if let l = last, l.0 === img { return l.1 }
+        let a = Ambiance.fromCover(img)
+        last = (img, a)
+        return a
+    }
+}
+
+// MARK: - Feuille Edit : Vitesse / Volume / Loop (mêmes réglages que la V1)
 struct EditSheet: View {
     @ObservedObject var deck: Deck
+    var accent: Color = .white
+    var accentFg: Color = Theme.bg
     @Environment(\.dismiss) private var dismiss
     @State private var tab = 0
     @State private var taps: [Date] = []
+    @State private var bpmText = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 6) {
-                ForEach(Array(["Vitesse", "Volume", "Loop"].enumerated()), id: \.offset) { i, n in
-                    Button { tab = i } label: {
-                        Text(n).font(.system(size: 16, weight: .semibold))
-                            .padding(.horizontal, 16).frame(height: 40)
-                            .foregroundStyle(tab == i ? Theme.bg : .white.opacity(0.8))
-                            .background(tab == i ? Color.white : .clear, in: Capsule())
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(spacing: 6) {
+                    ForEach(Array(["Vitesse", "Volume", "Loop"].enumerated()), id: \.offset) { i, n in
+                        Button { tab = i } label: {
+                            Text(n).font(.system(size: 16, weight: .semibold))
+                                .padding(.horizontal, 16).frame(height: 40)
+                                .foregroundStyle(tab == i ? Theme.bg : .white.opacity(0.8))
+                                .background(tab == i ? Color.white : .clear, in: Capsule())
+                        }
+                    }
+                    Spacer()
+                    Button { dismiss() } label: {
+                        Text("OK").font(.system(size: 16, weight: .bold)).padding(.horizontal, 18).frame(height: 40)
+                            .foregroundStyle(accentFg).background(accent, in: Capsule())
                     }
                 }
-                Spacer()
-                Button { dismiss() } label: {
-                    Text("OK").font(.system(size: 16, weight: .bold)).padding(.horizontal, 18).frame(height: 40)
-                        .foregroundStyle(Theme.bg).background(Color.white, in: Capsule())
+                switch tab {
+                case 0: speedTab
+                case 1: gainTab
+                default: loopTab
                 }
             }
-            switch tab {
-            case 0: speedTab
-            case 1: gainTab
-            default: loopTab
-            }
-            Spacer(minLength: 0)
+            .padding(20)
         }
-        .padding(20)
         .foregroundStyle(.white)
         .preferredColorScheme(.dark)
     }
 
+    // ---- Vitesse
     private var speedTab: some View {
         VStack(alignment: .leading, spacing: 14) {
             Picker("", selection: $deck.s.tempo) { Text("Varispeed").tag(false); Text("Tempo").tag(true) }
@@ -398,81 +528,213 @@ struct EditSheet: View {
                 HStack {
                     Text("Vitesse").opacity(0.8)
                     Spacer()
-                    Text("\(Int((deck.s.rate * 100).rounded())) %").font(.system(size: 22, weight: .bold).monospacedDigit())
-                    Button("Réinitialiser") { deck.s.rate = 1 }.font(.system(size: 14, weight: .semibold))
-                        .padding(.horizontal, 12).frame(height: 32).background(.white.opacity(0.12), in: Capsule())
+                    Text(fmtPct(deck.s.rate)).font(.system(size: 22, weight: .bold).monospacedDigit())
+                    pill("Réinitialiser") { deck.setRate(1); deck.say("Vitesse remise à 100 %") }
                 }
-                Slider(value: $deck.s.rate, in: 0.5...1.5, step: 0.01).tint(.white)
+                Slider(value: Binding(get: { deck.s.rate * 100 }, set: { v in deck.setRate((abs(v - 100) < 1.2 ? 100 : v) / 100) }), in: 50...150, step: 0.1)
+                    .tint(accent)
                 if let b = deck.bpm { Text("≈ \(Int((b * deck.s.rate).rounded())) BPM").font(.system(size: 13)).opacity(0.6) }
             }
-            Toggle("Lecture à l'envers", isOn: $deck.s.reverse).tint(Color(red: 0.23, green: 0.51, blue: 0.96))
-        }
-    }
-
-    private var gainTab: some View {
-        card {
-            HStack {
-                Text("Volume").opacity(0.8)
-                Spacer()
-                Text("\(Int((deck.s.gain * 100).rounded())) %").font(.system(size: 22, weight: .bold).monospacedDigit())
-                Button("Réinitialiser") { deck.s.gain = 1 }.font(.system(size: 14, weight: .semibold))
-                    .padding(.horizontal, 12).frame(height: 32).background(.white.opacity(0.12), in: Capsule())
+            row("Tonalité") {
+                pill("−1 st") { deck.semitone(-1) }
+                Text("\(Int((12 * log2(deck.s.rate)).rounded())) st").font(.system(size: 16, weight: .bold).monospacedDigit()).frame(minWidth: 44)
+                pill("+1 st") { deck.semitone(1) }
             }
-            Slider(value: $deck.s.gain, in: 0...2, step: 0.01).tint(.white)
+            Toggle("Reverse", isOn: $deck.s.reverse).tint(Color(red: 0.23, green: 0.51, blue: 0.96))
+                .padding(.horizontal, 4)
+            Button { deck.saveSpeed() } label: {
+                Text(deck.speedSaved ? "Enregistré pour ce son ✓" : "Enregistrer pour ce son")
+                    .font(.system(size: 15, weight: .semibold)).frame(maxWidth: .infinity).frame(height: 46)
+                    .background(.white.opacity(deck.speedSaved ? 0.06 : 0.12), in: RoundedRectangle(cornerRadius: 14))
+            }
+            Text("Sans enregistrement, chaque lancement repart à 100 %, à l'endroit.").font(.system(size: 13)).opacity(0.55)
         }
     }
 
-    private var loopTab: some View {
+    // ---- Volume
+    private var gainTab: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Toggle("Loop sur les mesures", isOn: Binding(get: { deck.s.loopOn }, set: { deck.setLoopOn($0) })).tint(Theme.accent)
             card {
                 HStack {
+                    Text("Gain").opacity(0.8)
+                    Spacer()
+                    Text("\(fmtDb(deck.gainDb)) dB").font(.system(size: 22, weight: .bold).monospacedDigit())
+                    pill("Réinitialiser") { deck.resetGain() }
+                }
+                Slider(value: Binding(get: { deck.gainDb }, set: { deck.setGainDb($0) }), in: -24...12, step: 0.5).tint(accent)
+            }
+            HStack(spacing: 8) {
+                ForEach([0.0, 3, 6, 9], id: \.self) { g in pill(g == 0 ? "0 dB" : "+\(Int(g))") { deck.setGainDb(g) } }
+                Button { deck.normalize() } label: {
+                    Text("Normaliser").font(.system(size: 14, weight: .bold)).padding(.horizontal, 12).frame(height: 34)
+                        .foregroundStyle(accentFg).background(accent, in: Capsule())
+                }
+            }
+            Text(deck.s.gainDb == nil
+                 ? (Prefs.shared.autoNorm ? "Normalisation auto : crête à −0,3 dB (Paramètres)." : "Volume d'origine.")
+                 : "Réglage manuel, prioritaire sur la normalisation.")
+                .font(.system(size: 13)).opacity(0.6)
+        }
+    }
+
+    // ---- Loop
+    private var loopTab: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Toggle("Loop", isOn: Binding(get: { deck.loopRange != nil }, set: { deck.setLoopOn($0) })).tint(accent)
+                .padding(.horizontal, 4)
+            Text(loopHint).font(.system(size: 13)).opacity(0.65)
+            Button { deck.testJoin() } label: {
+                Text("▶ Tester la jonction (3 s avant la fin)").font(.system(size: 15, weight: .semibold))
+                    .frame(maxWidth: .infinity).frame(height: 44)
+                    .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
+            }
+            card {
+                HStack(spacing: 8) {
                     Text("BPM").opacity(0.8)
                     Spacer()
-                    TextField("BPM", value: $deck.s.bpm, format: .number)
-                        .keyboardType(.decimalPad).multilineTextAlignment(.trailing)
-                        .font(.system(size: 20, weight: .bold)).frame(width: 90)
+                    pill("−") { deck.setBpm((deck.bpm ?? 121) - 1) }
+                    TextField("–", text: $bpmText)
+                        .keyboardType(.decimalPad).multilineTextAlignment(.center)
+                        .font(.system(size: 18, weight: .bold)).frame(width: 70)
+                        .onSubmit { commitBpm() }
+                        .onChange(of: bpmText) { _, v in if v.count >= 2, let b = Double(v.replacingOccurrences(of: ",", with: ".")), b >= 40, b <= 250, b != deck.bpm { deck.setBpm(b) } }
+                    pill("+") { deck.setBpm((deck.bpm ?? 119) + 1) }
                     Button("Tap") { tap() }.font(.system(size: 14, weight: .bold))
                         .padding(.horizontal, 14).frame(height: 34).background(.white.opacity(0.14), in: Capsule())
                 }
-                if deck.s.bpm == nil, let b = deck.track?.bpm { Text("Lu dans le nom : \(fmtBpm(b) ?? "")").font(.system(size: 13)).opacity(0.6) }
-            }
-            card {
-                HStack {
-                    Text("Downbeat").opacity(0.8)
-                    Spacer()
-                    Text(String(format: "%.3f s", deck.s.downbeat)).font(.system(size: 17, weight: .semibold).monospacedDigit())
-                    Button("Ici") { deck.setDownbeat() }.font(.system(size: 14, weight: .bold))
-                        .padding(.horizontal, 12).frame(height: 32).background(.white.opacity(0.14), in: Capsule())
-                    Button("0") { deck.s.downbeat = 0 }.font(.system(size: 14, weight: .bold))
-                        .padding(.horizontal, 12).frame(height: 32).background(.white.opacity(0.14), in: Capsule())
+                HStack(spacing: 8) {
+                    Button { deck.detectTempoNow() } label: {
+                        Text("Détecter le tempo").font(.system(size: 14, weight: .bold)).padding(.horizontal, 12).frame(height: 34)
+                            .foregroundStyle(accentFg).background(accent, in: Capsule())
+                    }
+                    pill("÷2") { if let b = deck.bpm { deck.setBpm(b / 2, enableLoop: false) } }
+                    pill("×2") { if let b = deck.bpm { deck.setBpm(b * 2, enableLoop: false) } }
                 }
             }
-            if let L = deck.loopRange, let bar = deck.bar {
-                let n = Int(((L.1 - L.0) / bar).rounded())
-                Text("\(n) mesure\(n > 1 ? "s" : "") · \(String(format: "%.2f", L.1 - L.0)) s" + (L.0 > 0.001 ? " · intro de \(String(format: "%.2f", L.0)) s jouée une fois" : ""))
-                    .font(.system(size: 14)).opacity(0.7)
-            } else if deck.bpm == nil {
-                Text("Indique le BPM (ou tape le tempo avec Tap) pour activer la loop.").font(.system(size: 14)).opacity(0.7)
-            }
-            if deck.s.a != nil || deck.s.b != nil {
-                Button("Effacer la boucle A/B") { deck.clearAB() }.foregroundStyle(Theme.accent)
+            if deck.loopInfo != nil {
+                row("Mesures") {
+                    pill("−1") { deck.setBars(-1) }
+                    Text(deck.loopInfo.map { "\($0.bars)" } ?? "–").font(.system(size: 16, weight: .bold).monospacedDigit()).frame(minWidth: 36)
+                    pill("+1") { deck.setBars(1) }
+                }
+                card {
+                    HStack {
+                        Text("Downbeat").opacity(0.8)
+                        Spacer()
+                        Text(String(format: "%.3f s", deck.s.downbeat).replacingOccurrences(of: ".", with: ",")).font(.system(size: 17, weight: .semibold).monospacedDigit())
+                        pill("Auto") { deck.downAuto() }
+                    }
+                    HStack(spacing: 8) {
+                        Button { deck.downHere() } label: {
+                            Text("Poser ici").font(.system(size: 14, weight: .bold)).padding(.horizontal, 12).frame(height: 34)
+                                .foregroundStyle(accentFg).background(accent, in: Capsule())
+                        }
+                        pill("−10 ms") { deck.nudgeDown(-0.01) }
+                        pill("+10 ms") { deck.nudgeDown(0.01) }
+                        pill("Début") { deck.downZero() }
+                    }
+                }
+                Picker("", selection: Binding(get: { deck.s.wrap ?? true }, set: { deck.setWrap($0) })) {
+                    Text("Recoller la queue").tag(true); Text("Couper la queue").tag(false)
+                }
+                .pickerStyle(.segmented)
             }
         }
+        .onAppear { bpmText = deck.bpm.map { fmtBpmPlain($0) } ?? "" }
+        .onChange(of: deck.bpm) { _, b in let t = b.map { fmtBpmPlain($0) } ?? ""; if Double(bpmText.replacingOccurrences(of: ",", with: ".")) != b { bpmText = t } }
     }
-
+    private var loopHint: String {
+        if let L = deck.loopInfo, deck.bpm != nil {
+            var h = "\(L.bars) mesure\(L.bars > 1 ? "s" : "") · \(String(format: "%.2f", L.end - L.start).replacingOccurrences(of: ".", with: ",")) s"
+            if L.start > 0.001 { h += " · intro de \(String(format: "%.2f", L.start).replacingOccurrences(of: ".", with: ",")) s jouée une fois" }
+            h += L.tail > 0 ? " · queue de reverb recollée au début" : " · queue coupée"
+            return h
+        }
+        if deck.bpm == nil { return "Indique le BPM (ou tape le tempo avec Tap) pour boucler en mesures." }
+        return "Loop coupée sur ce son."
+    }
+    private func commitBpm() {
+        if let b = Double(bpmText.replacingOccurrences(of: ",", with: ".")) { deck.setBpm(b) }
+    }
     private func tap() {
         let now = Date()
         taps = taps.filter { now.timeIntervalSince($0) < 3 } + [now]
         guard taps.count >= 3 else { return }
         let ints = zip(taps.dropFirst(), taps).map { $0.timeIntervalSince($1) }
         let avg = ints.reduce(0, +) / Double(ints.count)
-        deck.s.bpm = (60 / avg * 10).rounded() / 10
+        deck.setBpm((60 / avg * 10).rounded() / 10)
     }
 
+    private func pill(_ s: String, _ act: @escaping () -> Void) -> some View {
+        Button(action: act) {
+            Text(s).font(.system(size: 14, weight: .semibold)).padding(.horizontal, 12).frame(height: 34)
+                .background(.white.opacity(0.12), in: Capsule())
+        }
+    }
+    private func row<C: View>(_ label: String, @ViewBuilder _ c: () -> C) -> some View {
+        HStack(spacing: 8) { Text(label).opacity(0.8); Spacer(); c() }
+            .padding(16).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 18))
+    }
     private func card<C: View>(@ViewBuilder _ c: () -> C) -> some View {
         VStack(alignment: .leading, spacing: 10, content: c)
             .padding(16)
             .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 18))
+    }
+}
+
+// MARK: - Réglages de la platine (on peut tester le disque pendant le réglage)
+struct DiscSettingsView: View {
+    @ObservedObject private var prefs = Prefs.shared
+    @Environment(\.dismiss) private var dismiss
+    private struct Item { let k: WritableKeyPath<DiscConfig, Double>; let name: String; let lo: Double; let hi: Double; let step: Double; let unit: String; let hint: String }
+    private let items: [Item] = [
+        .init(k: \.cap, name: "Vitesse max du disque", lo: 1, hi: 4, step: 0.1, unit: "×", hint: "Plafond en avant et en arrière quand tu lances ou fais tourner le disque."),
+        .init(k: \.fling, name: "Sensibilité du disque", lo: 0.3, hi: 3, step: 0.1, unit: "×", hint: "Quantité de son qui défile quand tu tournes ou lances le disque. Plus haut : un petit geste va plus loin."),
+        .init(k: \.smooth, name: "Lissage du scratch", lo: 0, hi: 0.15, step: 0.01, unit: "s", hint: "Gomme les petits à-coups du doigt pour un son plus fluide. Plus haut = plus doux, mais un peu plus de retard. 0 = brut."),
+        .init(k: \.tapeStop, name: "Tape stop", lo: 0.05, hi: 1.5, step: 0.01, unit: "s", hint: "Temps pour que le son s'arrête quand tu poses le doigt sur le disque."),
+        .init(k: \.torque, name: "Retour au tempo", lo: 0.05, hi: 3, step: 0.05, unit: "×/s", hint: "Force du moteur après un lancer. Plus bas = plus d'inertie, le disque garde son élan plus longtemps."),
+        .init(k: \.brake, name: "Freinage en pause", lo: 0.1, hi: 3, step: 0.05, unit: "×/s", hint: "Lecture en pause : vitesse à laquelle un disque lancé s'arrête."),
+        .init(k: \.ease, name: "Arrivée en douceur", lo: 0, hi: 1.5, step: 0.05, unit: "s", hint: "Douceur des derniers instants avant de retrouver la vitesse normale."),
+    ]
+    private func val(_ it: Item, _ v: Double) -> String {
+        let n = String(format: it.step < 0.1 ? "%.2f" : "%.1f", v).replacingOccurrences(of: ".", with: ",")
+        return it.unit == "×" ? "×" + n : n + " " + it.unit
+    }
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    Button("Défaut") { prefs.disc = DiscConfig() }
+                        .font(.system(size: 15, weight: .semibold)).padding(.horizontal, 14).frame(height: 38).background(.white.opacity(0.12), in: Capsule())
+                    Spacer()
+                    Text("Platine").font(.system(size: 17, weight: .bold))
+                    Spacer()
+                    Button("OK") { dismiss() }
+                        .font(.system(size: 15, weight: .bold)).padding(.horizontal, 18).frame(height: 38).foregroundStyle(Theme.bg).background(Theme.lime, in: Capsule())
+                }
+                ForEach(items.indices, id: \.self) { i in
+                    let it = items[i]
+                    let v = prefs.disc[keyPath: it.k]
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text(it.name).font(.system(size: 15, weight: .semibold))
+                            Spacer()
+                            Text(val(it, v) + (v == DiscConfig()[keyPath: it.k] ? " · défaut" : "")).font(.system(size: 14, weight: .bold).monospacedDigit())
+                        }
+                        Text(it.hint).font(.system(size: 12)).opacity(0.6)
+                        Slider(value: Binding(get: { prefs.disc[keyPath: it.k] }, set: { prefs.disc[keyPath: it.k] = $0 }), in: it.lo...it.hi, step: it.step).tint(Theme.lime)
+                    }
+                    .padding(14).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
+                }
+                Button("Copier mes réglages") {
+                    UIPasteboard.general.string = "Réglages platine : " + items.map { "\($0.name) \(val($0, prefs.disc[keyPath: $0.k]))" }.joined(separator: " · ")
+                }
+                .font(.system(size: 14, weight: .semibold)).padding(.horizontal, 14).frame(height: 36).background(.white.opacity(0.12), in: Capsule())
+                Text("Les réglages s'appliquent tout de suite : fais tourner le disque au-dessus pour tester.").font(.system(size: 12)).opacity(0.6)
+            }
+            .padding(20)
+        }
+        .foregroundStyle(.white)
+        .preferredColorScheme(.dark)
     }
 }

@@ -6,7 +6,8 @@ import AVFoundation
 struct Track: Identifiable, Hashable {
     let id: String          // chemin complet
     let url: URL
-    let title: String       // nom sans extension
+    var title: String       // nom affiché (modifiable dans « Modifier »)
+    let stem: String        // nom du fichier sans extension
     let folder: String      // dossier relatif (« AUDIO / LOOPS / 2026 S48 »)
     let modified: Date
     var coverURL: URL?
@@ -64,7 +65,100 @@ final class Library: ObservableObject {
     @Published var scanning = false
     @Published var lastSync: Date?
     @Published var rootNames: [String] = []
+    @Published private(set) var metas: [String: TrackMeta] = [:]
+    @Published private(set) var starred: Set<String> = []
+    @Published var playlists: [Playlist] = []
+    @Published private(set) var coverStamp = 0          // change quand une pochette est réécrite
+    @Published var syncLog: [String] = []
     private var projectOf: [String: Int] = [:]
+    private var raw: [Track] = []                          // sons tels que lus dans les dossiers
+
+    init() {
+        let ud = UserDefaults.standard
+        if let d = ud.data(forKey: "platine.native.meta"), let m = try? JSONDecoder().decode([String: TrackMeta].self, from: d) { metas = m }
+        starred = Set(ud.stringArray(forKey: "platine.native.star") ?? [])
+        if let d = ud.data(forKey: "platine.native.playlists"), let p = try? JSONDecoder().decode([Playlist].self, from: d) { playlists = p }
+    }
+
+    // MARK: infos modifiées à la main (titre, artiste, BPM, tonalité, projet, notes)
+    func meta(_ t: Track) -> TrackMeta { metas[t.id] ?? TrackMeta() }
+    func displayTitle(_ t: Track) -> String { meta(t).title ?? t.title }
+    func setMeta(_ t: Track, _ m: TrackMeta) {
+        metas[t.id] = m.isEmpty ? nil : m
+        if let d = try? JSONEncoder().encode(metas) { UserDefaults.standard.set(d, forKey: "platine.native.meta") }
+        regroup()
+    }
+    /// Étoile : choisir la version principale d'un projet
+    func setMain(_ t: Track) {
+        if let p = project(of: t) { for u in p.list { starred.remove(u.id) } }
+        starred.insert(t.id)
+        UserDefaults.standard.set(Array(starred), forKey: "platine.native.star")
+        regroup()
+    }
+    func coverURL(for t: Track) -> URL? { t.coverURL ?? project(of: t)?.cover }
+
+    /// Nom de fichier de la pochette : « Nom du projet.jpg » (comme la V1)
+    func coverFileName(_ t: Track) -> String {
+        let n = project(of: t)?.name ?? Names.cleanName(Names.workTitle(displayTitle(t)))
+        let clean = n.components(separatedBy: CharacterSet(charactersIn: "\\/:*?\"<>|")).joined(separator: " ")
+            .split(separator: " ").joined(separator: " ")
+        return String((clean.isEmpty ? "Pochette" : clean).prefix(80)) + ".jpg"
+    }
+    /// Range la pochette dans le dossier iCloud du son (elle vaut pour toutes les versions)
+    @discardableResult
+    func writeCover(_ jpeg: Data, for t: Track) -> URL? {
+        let dir = (project(of: t)?.main ?? t).url.deletingLastPathComponent()
+        let dest = dir.appendingPathComponent(coverFileName(t))
+        var ok = false
+        var err: NSError?
+        NSFileCoordinator().coordinate(writingItemAt: dest, options: .forReplacing, error: &err) { u in
+            ok = (try? jpeg.write(to: u, options: .atomic)) != nil
+        }
+        guard ok else { return nil }
+        ThumbCache.shared.forget(dest)
+        // la nouvelle pochette vaut tout de suite pour toutes les versions du projet
+        let ids = Set((project(of: t)?.list ?? [t]).map(\.id))
+        for i in raw.indices where ids.contains(raw[i].id) { raw[i].coverURL = dest }
+        coverStamp += 1
+        regroup()
+        slog("Pochette enregistrée : \(dest.lastPathComponent) dans « \(dir.lastPathComponent) »")
+        return dest
+    }
+    func slog(_ s: String) {
+        let f = DateFormatter(); f.dateFormat = "HH:mm"
+        syncLog.insert("\(f.string(from: Date())) · \(s)", at: 0)
+        if syncLog.count > 80 { syncLog.removeLast(syncLog.count - 80) }
+    }
+
+    // MARK: playlists
+    private func savePlaylists() { if let d = try? JSONEncoder().encode(playlists) { UserDefaults.standard.set(d, forKey: "platine.native.playlists") } }
+    @discardableResult
+    func createPlaylist(_ name: String, smart: SmartRule? = nil) -> Playlist {
+        let p = Playlist(id: UUID().uuidString, name: name, ids: [], smart: smart, created: Date())
+        playlists.insert(p, at: 0); savePlaylists(); return p
+    }
+    func updatePlaylist(_ p: Playlist) { if let i = playlists.firstIndex(where: { $0.id == p.id }) { playlists[i] = p; savePlaylists() } }
+    func deletePlaylist(_ p: Playlist) { playlists.removeAll { $0.id == p.id }; savePlaylists() }
+    func toggle(_ t: Track, in p: Playlist) {
+        guard var q = playlists.first(where: { $0.id == p.id }), q.smart == nil else { return }
+        if let i = q.ids.firstIndex(of: t.id) { q.ids.remove(at: i) } else { q.ids.append(t.id) }
+        updatePlaylist(q)
+    }
+    func tracks(of p: Playlist) -> [Track] {
+        if let r = p.smart {
+            return tracks.filter { t in
+                if !r.folders.isEmpty && !r.folders.contains(where: { t.folder == $0 || t.folder.hasPrefix($0 + " / ") }) { return false }
+                if let lo = r.bpmMin, (t.bpm ?? 0) < lo { return false }
+                if let hi = r.bpmMax, (t.bpm ?? 9999) > hi { return false }
+                if !r.text.isEmpty && !Library.norm(displayTitle(t) + " " + t.stem).contains(Library.norm(r.text)) { return false }
+                if !r.key.isEmpty && !Library.norm(t.key ?? "").contains(Library.norm(r.key)) { return false }
+                return true
+            }
+        }
+        let byId = Dictionary(tracks.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        return p.ids.compactMap { byId[$0] }
+    }
+    var folders: [String] { Array(Set(tracks.map(\.folder))).sorted() }
 
     private static let audioExt: Set<String> = ["wav", "wave", "aif", "aiff", "mp3", "m4a", "aac", "flac", "caf"]
     private static let imgExt: Set<String> = ["jpg", "jpeg", "png", "webp", "heic"]
@@ -83,16 +177,33 @@ final class Library: ObservableObject {
             var all: [Track] = []
             for r in roots { all += Self.scan(r) }
             Self.fillDurations(&all)
-            let (P, map, withBpm) = Self.group(all)
             DispatchQueue.main.async {
-                self.tracks = withBpm.sorted { $0.modified > $1.modified }
-                self.projects = P; self.projectOf = map
+                let before = Set(self.raw.map(\.id)), after = Set(all.map(\.id))
+                let added = after.subtracting(before).count, removed = before.subtracting(after).count
+                self.raw = all
+                self.regroup()
                 self.scanning = false; self.lastSync = Date()
+                if !before.isEmpty && (added > 0 || removed > 0) { self.slog("Synchro : \(added) ajouté\(added > 1 ? "s" : ""), \(removed) retiré\(removed > 1 ? "s" : "")") }
+                else if before.isEmpty { self.slog("Synchro : \(all.count) sons trouvés") }
             }
         }
     }
 
     static func norm(_ s: String) -> String { Names.words(s) }
+
+    /// Applique les infos modifiées et regroupe en projets
+    func regroup() {
+        var all = raw
+        for i in all.indices {
+            guard let m = metas[all[i].id] else { continue }
+            if let t = m.title { all[i].title = t }
+            if let b = m.bpm { all[i].bpm = b }
+            if let k = m.key { all[i].key = k }
+        }
+        let (P, map, withBpm) = Self.group(all, metas: metas, starred: starred)
+        tracks = withBpm.sorted { $0.modified > $1.modified }
+        projects = P; projectOf = map
+    }
 
     // MARK: lecture des dossiers
     private static func scan(_ root: URL) -> [Track] {
@@ -116,7 +227,7 @@ final class Library: ObservableObject {
             if audioExt.contains(ext) {
                 let folder = String(dirPath.dropFirst(base.count)).split(separator: "/").joined(separator: " / ")
                 let m = Names.meta(stem)
-                sounds.append(Track(id: real.path, url: real, title: stem, folder: folder, modified: vals?.contentModificationDate ?? .distantPast,
+                sounds.append(Track(id: real.path, url: real, title: stem, stem: stem, folder: folder, modified: vals?.contentModificationDate ?? .distantPast,
                                     coverURL: nil, bpm: m.bpm, key: m.key, duration: nil, cloud: cloud))
             } else if imgExt.contains(ext) {
                 images.append((dirPath, norm(stem.replacingOccurrences(of: "pochette", with: "", options: .caseInsensitive)), real))
@@ -125,7 +236,7 @@ final class Library: ObservableObject {
         // Pochette : « Nolah.jpg » à côté des sons, ou dans un dossier « Pochettes »
         let pochettes = images.filter { $0.dir.lowercased().hasSuffix("/pochettes") || $0.dir.lowercased().hasSuffix("/covers") }
         for i in sounds.indices {
-            let n = norm(sounds[i].title)
+            let n = norm(sounds[i].stem)
             let dir = sounds[i].url.deletingLastPathComponent().standardizedFileURL.path
             let pick = { (list: [(dir: String, name: String, url: URL)]) -> URL? in
                 list.filter { !$0.name.isEmpty && (n == $0.name || n.hasPrefix($0.name + " ")) }.max { $0.name.count < $1.name.count }?.url
@@ -151,16 +262,20 @@ final class Library: ObservableObject {
     }
 
     // MARK: projets
-    private static func group(_ tracks: [Track]) -> ([Project], [String: Int], [Track]) {
+    private static func group(_ tracks: [Track], metas: [String: TrackMeta], starred: Set<String>) -> ([Project], [String: Int], [Track]) {
         let n = tracks.count
-        let keys = tracks.map { Names.vKey($0.title) }
+        // « Projet » choisi à la main dans Modifier : il décide du regroupement
+        let keys = tracks.map { t -> String in
+            if let p = metas[t.id]?.project, !p.trimmingCharacters(in: .whitespaces).isEmpty { return "§" + Names.words(p) }
+            return Names.vKey(t.title)
+        }
         var parent = Array(0..<n)
         func find(_ x: Int) -> Int { var x = x; while parent[x] != x { parent[x] = parent[parent[x]]; x = parent[x] }; return x }
         // regroupement rapide : par premier mot de la clé, puis comparaison fine
         var byHead: [String: [Int]] = [:]
         for i in 0..<n where !keys[i].isEmpty { byHead[String(keys[i].prefix(3)), default: []].append(i) }
         for (_, idx) in byHead {
-            for a in 0..<idx.count { for b in (a + 1)..<idx.count where Names.sameWork(keys[idx[a]], keys[idx[b]]) {
+            for a in 0..<idx.count { for b in (a + 1)..<idx.count where keys[idx[a]] == keys[idx[b]] || (!keys[idx[a]].hasPrefix("§") && !keys[idx[b]].hasPrefix("§") && Names.sameWork(keys[idx[a]], keys[idx[b]])) {
                 let ra = find(idx[a]), rb = find(idx[b]); if ra != rb { parent[ra] = rb }
             } }
         }
@@ -175,8 +290,8 @@ final class Library: ObservableObject {
             var cnt: [Double: Int] = [:]
             for t in list { if let b = t.bpm { cnt[b, default: 0] += 1 } }
             let dom = cnt.max { $0.value < $1.value || ($0.value == $1.value && abs($0.key - 120) > abs($1.key - 120)) }?.key
-            // version principale : BPM dominant, nom le plus court
-            let main = list.sorted {
+            // version principale : étoile, sinon BPM dominant et nom le plus court
+            let main = list.first(where: { starred.contains($0.id) }) ?? list.sorted {
                 let a = ($0.bpm != nil && $0.bpm == dom) ? 1 : 0, b = ($1.bpm != nil && $1.bpm == dom) ? 1 : 0
                 return a != b ? a > b : $0.title.count < $1.title.count
             }[0]
@@ -184,7 +299,9 @@ final class Library: ObservableObject {
             for t in list { if let i = idx.first(where: { out[$0].id == t.id }) { out[i].bpm = t.bpm } }
             let base = list.map { Names.vKey($0.title) }.filter { !$0.isEmpty }.min { $0.count < $1.count } ?? ""
             var name = ""
-            if list.count > 1 {
+            if let pn = list.compactMap({ metas[$0.id]?.project }).first(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) {
+                name = pn.trimmingCharacters(in: .whitespaces)
+            } else if list.count > 1 {
                 for u in list {
                     if let a = Names.splitArtist(u.title) { if Names.words(a.core) == base { name = a.core; break }; continue }
                     let first = u.title.components(separatedBy: CharacterSet.alphanumerics.inverted).first { !$0.isEmpty } ?? ""
@@ -203,4 +320,33 @@ final class Library: ObservableObject {
         for (i, p) in projects.enumerated() { for t in p.list { map[t.id] = i } }
         return (projects, map, out)
     }
+}
+
+
+/// Infos d'un son modifiées à la main (« Modifier »)
+struct TrackMeta: Codable, Equatable {
+    var title: String?
+    var artist: String?
+    var bpm: Double?
+    var key: String?
+    var project: String?
+    var notes: String?
+    var isEmpty: Bool { self == TrackMeta() }
+}
+
+/// Règles d'une playlist intelligente
+struct SmartRule: Codable, Equatable, Hashable {
+    var folders: [String] = []
+    var bpmMin: Double?
+    var bpmMax: Double?
+    var text = ""
+    var key = ""
+}
+
+struct Playlist: Codable, Identifiable, Equatable, Hashable {
+    var id: String
+    var name: String
+    var ids: [String]
+    var smart: SmartRule?
+    var created: Date
 }

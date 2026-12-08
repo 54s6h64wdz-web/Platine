@@ -1,11 +1,22 @@
 // Moteur audio temps réel de Platine (natif).
 // Lit un son déjà décodé en mémoire, à n'importe quelle vitesse (avant/arrière),
-// avec boucle A/B, tape stop, scratch au doigt lissé,
+// avec boucle (queue de reverb recollée), tape stop, scratch au doigt lissé, plateau lourd,
 // et bascule instantanée vers un autre son (fondu de 12 ms, sans coupure).
-// Même logique que la version web (scratch-worklet.js), mais en Swift.
+// Même physique que la version web (scratch-worklet.js).
 // Les échantillons appartiennent à Deck (classe PCM) : ce moteur ne libère jamais de mémoire.
 import Foundation
 import os
+
+/// Réglages de la platine (Paramètres → Platine), mêmes valeurs par défaut que la V1
+struct DiscConfig: Codable, Equatable {
+    var cap: Double = 1.9        // vitesse max du disque (×)
+    var fling: Double = 0.4      // sensibilité du disque
+    var smooth: Double = 0.05    // lissage du scratch (s)
+    var tapeStop: Double = 0.26  // tape stop (s)
+    var torque: Double = 3       // retour au tempo (×/s)
+    var brake: Double = 3        // freinage en pause (×/s)
+    var ease: Double = 0         // arrivée en douceur (s)
+}
 
 final class DeckCore {
     private(set) var L: UnsafeMutablePointer<Float>
@@ -19,9 +30,8 @@ final class DeckCore {
     var playing = false
     var speed: Double = 1
     private(set) var loopA: Double = -1, loopB: Double = -1
-    var vmax: Double = 1.9           // vitesse max au doigt / au lancer
-    var smooth: Double = 0.05        // lissage du scratch (secondes)
-    var tapeStop: Double = 0.26      // durée de l'arrêt « bande »
+    private var tailF = 0            // queue recollée au début de la boucle (échantillons, 0 = coupée)
+    var cfg = DiscConfig()
     var gain: Float = 1
     var reachedEnd = false
 
@@ -33,11 +43,12 @@ final class DeckCore {
     struct Swap {
         let L: UnsafeMutablePointer<Float>, R: UnsafeMutablePointer<Float>, frames: Int
         let k: Double, off: Double, df: Double, dt: Double
-        let la: Double, lb: Double
+        let loop: Loop
     }
+    struct Loop { var a: Double = -1, b: Double = -1, tail: Int = 0 }
 
     // Boîte aux lettres : messages de l'interface, lus au début de chaque bloc audio
-    private enum Msg { case hold, points([(Double, Double)]), release(Double), seek(Double), loop(Double, Double), swap(Swap) }
+    private enum Msg { case hold, points([(Double, Double)]), release(Double), seek(Double), loop(Loop), swap(Swap) }
     private let lock: UnsafeMutablePointer<os_unfair_lock>
     private var inbox: [Msg] = []
     private var work: [Msg] = []
@@ -75,18 +86,18 @@ final class DeckCore {
     func fingerMoved(_ pts: [(Double, Double)]) { if !pts.isEmpty { post(.points(pts)) } }
     func release(_ v0: Double) { post(.release(v0)) }
     func seek(_ seconds: Double) { post(.seek(seconds)) }
-    func setLoop(_ a: Double, _ b: Double) { post(.loop(a, b)) }
+    func setLoop(_ l: Loop) { post(.loop(l)) }
     func swap(_ w: Swap) { post(.swap(w)) }
 
     var time: Double { pos / sr }
     var duration: Double { Double(frames) / sr }
     var scratching: Bool { mode == .hold || mode == .follow }
 
-    private func ks() -> Double { smooth <= 0 ? 1 : 1 - exp(-1 / (sr * smooth / 3)) }
+    private func ks() -> Double { cfg.smooth <= 0 ? 1 : 1 - exp(-1 / (sr * cfg.smooth / 3)) }
 
     private func processInbox() {
         os_unfair_lock_lock(lock)
-        swapLists()
+        let t = inbox; inbox = work; work = t
         os_unfair_lock_unlock(lock)
         for m in work {
             switch m {
@@ -110,7 +121,7 @@ final class DeckCore {
                 }
                 latest = qT.last ?? latest
             case .release(let v0):
-                let target = max(-vmax, min(vmax, v0))
+                let target = max(-cfg.cap, min(cfg.cap, v0))
                 if mode == .follow { glideV = target; glideN = Int(0.04 * sr) }
                 else { v = target; glideN = 0 }
                 mode = .spin
@@ -118,16 +129,17 @@ final class DeckCore {
                 pos = max(0, min(Double(frames - 2), s * sr))
                 if mode != .play { mode = .play }
                 reachedEnd = false
-            case .loop(let a, let b):
-                loopA = a; loopB = b
+            case .loop(let l):
+                loopA = l.a; loopB = l.b; tailF = l.tail
             case .swap(let w):
                 oL = L; oR = R; oFrames = frames; oPos = pos; fadeN = fadeLen
+                let inside = loopB > loopA && loopA >= 0 && pos >= loopA && pos <= loopB
                 var np: Double
                 if w.k > 0 { np = pos < w.df ? min(pos, w.dt) : w.dt + (pos - w.df) * w.k }
                 else { np = w.off }
                 L = w.L; R = w.R; frames = w.frames
-                loopA = w.la; loopB = w.lb
-                if loopB > loopA, loopA >= 0, np >= loopB { np = loopA + fmod(np - loopA, loopB - loopA) }
+                loopA = w.loop.a; loopB = w.loop.b; tailF = w.loop.tail
+                if inside || w.k == 0, loopB > loopA, loopA >= 0, np >= loopB { np = loopA + fmod(np - loopA, loopB - loopA) }
                 np = max(0, min(Double(frames - 2), np))
                 let delta = np - pos
                 pos = np
@@ -140,29 +152,34 @@ final class DeckCore {
         }
         work.removeAll(keepingCapacity: true)
     }
-    private func swapLists() { let t = inbox; inbox = work; work = t }
 
     /// Appelé par le système audio pour remplir `n` échantillons
     func render(_ n: Int, _ outL: UnsafeMutablePointer<Float>, _ outR: UnsafeMutablePointer<Float>) {
         processInbox()
         let L = self.L, R = self.R
         let dt = 1 / sr
+        let C = cfg
         let kStart = 1 - exp(-1 / (sr * 0.03))
-        let kStop = 1 - exp(-1 / (sr * max(0.02, tapeStop)))
-        let kSpin = 1 - exp(-1 / (sr * 0.35))
+        let kStop = 1 - exp(-1 / (sr * max(0.02, C.tapeStop * 0.4)))
+        let brakeHold = 1 / (max(0.03, C.tapeStop) * sr)            // tape stop : ×1 → 0 en `tapeStop` s
+        let near = 0.18, kEase = 1 - exp(-1 / (sr * max(0.02, C.ease)))
         let k = ks()
+        let vmax = C.cap
         let last = Double(frames - 2)
         let fadeK = 1 / Float(fadeLen)
+        let la = loopA, lb = loopB, hasLoop = lb > la && la >= 0
+        let tail = tailF, cutFade = max(1.0, 0.004 * sr)
         if mode == .follow, latest - clk > 4 * D { clk = latest - D }   // trop de retard : on rattrape
 
         for i in 0..<n {
+            let prev = pos
             switch mode {
             case .play:
                 let tv = playing ? speed : 0
                 v += (tv - v) * (abs(tv) > abs(v) ? kStart : kStop)
                 pos += v
-            case .hold:
-                v += (0 - v) * kStop
+            case .hold:                                   // tape stop (décélération régulière)
+                v = abs(v) <= brakeHold ? 0 : v - brakeHold * (v > 0 ? 1 : -1)
                 pos += v
             case .follow:
                 clk += dt
@@ -187,15 +204,22 @@ final class DeckCore {
             case .spin:
                 if glideN > 0 { v += (glideV - v) / Double(glideN); glideN -= 1 }
                 else {
+                    // plateau lourd : le moteur (couple limité) ramène le disque à la vitesse réglée
                     let tv = playing ? speed : 0
-                    v += (tv - v) * (playing ? kSpin : kStop * 0.5)
-                    if abs(v - tv) < 0.002 { v = tv; mode = .play }
+                    let acc = (tv == 0 ? C.brake : C.torque) / sr
+                    let diff = tv - v
+                    if abs(diff) > near { v += diff > 0 ? acc : -acc } else { v += diff * kEase }
+                    if tv == 0 && abs(v) < 0.003 { v = 0 }
+                    if abs(v - tv) < 0.0005 { v = tv; mode = .play }
                 }
                 v = max(-vmax, min(vmax, v))
                 pos += v
             }
-            // boucle A/B
-            if mode != .follow, loopB > loopA, loopA >= 0, v > 0, pos >= loopB { pos -= (loopB - loopA) }
+            // boucle : on ne saute que si on la traverse (placé après la boucle, le son continue)
+            if hasLoop && mode != .follow {
+                if v > 0, prev < lb, pos >= lb { pos -= (lb - la) }
+                else if v < 0, prev >= la, pos < la { pos += (lb - la) }
+            }
             if pos < 0 { pos = 0; if mode != .follow { v = 0 } }
             if pos > last {
                 pos = last
@@ -206,6 +230,25 @@ final class DeckCore {
             let p = Int(pos), f = Float(pos - Double(p))
             var l = L[p] + (L[p + 1] - L[p]) * f
             var r = R[p] + (R[p + 1] - R[p]) * f
+            if hasLoop {
+                let j = pos - la
+                if tail > 0 {
+                    // queue de reverb recollée au début de la boucle, en fondu
+                    if j >= 0 && j < Double(tail) {
+                        let q = pos - la + lb, qi = Int(q)
+                        if qi + 1 < frames {
+                            let g = Float(0.5 + 0.5 * cos(Double.pi * j / Double(tail)))
+                            let qf = Float(q - Double(qi))
+                            l += (L[qi] + (L[qi + 1] - L[qi]) * qf) * g
+                            r += (R[qi] + (R[qi + 1] - R[qi]) * qf) * g
+                        }
+                    }
+                } else {
+                    // coupe propre juste avant la fin de la boucle
+                    let e = lb - pos
+                    if e >= 0 && e < cutFade { let g = Float(e / cutFade); l *= g; r *= g }
+                }
+            }
             // fondu depuis l'ancien son (bascule de version)
             if fadeN > 0, let OL = oL, let OR = oR {
                 oPos = max(0, min(Double(oFrames - 2), oPos + v))

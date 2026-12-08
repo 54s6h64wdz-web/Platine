@@ -70,6 +70,7 @@ final class ThumbCache {
         cache[u] = small
         return small
     }
+    func forget(_ u: URL) { cache[u] = nil }
 }
 
 /// Bouton rond de l'en-tête

@@ -1,0 +1,39 @@
+// Paramètres de l'app (comme l'écran Paramètres de la V1), gardés sur l'iPhone
+import Foundation
+import Combine
+
+final class Prefs: ObservableObject {
+    static let shared = Prefs()
+    private var ud: UserDefaults { .standard }
+
+    @Published var autoNorm: Bool { didSet { ud.set(autoNorm, forKey: "p.autoNorm") } }
+    @Published var loopDefault: Bool { didSet { ud.set(loopDefault, forKey: "p.loopDefault") } }
+    @Published var autoBpm: Bool { didSet { ud.set(autoBpm, forKey: "p.autoBpm") } }
+    /// "start" = début du fichier, "auto" = détection
+    @Published var downDefault: String { didSet { ud.set(downDefault, forKey: "p.downDefault") } }
+    /// "random" | "thermique" | "chrome"
+    @Published var amb: String { didSet { ud.set(amb, forKey: "p.amb") } }
+    @Published var coverAuto: Bool { didSet { ud.set(coverAuto, forKey: "p.coverAuto") } }
+    @Published var monitor: Bool { didSet { ud.set(monitor, forKey: "p.monitor") } }
+    /// Catégories affichées dans la bibliothèque
+    @Published var tabs: [String: Bool] { didSet { ud.set(tabs, forKey: "p.tabs") } }
+    @Published var disc: DiscConfig {
+        didSet { if let d = try? JSONEncoder().encode(disc) { ud.set(d, forKey: "p.disc") } }
+    }
+
+    init() {
+        let ud = UserDefaults.standard
+        func b(_ k: String, _ d: Bool) -> Bool { ud.object(forKey: k) as? Bool ?? d }
+        autoNorm = b("p.autoNorm", true)
+        loopDefault = b("p.loopDefault", true)
+        autoBpm = b("p.autoBpm", true)
+        downDefault = ud.string(forKey: "p.downDefault") ?? "start"
+        amb = ud.string(forKey: "p.amb") ?? "random"
+        coverAuto = b("p.coverAuto", true)
+        monitor = b("p.monitor", false)
+        tabs = ud.dictionary(forKey: "p.tabs") as? [String: Bool] ?? [:]
+        if let d = ud.data(forKey: "p.disc"), let v = try? JSONDecoder().decode(DiscConfig.self, from: d) { disc = v } else { disc = DiscConfig() }
+    }
+
+    func tabOn(_ k: String) -> Bool { tabs[k] ?? true }
+}
