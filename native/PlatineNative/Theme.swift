@@ -97,3 +97,43 @@ struct Chip: View {
             .background(on ? Theme.lime : Color.white.opacity(0.08), in: Capsule())
     }
 }
+
+/// Glisser depuis le bord gauche de l'écran vers la droite : retour en arrière (comme la V1 et iOS)
+struct EdgeBack: ViewModifier {
+    var enabled = true
+    var slideOut = true
+    var action: () -> Void
+    @State private var dx: CGFloat = 0
+    @State private var active = false
+    func body(content: Content) -> some View {
+        content
+            .offset(x: dx)
+            .overlay(alignment: .leading) {
+                if enabled {
+                    Color.clear.frame(width: 22).contentShape(Rectangle())
+                        .gesture(DragGesture(minimumDistance: 6, coordinateSpace: .global)
+                            .onChanged { v in
+                                let w = v.translation.width, h = v.translation.height
+                                if !active { if w > 10 && w > 1.4 * abs(h) { active = true } else { return } }
+                                dx = slideOut ? max(0, w) : max(0, min(60, w * 0.4))
+                            }
+                            .onEnded { v in
+                                let go = active && (v.translation.width > 100 || v.predictedEndTranslation.width > 320)
+                                active = false
+                                if go && slideOut {
+                                    withAnimation(.easeOut(duration: 0.18)) { dx = 500 }
+                                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.17) { action(); dx = 0 }
+                                } else {
+                                    if go { action() }
+                                    withAnimation(.spring(duration: 0.3)) { dx = 0 }
+                                }
+                            })
+                }
+            }
+    }
+}
+extension View {
+    func edgeBack(_ enabled: Bool = true, slideOut: Bool = true, _ action: @escaping () -> Void) -> some View {
+        modifier(EdgeBack(enabled: enabled, slideOut: slideOut, action: action))
+    }
+}

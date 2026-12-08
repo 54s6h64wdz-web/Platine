@@ -9,6 +9,8 @@ final class DiscState {
     var touching = false
     var base: Double = 0, acc: Double = 0, lastFinger: Double = 0
     var hist: [(Double, Double)] = []
+    var start: CGPoint = .zero, t0: Double = 0
+    var swipe = false                      // grand geste vers le bas parti du disque : on ferme au lieu de scratcher
     static let turnSeconds = 10.0          // un tour visuel = 10 s de son
     /// au doigt : son qui défile par degré de disque (×0,4 → 0,72 s par tour)
     static var secPerDeg: Double { 1.8 * Prefs.shared.disc.fling / 360 }
@@ -87,7 +89,10 @@ struct PlayerView: View {
         .animation(.easeOut(duration: 0.2), value: deck.toast)
         .foregroundStyle(.white)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { screenW = $0 }
+        .clipShape(RoundedRectangle(cornerRadius: min(34, max(0, dragDown) / 4)))
+        .scaleEffect(1 - min(max(0, dragDown), 400) / 4000)
         .offset(y: max(0, dragDown))
+        .edgeBack { close() }
         .gesture(DragGesture(minimumDistance: 30).onChanged { v in
             if v.translation.height > abs(v.translation.width) * 1.5 && !disc.touching { dragDown = v.translation.height }
         }.onEnded { v in
@@ -212,11 +217,22 @@ struct PlayerView: View {
         let ang = atan2(v.location.y - center.y, v.location.x - center.x) * 180 / .pi
         let t = v.time.timeIntervalSinceReferenceDate
         if !disc.touching {
-            disc.touching = true
+            disc.touching = true; disc.swipe = false
             disc.base = disc.angle; disc.acc = 0; disc.lastFinger = ang; disc.hist = [(t, 0)]
+            disc.start = v.startLocation; disc.t0 = t
             deck.scratchBegin()
             return
         }
+        // Grand geste bien droit vers le bas (loin ou vite) : on lâche le scratch et on referme la platine
+        let tdx = v.location.x - disc.start.x, tdy = v.location.y - disc.start.y
+        if !disc.swipe {
+            let vel = Double(tdy) / max(1, (t - disc.t0) * 1000)      // pt par ms
+            if tdy > 2.2 * abs(tdx) && (tdy > 140 || (tdy > 90 && vel > 0.9)) {
+                disc.swipe = true
+                deck.scratchEnd(deck.isPlaying ? deck.signedSpeed : 0)   // le son repart normalement
+            }
+        }
+        if disc.swipe { dragDown = max(0, tdy - 40); return }
         var d = ang - disc.lastFinger
         if d > 180 { d -= 360 } else if d < -180 { d += 360 }
         disc.lastFinger = ang; disc.acc += d
@@ -224,6 +240,12 @@ struct PlayerView: View {
         deck.scratchMove([(t, disc.acc * DiscState.secPerDeg)])
     }
     private func fingerEnded(_ v: DragGesture.Value) {
+        if disc.swipe {
+            disc.swipe = false; disc.touching = false; disc.lastTime = deck.time
+            if dragDown > 100 { close() }
+            withAnimation(.spring(duration: 0.3)) { dragDown = 0 }
+            return
+        }
         let t = v.time.timeIntervalSinceReferenceDate
         let recent = disc.hist.filter { t - $0.0 < 0.1 }
         var w = 0.0
@@ -552,6 +574,7 @@ struct EditSheet: View {
         }
         .foregroundStyle(.white)
         .preferredColorScheme(.dark)
+        .edgeBack { dismiss() }
     }
 
     // ---- Vitesse
@@ -773,5 +796,6 @@ struct DiscSettingsView: View {
         }
         .foregroundStyle(.white)
         .preferredColorScheme(.dark)
+        .edgeBack { dismiss() }
     }
 }

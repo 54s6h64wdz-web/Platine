@@ -90,6 +90,7 @@ final class Deck: ObservableObject {
     private static let cacheCap = 650 * 1024 * 1024
 
     var time: Double { core?.time ?? 0 }
+    var signedSpeed: Double { core?.speed ?? 1 }
     var duration: Double { pcm?.duration ?? (track?.duration ?? 0) }
     var scratching: Bool { core?.scratching ?? false }
     /// BPM : tapé à la main, sinon lu dans le nom (ou les autres versions), sinon détecté

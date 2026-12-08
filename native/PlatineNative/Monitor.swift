@@ -2,8 +2,31 @@
 import SwiftUI
 import Combine
 import Darwin
+import QuartzCore
+
+/// Compte les images réellement affichées par seconde
+final class FPSCounter: NSObject {
+    private var link: CADisplayLink?
+    private var frames = 0
+    private var start: CFTimeInterval = 0
+    private(set) var fps = 0
+    override init() {
+        super.init()
+        let l = CADisplayLink(target: self, selector: #selector(step(_:)))
+        l.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 120, preferred: 120)
+        l.add(to: .main, forMode: .common)
+        link = l
+    }
+    @objc private func step(_ l: CADisplayLink) {
+        if start == 0 { start = l.timestamp }
+        frames += 1
+        if l.timestamp - start >= 1 { fps = Int((Double(frames) / (l.timestamp - start)).rounded()); frames = 0; start = l.timestamp }
+    }
+    func stop() { link?.invalidate(); link = nil }
+}
 
 struct MonitorOverlay: View {
+    @State private var fpsCounter = FPSCounter()
     @State private var text = "…"
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
     var body: some View {
@@ -11,7 +34,8 @@ struct MonitorOverlay: View {
             .padding(.horizontal, 10).padding(.vertical, 6)
             .background(.black.opacity(0.7), in: Capsule())
             .foregroundStyle(.white)
-            .onReceive(timer) { _ in text = "CPU \(Int(Self.cpu().rounded())) % · \(Int(Self.memMB().rounded())) Mo" }
+            .onReceive(timer) { _ in text = "\(fpsCounter.fps) i/s · CPU \(Int(Self.cpu().rounded())) % · \(Int(Self.memMB().rounded())) Mo" }
+            .onDisappear { fpsCounter.stop() }
             .allowsHitTesting(false)
     }
     /// Charge processeur de l'app (somme des fils, 100 % = un cœur)

@@ -89,7 +89,23 @@ final class DeckCore {
     func setLoop(_ l: Loop) { post(.loop(l)) }
     func swap(_ w: Swap) { post(.swap(w)) }
 
-    var time: Double { pos / sr }
+    // Instant de la fin du dernier bloc audio : entre deux blocs (~10 ms), l'écran extrapole
+    // la position pour que le disque et la forme d'onde avancent sans à-coups à 120 images/s
+    private var hostT: UInt64 = 0
+    private var hostPos: Double = 0, hostV: Double = 0
+    private static let tick: Double = { var i = mach_timebase_info_data_t(); mach_timebase_info(&i); return Double(i.numer) / Double(i.denom) / 1e9 }()
+    var time: Double {
+        let h = hostT
+        guard h != 0 else { return pos / sr }
+        let now = mach_absolute_time()
+        let dt = now > h ? min(0.05, Double(now - h) * Self.tick) : 0
+        var p = hostPos + hostV * dt * sr
+        if loopB > loopA, loopA >= 0, mode != .follow {
+            if hostV > 0, hostPos < loopB, p >= loopB { p -= loopB - loopA }
+            else if hostV < 0, hostPos >= loopA, p < loopA { p += loopB - loopA }
+        }
+        return max(0, min(Double(frames - 2), p)) / sr
+    }
     var duration: Double { Double(frames) / sr }
     var scratching: Bool { mode == .hold || mode == .follow }
 
@@ -126,7 +142,7 @@ final class DeckCore {
                 else { v = target; glideN = 0 }
                 mode = .spin
             case .seek(let s):
-                pos = max(0, min(Double(frames - 2), s * sr))
+                pos = max(0, min(Double(frames - 2), s * sr)); hostPos = pos
                 if mode != .play { mode = .play }
                 reachedEnd = false
             case .loop(let l):
@@ -267,5 +283,6 @@ final class DeckCore {
             outL[i] = l * gain
             outR[i] = r * gain
         }
+        hostPos = pos; hostV = v; hostT = mach_absolute_time()
     }
 }

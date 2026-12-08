@@ -115,6 +115,7 @@ struct TrackEditView: View {
             }
         }
         .preferredColorScheme(.dark)
+        .edgeBack { dismiss() }
         .onAppear {
             let m = lib.meta(track)
             title = m.title ?? track.title; artist = m.artist ?? ""; bpm = (m.bpm ?? track.bpm).map { fmtBpmPlain($0) } ?? ""
@@ -212,6 +213,7 @@ struct CoverAdjustView: View {
         .foregroundStyle(.white)
         .background(Theme.bg.ignoresSafeArea())
         .preferredColorScheme(.dark)
+        .edgeBack { done(nil) }
     }
 
     /// Carré de 800 px, cadré comme à l'écran
@@ -357,6 +359,7 @@ struct AddToPlaylistView: View {
         .foregroundStyle(.white)
         .background(Theme.bg.ignoresSafeArea())
         .preferredColorScheme(.dark)
+        .edgeBack { dismiss() }
     }
 }
 
@@ -408,6 +411,7 @@ struct SmartPlaylistView: View {
         .foregroundStyle(.white)
         .background(Theme.bg.ignoresSafeArea())
         .preferredColorScheme(.dark)
+        .edgeBack { dismiss() }
         .onAppear {
             if let p = existing, let r = p.smart {
                 name = p.name; rule = r
@@ -483,6 +487,7 @@ struct SettingsView: View {
         .foregroundStyle(.white)
         .background(Theme.bg.ignoresSafeArea())
         .preferredColorScheme(.dark)
+        .edgeBack { dismiss() }
         .sheet(isPresented: $disc) { DiscSettingsView().presentationDetents([.medium, .large]) }
         .sheet(isPresented: $addingFolder) { FolderPicker { u in addingFolder = false; if let u { lib.addRoot(u) } }.ignoresSafeArea() }
     }

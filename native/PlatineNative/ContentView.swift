@@ -78,10 +78,7 @@ struct ContentView: View {
             .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { v in
                 let dx = v.translation.width, dy = v.translation.height
                 guard abs(dx) > 70, abs(dx) > 2 * abs(dy) else { return }
-                if v.startLocation.x < 24 && dx > 0 {
-                    if tab == .dossiers && !folderPath.isEmpty { withAnimation(.easeOut(duration: 0.2)) { _ = folderPath.removeLast() } }
-                    return
-                }
+                if v.startLocation.x < 24 && dx > 0 { return }      // bord gauche : c'est le retour
                 let l = visibleTabs
                 guard let i = l.firstIndex(of: tab) else { return }
                 let j = dx < 0 ? i + 1 : i - 1
@@ -89,6 +86,7 @@ struct ContentView: View {
             })
             if deck.track != nil && !showPlayer { MiniPlayer(deck: deck) { showPlayer = true } }
         }
+        .edgeBack(tab == .dossiers && !folderPath.isEmpty, slideOut: false) { withAnimation(.easeOut(duration: 0.2)) { _ = folderPath.removeLast() } }
         .preferredColorScheme(.dark)
         .onAppear { lib.rescan() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in lib.rescan() }
@@ -585,6 +583,7 @@ struct CollectionView: View {
         .foregroundStyle(.white)
         .toolbar(.hidden, for: .navigationBar)
         .preferredColorScheme(.dark)
+        .edgeBack { dismiss() }
         .alert("Renommer la playlist", isPresented: $renaming) {
             TextField("Nom", text: $name)
             Button("Annuler", role: .cancel) {}
