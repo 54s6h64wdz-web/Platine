@@ -1140,7 +1140,7 @@ window.addEventListener('unhandledrejection', e => { const r = e.reason; dlog('E
   document.addEventListener('visibilitychange', () => { try { localStorage.setItem('platine.vis', document.visibilityState); } catch (e) {} });
 })();
 /* Numéro de build : à augmenter à chaque mise à jour (et le même dans sw.js) */
-const BUILD = { n: 99, version: '5.7.1', date: '03/12/2026' };
+const BUILD = { n: 100, version: '5.7.1', date: '03/12/2026' };
 dlog('info', `Démarrage build ${BUILD.n} · ${navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 120)} · écran ${screen.width}×${screen.height}`);
 /* =========================================================
    Platine — lecteur audio perso pour beatmakers (PWA)
@@ -1234,7 +1234,8 @@ function ago(ts) {
   const h = Math.round(m / 60); if (h < 24) return `il y a ${h} h`;
   return `il y a ${Math.round(h / 24)} j`;
 }
-const DESK = window.platineDesktop || null;     // présent seulement dans l'app Mac
+const DESK = window.platineDesktop || null;     // présent dans l'app Mac et dans l'app iPhone native
+const NATIVE_IOS = !!DESK && DESK.platform === 'ios';   // app iPhone (Xcode) : dossiers iCloud en accès direct
 async function audioBlob(t) {
   if (t.path && DESK) {
     try {
@@ -4801,7 +4802,7 @@ $('#folderInput').addEventListener('cancel', () => { slog('Sélecteur annulé');
 /* ---------- Version Mac (app Platine pour macOS) ----------
    Dans l'app Mac, les sons ne sont pas copiés : Platine lit directement
    les fichiers de tes dossiers. Les nouveaux sons sont repérés tout seuls. */
-const wideDesk = () => !!DESK && innerWidth >= 980;
+const wideDesk = () => !!DESK && !NATIVE_IOS && innerWidth >= 980;
 function deskFile(x) { return { name: x.rel.split('/').pop(), size: x.size, lastModified: x.mtime, webkitRelativePath: x.rel, path: x.path, cloud: !!x.cloud }; }
 let rescanWanted = new Set();
 async function syncDesktop(rootPath, { quiet = false } = {}) {
@@ -4833,8 +4834,10 @@ async function analyzeQueue() {
 }
 function deskPaths(ids) { return ids.map(byId).filter(t => t && t.path).map(t => t.path); }
 if (DESK) {
-  document.documentElement.classList.add('desktop');
+  if (NATIVE_IOS) document.documentElement.classList.add('native-ios'); else document.documentElement.classList.add('desktop');
   DESK.onChange(root => syncDesktop(root, { quiet: true }));
+}
+if (DESK && !NATIVE_IOS) {
   // fichiers glissés vers d'autres apps (Logic, WhatsApp, Mail, Finder…)
   // Glisser-déposer vers FL Studio, Logic, Finder… : lignes, projets, dossiers, titre de la platine, mini-lecteur
   const DRAG_SRC = '.row,.card[data-i],.frow,#pMeta,.mini-txt';
@@ -4955,7 +4958,7 @@ async function bpmQueue() {
 function dlogText() {
   let L = []; try { L = JSON.parse(localStorage.getItem(DLOG) || '[]'); } catch (e) {}
   const f = t => new Date(t).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
-  const head = [`Platine build ${BUILD.n} (v${BUILD.version}) — journal copié le ${f(Date.now())}`, navigator.userAgent, `${tracks.length} sons · écran ${screen.width}×${screen.height} · ${DESK ? 'app Mac' : 'iPhone/web'}`, ''];
+  const head = [`Platine build ${BUILD.n} (v${BUILD.version}) — journal copié le ${f(Date.now())}`, navigator.userAgent, `${tracks.length} sons · écran ${screen.width}×${screen.height} · ${NATIVE_IOS ? 'app iPhone native' : DESK ? 'app Mac' : 'iPhone/web'}`, ''];
   return head.concat(L.map(([t, k, m]) => `${f(t)}  [${k}] ${m}`)).join('\n');
 }
 function renderDlog() {
