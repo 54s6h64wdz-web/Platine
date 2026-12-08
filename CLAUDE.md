@@ -128,6 +128,10 @@ Code de référence de la V1 dans `index.html` : `analyzeLoop`, `buildLoopBuffer
     comme la V1 (loop = deux traits orange de 3 pt, mesures par-dessus les barres, début/fin du son,
     plus de teinte bleue à l'envers ni orange sur la zone muette) ; logo LOOP DISC redessiné comme
     la V1 (∞ penché, lettres étirées et penchées de 12°, reflet sur le petit disque).
+  - 3e retour : ∞ du logo aplati (×0,76) et centré sur les lettres (texte posé sur sa ligne de base
+    via `firstBaseline`) ; geste vers le bas plus tolérant : sens décidé dès 10 pt à ±45°, puis on suit
+    le doigt même s'il dévie ; ferme si > 110 pt, ou lancé à > 600 pt/s, sauf si le doigt remontait.
+    Sur le disque (où le scratch passe d'abord) : 1,8× plus vertical qu'horizontal et 120 pt (ou 70 pt vite).
 - Mounir relit l'historique pour retrouver d'anciennes demandes : les ajouter à la section
   « Demandes en dehors de la V1 » de la liste.
 

@@ -29,6 +29,7 @@ struct PlayerView: View {
     @State private var editingTrack = false
     @State private var discSettings = false
     @State private var dragDown: CGFloat = 0
+    @State private var downDir = 0                     // grand geste vers le bas : 0 pas décidé, 1 vers le bas, -1 autre sens
     @State private var waveMode = 0                    // geste sur la forme d'onde : 0 pas encore décidé, 1 défiler, 2 fermer (vers le bas)
     @State private var screenW: CGFloat = 390
     @Environment(\.verticalSizeClass) private var vClass
@@ -94,9 +95,16 @@ struct PlayerView: View {
         .scaleEffect(1 - min(max(0, dragDown), 400) / 4000)
         .offset(y: max(0, dragDown))
         .edgeBack { close() }
-        .gesture(DragGesture(minimumDistance: 30).onChanged { v in
-            if v.translation.height > abs(v.translation.width) * 1.5 && !disc.touching { dragDown = v.translation.height }
-        }.onEnded { v in endDragDown(v) })
+        // grand geste vers le bas : le sens est décidé dès 10 pt (vers le bas à ±45° près), puis on suit
+        // le doigt jusqu'au bout même s'il dévie (avant : il fallait rester bien droit, sinon ça « coinçait »)
+        .gesture(DragGesture(minimumDistance: 10).onChanged { v in
+            if disc.touching { return }
+            if downDir == 0 { downDir = isDownward(v) ? 1 : -1 }
+            if downDir == 1 { dragDown = max(0, v.translation.height) }
+        }.onEnded { v in
+            if downDir == 1 { endDragDown(v) }
+            downDir = 0
+        })
         .sheet(isPresented: $editing) {
             EditSheet(deck: deck, accent: a.play, accentFg: a.playFg)
                 .presentationDetents([.medium, .large])
@@ -114,9 +122,15 @@ struct PlayerView: View {
         .preferredColorScheme(.dark)
     }
 
-    /// fin du grand geste vers le bas : on ferme le lecteur s'il est allé assez loin
+    /// le premier mouvement part vers le bas (à ±45° près, comme les feuilles d'iOS)
+    private func isDownward(_ v: DragGesture.Value) -> Bool {
+        v.translation.height > 0 && v.translation.height >= abs(v.translation.width)
+    }
+    /// fin du grand geste vers le bas : on ferme si le doigt est allé assez loin (~1/7 de l'écran)
+    /// ou s'il a été lancé vers le bas (> 600 pt/s), sauf s'il remontait au moment de lâcher
     private func endDragDown(_ v: DragGesture.Value) {
-        if dragDown > 140 || v.predictedEndTranslation.height > 400 { close() }
+        let vy = v.velocity.height
+        if vy > -150 && (dragDown > 110 || vy > 600 || v.predictedEndTranslation.height > 260) { close() }
         withAnimation(.spring(duration: 0.3)) { dragDown = 0 }
     }
 
@@ -231,7 +245,7 @@ struct PlayerView: View {
         let tdx = v.location.x - disc.start.x, tdy = v.location.y - disc.start.y
         if !disc.swipe {
             let vel = Double(tdy) / max(1, (t - disc.t0) * 1000)      // pt par ms
-            if tdy > 2.2 * abs(tdx) && (tdy > 140 || (tdy > 90 && vel > 0.9)) {
+            if tdy > 1.8 * abs(tdx) && (tdy > 120 || (tdy > 70 && vel > 0.8)) {
                 disc.swipe = true
                 deck.scratchEnd(deck.isPlaying ? deck.signedSpeed : 0)   // le son repart normalement
             }
@@ -246,7 +260,8 @@ struct PlayerView: View {
     private func fingerEnded(_ v: DragGesture.Value) {
         if disc.swipe {
             disc.swipe = false; disc.touching = false; disc.lastTime = deck.time
-            if dragDown > 100 { close() }
+            let vy = v.velocity.height
+            if vy > -150 && (dragDown > 80 || vy > 600) { close() }
             withAnimation(.spring(duration: 0.3)) { dragDown = 0 }
             return
         }
@@ -278,8 +293,8 @@ struct PlayerView: View {
                         // vers le bas : c'est le geste pour fermer le lecteur, pas pour faire défiler le son
                         if waveMode == 0 {
                             let w = v.translation.width, h = v.translation.height
-                            guard hypot(w, h) > 8 else { return }
-                            waveMode = h > 1.5 * abs(w) ? 2 : 1
+                            guard hypot(w, h) > 10 else { return }
+                            waveMode = isDownward(v) ? 2 : 1
                         }
                         if waveMode == 2 { dragDown = max(0, v.translation.height); return }
                         let start = viewDrag?.start ?? (deck.dbCand ?? deck.time)

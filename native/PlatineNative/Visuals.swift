@@ -397,7 +397,8 @@ enum DiscPrint {
             inf.addCurve(to: CGPoint(x: -19, y: 0), control1: CGPoint(x: -6, y: -11), control2: CGPoint(x: -19, y: -11))
             inf.addCurve(to: .zero, control1: CGPoint(x: -19, y: 11), control2: CGPoint(x: -6, y: 11))
             inf.closeSubpath()
-            let skew = CGAffineTransform(a: 1, b: 0, c: CGFloat(tan(-12 * Double.pi / 180)), d: 1, tx: 124, ty: 41)
+            // aplati à la hauteur des lettres (×0,76) et centré sur elles : il se lit comme les deux O de LOOP
+            let skew = CGAffineTransform(scaleX: 1, y: 0.76).concatenating(CGAffineTransform(a: 1, b: 0, c: CGFloat(tan(-12 * Double.pi / 180)), d: 1, tx: 124, ty: 41.5))
             cx.stroke(inf.applying(skew), with: .color(col), style: StrokeStyle(lineWidth: 5.2, lineJoin: .round))
         }
         /// Texte étiré à une largeur donnée (comme textLength en SVG), posé sur sa ligne de base
@@ -408,7 +409,9 @@ enum DiscPrint {
             c.translateBy(x: x, y: y)
             if slant { c.concatenate(CGAffineTransform(a: 1, b: 0, c: CGFloat(tan(-12 * Double.pi / 180)), d: 1, tx: 0, ty: 0)) }   // italique penché comme le ∞
             c.scaleBy(x: width / w, y: 1)
-            c.draw(r, at: .zero, anchor: .bottomLeading)
+            // posé sur sa ligne de base (comme en SVG) et pas sur le bas de la boîte du texte
+            let box = r.measure(in: CGSize(width: 2000, height: 200))
+            c.draw(r, at: CGPoint(x: 0, y: -r.firstBaseline(in: box)), anchor: .topLeading)
         }
         /// Logo « LLL · LOOPED LAYERED LOUD »
         func lll(_ ctx: inout GraphicsContext, _ rect: CGRect, _ col: Color) {
