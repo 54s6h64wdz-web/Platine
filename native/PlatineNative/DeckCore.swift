@@ -193,7 +193,7 @@ final class DeckCore {
         let la = loopA, lb = loopB, hasLoop = lb > la && la >= 0
         let tail = tailF, cutFade = max(1.0, 0.004 * sr)
         if mode == .follow, latest - clk > 4 * D { clk = latest - D }   // trop de retard : on rattrape
-        let kMute = Float(1 - exp(-1 / (sr * 0.003)))
+        let muteStep = Float(1 / (sr * 0.006))        // fondu de 6 ms à la coupure et au retour du son (pas de clic)
 
         for i in 0..<n {
             let prev = pos
@@ -291,7 +291,7 @@ final class DeckCore {
             // anti-continu ~10 Hz
             let yl = l - hxL + 0.9986 * hyL; hxL = l; hyL = yl; l = yl
             let yr = r - hxR + 0.9986 * hyR; hxR = r; hyR = yr; r = yr
-            mg += ((muteMode == 0 ? 1 : 0) - mg) * kMute
+            if muteMode == 0 { if mg < 1 { mg = min(1, mg + muteStep) } } else if mg > 0 { mg = max(0, mg - muteStep) }
             outL[i] = l * gain * mg
             outR[i] = r * gain * mg
         }
