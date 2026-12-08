@@ -505,7 +505,7 @@ struct MuteButton: View {
                         .padding(1.5)
                 }
             }
-            Image(systemName: deck.mute == .off ? "speaker.wave.2.fill" : "speaker.slash.fill")
+            Image(systemName: "speaker.slash.fill")     // logo mute, toujours le même : la couleur dit l'état
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(held ? Theme.bg : deck.mute == .off ? .white.opacity(0.8) : Theme.accent)
         }
