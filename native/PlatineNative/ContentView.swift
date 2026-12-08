@@ -15,6 +15,9 @@ struct ContentView: View {
     @State private var showPlayer = false
     @State private var picking = false
     @State private var search = ""
+    @State private var searching = false               // barre de recherche ouverte (tirer l'écran vers le bas)
+    @State private var pulled = false
+    @FocusState private var searchFocus: Bool
     @AppStorage("platine.native.tab") private var tab: LibTab = .projets
     @AppStorage("platine.native.sort") private var sort: ProjSort = .recent
     @State private var folderPath: [String] = []
@@ -56,8 +59,10 @@ struct ContentView: View {
             LibraryAura().allowsHitTesting(false)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
+                    if searching { searchBar.padding(.top, 8).transition(.move(edge: .top).combined(with: .opacity)) }
                     header
                     if !lib.hasRoots { emptyState }
+                    else if searching && !Library.norm(search).isEmpty { searchResults }
                     else {
                         tabs.padding(.bottom, 10)
                         Group {
@@ -74,7 +79,12 @@ struct ContentView: View {
                 .padding(.horizontal, 20)
             }
             .scrollIndicators(.hidden)
-            .refreshable { lib.rescan() }
+            // tirer vers le bas en haut de la liste : la recherche s'ouvre, et la synchro se lance en fond
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, y in
+                if y < -64 && !pulled { pulled = true; openSearch() }
+                if y >= -4 { pulled = false }
+            }
+            .scrollDismissesKeyboard(.interactively)
             // balayer à gauche / à droite : onglet suivant / précédent ; depuis le bord gauche : retour
             .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { v in
                 let dx = v.translation.width, dy = v.translation.height
@@ -152,18 +162,66 @@ struct ContentView: View {
                     }
                 }
             }
-            if tab == .tous {
-                HStack {
-                    Image(systemName: "magnifyingglass").opacity(0.5)
-                    TextField("Rechercher un son, un dossier, un BPM…", text: $search)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+            if tab == .tous { sortPills($allSort) }
+        }
+        .foregroundStyle(.white)
+    }
+
+    // MARK: recherche (tirer l'écran vers le bas)
+    private func openSearch() {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        if !lib.scanning && lib.hasRoots { lib.rescan() }
+        guard !searching else { searchFocus = true; return }
+        withAnimation(.spring(duration: 0.3)) { searching = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { searchFocus = true }
+    }
+    private func closeSearch() {
+        searchFocus = false
+        withAnimation(.spring(duration: 0.3)) { searching = false; search = "" }
+    }
+    private var searchBar: some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").opacity(0.55)
+                TextField("Projet, son, dossier, BPM…", text: $search)
+                    .focused($searchFocus).submitLabel(.search)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                if !search.isEmpty {
+                    Button { search = "" } label: { Image(systemName: "xmark.circle.fill").opacity(0.5) }
                 }
-                .padding(.horizontal, 14).frame(height: 44)
-                .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
-                sortPills($allSort)
+            }
+            .padding(.horizontal, 14).frame(height: 44)
+            .background(Color.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 14))
+            Button("Annuler", action: closeSearch).font(.system(size: 16, weight: .medium)).foregroundStyle(Theme.lime)
+        }
+        .foregroundStyle(.white)
+    }
+    /// Résultats dans toute la bibliothèque : projets (nom ou une de leurs versions), puis sons
+    private var searchResults: some View {
+        let q = Library.norm(search)
+        let hit = { (t: Track) in Library.norm(t.title + " " + t.folder + " " + (fmtBpm(t.bpm) ?? "")).contains(q) }
+        let projs = sortedProjects.filter { Library.norm($0.name).contains(q) || $0.list.contains(where: hit) }
+        let sons = sorted(lib.tracks.filter(hit), allSort)
+        return LazyVStack(alignment: .leading, spacing: 2) {
+            if projs.isEmpty && sons.isEmpty {
+                Text("Rien ne correspond à « \(search) ».").font(.system(size: 15)).opacity(0.55).padding(.vertical, 24)
+            }
+            if !projs.isEmpty {
+                sectionTitle("Projets", projs.count)
+                ForEach(projs) { p in projectRow(p, in: projs) }
+            }
+            if !sons.isEmpty {
+                sectionTitle("Sons", sons.count).padding(.top, projs.isEmpty ? 0 : 14)
+                ForEach(sons) { t in
+                    TrackRow(t: t, sub: t.folder, current: deck.track == t, playing: deck.isPlaying, menu: menu(t)) { play(t, in: sons) }
+                }
             }
         }
         .foregroundStyle(.white)
+    }
+    private func sectionTitle(_ s: String, _ n: Int) -> some View {
+        Text("\(s) · \(n)").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white.opacity(0.5))
+            .padding(.bottom, 4)
     }
 
     private func sortPills(_ b: Binding<AllSort>) -> some View {
@@ -238,16 +296,17 @@ struct ContentView: View {
     private var projectsView: some View {
         let list = sortedProjects
         return LazyVStack(spacing: 2) {
-            ForEach(list) { p in
-                ProjectRow(p: p, current: deck.track.map { t in p.list.contains(t) } ?? false, playing: deck.isPlaying, menu: menu(p.main)) {
-                    let queue = list.map(\.main)
-                    if let t = deck.track, p.list.contains(t) { showPlayer = true; return }
-                    deck.load(p.main, in: queue, autoplay: true); showPlayer = true
-                } onPlay: {
-                    if let t = deck.track, p.list.contains(t) { deck.toggle() }
-                    else { deck.load(p.main, in: list.map(\.main), autoplay: true) }
-                }
-            }
+            ForEach(list) { p in projectRow(p, in: list) }
+        }
+    }
+    private func projectRow(_ p: Project, in list: [Project]) -> some View {
+        ProjectRow(p: p, current: deck.track.map { t in p.list.contains(t) } ?? false, playing: deck.isPlaying, menu: menu(p.main)) {
+            let queue = list.map(\.main)
+            if let t = deck.track, p.list.contains(t) { showPlayer = true; return }
+            deck.load(p.main, in: queue, autoplay: true); showPlayer = true
+        } onPlay: {
+            if let t = deck.track, p.list.contains(t) { deck.toggle() }
+            else { deck.load(p.main, in: list.map(\.main), autoplay: true) }
         }
     }
 
@@ -308,10 +367,7 @@ struct ContentView: View {
 
     // MARK: Tous
     private var allView: some View {
-        let q = Library.norm(search)
-        let list = sorted(q.isEmpty ? lib.tracks : lib.tracks.filter {
-            Library.norm($0.title + " " + $0.folder + " " + (fmtBpm($0.bpm) ?? "")).contains(q)
-        }, allSort)
+        let list = sorted(lib.tracks, allSort)
         return LazyVStack(spacing: 2) {
             Text("\(list.count) son\(list.count > 1 ? "s" : "")").font(.system(size: 13)).foregroundStyle(.white.opacity(0.45))
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 4)

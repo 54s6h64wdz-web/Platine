@@ -148,6 +148,11 @@ Code de référence de la V1 dans `index.html` : `analyzeLoop`, `buildLoopBuffer
     (`Track.bpmInherited`) : la détection auto se lance pour lui (affiché « ≈ ») ; le BPM des autres
     versions ne sert que si la détection est éteinte ou échoue. Les BPM hérités ne servent plus
     d'indice à `detectTempo`.
+  - Accueil : tirer vers le bas n'est plus un « tirer pour rafraîchir » (`.refreshable` retiré) :
+    au-delà de 64 pt (`onScrollGeometryChange`), une barre de recherche s'ouvre en haut avec le
+    clavier, et la synchro se lance en fond. Recherche dans toute la bibliothèque : « Projets »
+    (nom ou une de leurs versions) puis « Sons » (titre, dossier, BPM). Le champ de l'onglet Tous
+    est retiré (remplacé par celle-ci). Vérifié au simulateur (bibliothèque vide), pas les résultats.
 - Mounir relit l'historique pour retrouver d'anciennes demandes : les ajouter à la section
   « Demandes en dehors de la V1 » de la liste.
 
