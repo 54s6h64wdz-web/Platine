@@ -155,6 +155,8 @@ Code de référence de la V1 dans `index.html` : `analyzeLoop`, `buildLoopBuffer
     est retiré (remplacé par celle-ci). Vérifié au simulateur (bibliothèque vide), pas les résultats.
     Toucher n'importe où sous la barre range le clavier (`simultaneousGesture` de tap sur le contenu,
     hauteur mini = écran pour couvrir le vide) ; toucher la barre le fait revenir. Vérifié au simulateur.
+    Faire défiler la liste range aussi le clavier dès le début du geste (`onScrollPhaseChange` →
+    `.interacting`), sauf pendant le geste qui vient d'ouvrir la recherche (`pulled`). Vérifié au simulateur.
 - Mounir relit l'historique pour retrouver d'anciennes demandes : les ajouter à la section
   « Demandes en dehors de la V1 » de la liste.
 

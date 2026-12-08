@@ -93,7 +93,11 @@ struct ContentView: View {
                 if y < -64 && !pulled { pulled = true; openSearch() }
                 if y >= -4 { pulled = false }
             }
-            .scrollDismissesKeyboard(.interactively)
+            // parcourir les résultats : le clavier se range dès que le doigt fait défiler la liste
+            // (sauf pendant le geste qui vient d'ouvrir la recherche)
+            .onScrollPhaseChange { _, phase in
+                if phase == .interacting && searchFocus && !pulled { searchFocus = false }
+            }
             // balayer à gauche / à droite : onglet suivant / précédent ; depuis le bord gauche : retour
             .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { v in
                 let dx = v.translation.width, dy = v.translation.height
