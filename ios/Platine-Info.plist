@@ -7,6 +7,9 @@
 	<array>
 		<string>audio</string>
 	</array>
+	<!-- Écran 120 Hz (ProMotion) : animations plus fluides -->
+	<key>CADisableMinimumFrameDurationOnPhone</key>
+	<true/>
 	<key>CFBundleDisplayName</key>
 	<string>Platine</string>
 	<key>ITSAppUsesNonExemptEncryption</key>

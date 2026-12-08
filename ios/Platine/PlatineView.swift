@@ -33,8 +33,9 @@ final class PlatineViewController: UIViewController, WKScriptMessageHandlerWithR
 
         web = WKWebView(frame: view.bounds, configuration: cfg)
         web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        web.isOpaque = false
+        web.isOpaque = true                            // vue opaque : bien plus rapide à afficher
         web.backgroundColor = bg
+        web.underPageBackgroundColor = bg
         web.scrollView.backgroundColor = bg
         web.scrollView.contentInsetAdjustmentBehavior = .never
         web.scrollView.bounces = false

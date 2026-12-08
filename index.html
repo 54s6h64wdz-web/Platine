@@ -1140,7 +1140,7 @@ window.addEventListener('unhandledrejection', e => { const r = e.reason; dlog('E
   document.addEventListener('visibilitychange', () => { try { localStorage.setItem('platine.vis', document.visibilityState); } catch (e) {} });
 })();
 /* Numéro de build : à augmenter à chaque mise à jour (et le même dans sw.js) */
-const BUILD = { n: 100, version: '5.7.1', date: '03/12/2026' };
+const BUILD = { n: 101, version: '5.7.1', date: '03/12/2026' };
 dlog('info', `Démarrage build ${BUILD.n} · ${navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 120)} · écran ${screen.width}×${screen.height}`);
 /* =========================================================
    Platine — lecteur audio perso pour beatmakers (PWA)
@@ -4828,7 +4828,8 @@ async function analyzeQueue() {
       t.pending = false; await dbPut(t); n++;
       if (current === t) { renderPlayer(); applyGain(autoGain(t)); }
       if (Date.now() - last > 4000) { last = Date.now(); renderAll(); }
-      await sleep(5);
+      await sleep(NATIVE_IOS ? 250 : 5);
+      if (NATIVE_IOS) while (E.playing || E.scratching || document.hidden) await sleep(1000);   // iPhone : l'analyse attend que tu ne joues plus (évite les ralentissements)
     }
   } finally { anaBusy = false; if (n) renderAll(); }
 }
@@ -4988,7 +4989,7 @@ $('#folderInput').onchange = e => { const f = e.target.files; syncFolder(f).catc
 document.addEventListener('keydown', e => { if (e.code === 'Space' && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) { e.preventDefault(); togglePlay(); } });
 
 const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+const standalone = NATIVE_IOS || navigator.standalone || matchMedia('(display-mode: standalone)').matches;
 if (isIOS && !standalone && !localStorage.getItem('platine.tip')) $('#installTip').classList.remove('hidden');
 $('#installClose').onclick = () => { localStorage.setItem('platine.tip', '1'); $('#installTip').classList.add('hidden'); };
 
