@@ -334,7 +334,8 @@ struct PlayerView: View {
         let stepT = Double(step) * tPerPx
         let tickH: CGFloat = 9, wh = size.height - tickH - 2, wmid = wh / 2
         let L = deck.loopRange
-        var played = Path(), ahead = Path(), out = Path()
+        var played = Path(), ahead = Path(), out = Path(), silent = Path()
+        let MZ = deck.muteZone
         var k = Int(floor((t - Double(cx) * tPerPx) / stepT)) - 1
         while true {
             let t0 = Double(k) * stepT, t1 = t0 + stepT
@@ -350,13 +351,28 @@ struct PlayerView: View {
             let r = CGRect(x: x, y: wmid - bh / 2, width: bw, height: bh)
             let outLoop = L.map { t1 < $0.0 || t0 > $0.1 } ?? false
             let isPlayed = rev ? x >= cx : x + bw <= cx      // à l'envers : la partie jouée est à droite
-            if outLoop { out.addRoundedRect(in: r, cornerSize: CGSize(width: bw / 2, height: bw / 2)) }
+            if let z = MZ, t1 > z.0, t0 < z.1 { silent.addRoundedRect(in: r, cornerSize: CGSize(width: bw / 2, height: bw / 2)) }
+            else if outLoop { out.addRoundedRect(in: r, cornerSize: CGSize(width: bw / 2, height: bw / 2)) }
             else if isPlayed { played.addRoundedRect(in: r, cornerSize: CGSize(width: bw / 2, height: bw / 2)) }
             else { ahead.addRoundedRect(in: r, cornerSize: CGSize(width: bw / 2, height: bw / 2)) }
         }
         c.fill(out, with: .color(.white.opacity(0.26)))
         c.fill(ahead, with: .color(.white.opacity(0.62)))
         c.fill(played, with: .color(rev ? Theme.rev : .white))
+        // mute : la zone muette est éteinte, un trait orange montre où le son repart
+        if let z = MZ {
+            c.fill(silent, with: .color(.white.opacity(0.13)))
+            let x0 = z.0.isFinite ? max(0, cx + CGFloat(z.0 - t) * pxPerSec) : 0
+            let x1 = z.1.isFinite ? min(size.width, cx + CGFloat(z.1 - t) * pxPerSec) : size.width
+            if x1 > x0 { c.fill(Path(CGRect(x: x0, y: 0, width: x1 - x0, height: wh)), with: .color(Theme.accent.opacity(0.08))) }
+            if !deck.muteHeld {
+                let back = rev ? z.0 : z.1
+                let xb = cx + CGFloat(back - t) * pxPerSec
+                if xb >= 0 && xb <= size.width {
+                    c.fill(Path(CGRect(x: xb - 1, y: 0, width: 2, height: wh)), with: .color(Theme.accent))
+                }
+            }
+        }
         // boucle
         if let L = deck.loopRange {
             let x0 = cx + CGFloat(L.0 - t) * pxPerSec, x1 = cx + CGFloat(L.1 - t) * pxPerSec
@@ -476,7 +492,7 @@ struct PlayerView: View {
 struct MuteButton: View {
     @ObservedObject var deck: Deck
     var body: some View {
-        let held = deck.mute == .held
+        let held = deck.muteHeld
         ZStack {
             Circle().fill(held ? Theme.accent : .white.opacity(0.1))
             if case .timed = deck.mute {

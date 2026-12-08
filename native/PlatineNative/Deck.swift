@@ -74,7 +74,16 @@ final class Deck: ObservableObject {
     @Published var toast: String?
     @Published var analyzing = false
     /// Mute : un toucher coupe jusqu'à la mesure suivante, deux touchers rapides le tiennent
-    enum Mute: Equatable { case off, timed(from: Double, to: Double), held }
+    enum Mute: Equatable { case off, timed(from: Double, to: Double), held(from: Double) }
+    var muteHeld: Bool { if case .held = mute { return true }; return false }
+    /// Zone muette sur la forme d'onde (début, fin) en secondes ; fin = .infinity si le mute est tenu
+    var muteZone: (Double, Double)? {
+        switch mute {
+        case .off: return nil
+        case .timed(let a, let b): return core?.muteActive == true ? (min(a, b), max(a, b)) : nil
+        case .held(let a): return signedSpeed >= 0 ? (a, .infinity) : (-.infinity, a)
+        }
+    }
     @Published var mute: Mute = .off
     private var lastMuteTap: Date?
 
@@ -476,8 +485,8 @@ final class Deck: ObservableObject {
         let quick = lastMuteTap.map { now.timeIntervalSince($0) < 0.35 } ?? false
         lastMuteTap = now
         switch mute {
-        case .timed where quick:
-            mute = .held; c.mute(2); say("Mute tenu : touche encore pour remettre le son", 1.6)
+        case .timed(let a, _) where quick:
+            mute = .held(from: a); c.mute(2); say("Mute tenu : touche encore pour remettre le son", 1.6)
         case .held, .timed:
             mute = .off; c.mute(0)
         case .off:
