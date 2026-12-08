@@ -95,6 +95,8 @@ Code de référence de la V1 dans `index.html` : `analyzeLoop`, `buildLoopBuffer
 - Fil audio : pas d'allocation ni de libération ; les tampons appartiennent à `PCM`
   (gardés 2 s après une bascule).
 - Nouveaux champs de réglages : toujours optionnels (`Codable` lit les anciens réglages sans erreur).
+- Un geste attaché à une vue qu'on déplace avec `.offset` : mesurer en `coordinateSpace: .global`,
+  sinon la translation est faussée par le déplacement lui-même.
 - Fermer une feuille ou un plein écran après l'avoir fait glisser : `Transaction` avec
   `disablesAnimations`, sinon double animation (à droite puis vers le bas). Le lecteur a
   `.presentationBackground(.clear)` pour qu'on voie la bibliothèque derrière pendant le geste.
@@ -131,7 +133,13 @@ Code de référence de la V1 dans `index.html` : `analyzeLoop`, `buildLoopBuffer
   - 3e retour : ∞ du logo aplati (×0,76) et centré sur les lettres (texte posé sur sa ligne de base
     via `firstBaseline`) ; geste vers le bas plus tolérant : sens décidé dès 10 pt à ±45°, puis on suit
     le doigt même s'il dévie ; ferme si > 110 pt, ou lancé à > 600 pt/s, sauf si le doigt remontait.
-    Sur le disque (où le scratch passe d'abord) : 1,8× plus vertical qu'horizontal et 120 pt (ou 70 pt vite).
+  - 4e retour (« encore inconsistant ») : vraies causes trouvées. (1) Le disque et la forme d'onde
+    mesuraient le doigt dans le lecteur qui descend (repère local décalé par `.offset`) : le chemin
+    paraissait divisé par deux. Tout est maintenant mesuré en `.global`. (2) La rangée horizontale
+    des versions captait le glissement. Le geste général est maintenant un `simultaneousGesture`
+    (il laisse la main au disque, au défilement de la forme d'onde et au pincement).
+    Seuils actuels : sens décidé à 8 pt, « vers le bas » jusqu'à ~55° de la verticale ; ferme
+    dès 70 pt, ou > 350 pt/s, sauf si le doigt remonte. Disque : 1,5× vertical, 80 pt (45 pt vite).
 - Mounir relit l'historique pour retrouver d'anciennes demandes : les ajouter à la section
   « Demandes en dehors de la V1 » de la liste.
 

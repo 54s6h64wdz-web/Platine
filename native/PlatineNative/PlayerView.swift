@@ -95,10 +95,13 @@ struct PlayerView: View {
         .scaleEffect(1 - min(max(0, dragDown), 400) / 4000)
         .offset(y: max(0, dragDown))
         .edgeBack { close() }
-        // grand geste vers le bas : le sens est décidé dès 10 pt (vers le bas à ±45° près), puis on suit
-        // le doigt jusqu'au bout même s'il dévie (avant : il fallait rester bien droit, sinon ça « coinçait »)
-        .gesture(DragGesture(minimumDistance: 10).onChanged { v in
-            if disc.touching { return }
+        // grand geste vers le bas, partout sauf sur le disque (qui a le sien) : le sens est décidé dès 8 pt,
+        // puis on suit le doigt jusqu'au bout même s'il dévie.
+        // - « simultané » : il marche aussi en partant de la forme d'onde ou de la rangée des versions ;
+        // - mesuré dans l'écran (.global) et pas dans le lecteur qui descend, sinon le doigt semble
+        //   avoir fait moitié moins de chemin et ça « accroche ».
+        .simultaneousGesture(DragGesture(minimumDistance: 8, coordinateSpace: .global).onChanged { v in
+            if disc.touching || waveMode == 1 || pinchBase != nil { if downDir == 1 { dragDown = 0 }; downDir = -1; return }
             if downDir == 0 { downDir = isDownward(v) ? 1 : -1 }
             if downDir == 1 { dragDown = max(0, v.translation.height) }
         }.onEnded { v in
@@ -122,15 +125,15 @@ struct PlayerView: View {
         .preferredColorScheme(.dark)
     }
 
-    /// le premier mouvement part vers le bas (à ±45° près, comme les feuilles d'iOS)
+    /// le premier mouvement part vers le bas (jusqu'à ~55° de la verticale : un geste en biais compte)
     private func isDownward(_ v: DragGesture.Value) -> Bool {
-        v.translation.height > 0 && v.translation.height >= abs(v.translation.width)
+        v.translation.height > 0 && v.translation.height >= 0.7 * abs(v.translation.width)
     }
-    /// fin du grand geste vers le bas : on ferme si le doigt est allé assez loin (~1/7 de l'écran)
-    /// ou s'il a été lancé vers le bas (> 600 pt/s), sauf s'il remontait au moment de lâcher
+    /// fin du grand geste vers le bas : on ferme dès ~70 pt (1/12 de l'écran) ou sur un petit coup
+    /// vers le bas (> 350 pt/s), sauf si le doigt remontait au moment de lâcher
     private func endDragDown(_ v: DragGesture.Value) {
         let vy = v.velocity.height
-        if vy > -150 && (dragDown > 110 || vy > 600 || v.predictedEndTranslation.height > 260) { close() }
+        if vy > -100 && (dragDown > 70 || vy > 350 || v.predictedEndTranslation.height > 160) { close() }
         withAnimation(.spring(duration: 0.3)) { dragDown = 0 }
     }
 
@@ -197,7 +200,6 @@ struct PlayerView: View {
     private var discView: some View {
         GeometryReader { g in
             let d = floor(min(g.size.width, g.size.height))
-            let center = CGPoint(x: g.size.width / 2, y: g.size.height / 2)
             let img = printImage
             ZStack {
                 // parties fixes : images calculées une seule fois
@@ -216,8 +218,8 @@ struct PlayerView: View {
             .frame(width: g.size.width, height: g.size.height)
             .contentShape(Circle())
             .highPriorityGesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { v in fingerChanged(v, center: center) }
+                DragGesture(minimumDistance: 0, coordinateSpace: .global)
+                    .onChanged { v in let f = g.frame(in: .global); fingerChanged(v, center: CGPoint(x: f.midX, y: f.midY)) }
                     .onEnded { v in fingerEnded(v) }
             )
         }
@@ -245,12 +247,12 @@ struct PlayerView: View {
         let tdx = v.location.x - disc.start.x, tdy = v.location.y - disc.start.y
         if !disc.swipe {
             let vel = Double(tdy) / max(1, (t - disc.t0) * 1000)      // pt par ms
-            if tdy > 1.8 * abs(tdx) && (tdy > 120 || (tdy > 70 && vel > 0.8)) {
+            if tdy > 1.5 * abs(tdx) && (tdy > 80 || (tdy > 45 && vel > 0.6)) {
                 disc.swipe = true
                 deck.scratchEnd(deck.isPlaying ? deck.signedSpeed : 0)   // le son repart normalement
             }
         }
-        if disc.swipe { dragDown = max(0, tdy - 40); return }
+        if disc.swipe { dragDown = max(0, tdy - 30); return }
         var d = ang - disc.lastFinger
         if d > 180 { d -= 360 } else if d < -180 { d += 360 }
         disc.lastFinger = ang; disc.acc += d
@@ -261,7 +263,7 @@ struct PlayerView: View {
         if disc.swipe {
             disc.swipe = false; disc.touching = false; disc.lastTime = deck.time
             let vy = v.velocity.height
-            if vy > -150 && (dragDown > 80 || vy > 600) { close() }
+            if vy > -100 && (dragDown > 40 || vy > 350) { close() }
             withAnimation(.spring(duration: 0.3)) { dragDown = 0 }
             return
         }
@@ -296,7 +298,7 @@ struct PlayerView: View {
                             guard hypot(w, h) > 10 else { return }
                             waveMode = isDownward(v) ? 2 : 1
                         }
-                        if waveMode == 2 { dragDown = max(0, v.translation.height); return }
+                        if waveMode == 2 { return }          // vers le bas : géré par le geste général du lecteur
                         let start = viewDrag?.start ?? (deck.dbCand ?? deck.time)
                         let cur = max(0, min(deck.duration, start - Double(v.translation.width / g.size.width) * window))
                         viewDrag = (start, cur)
@@ -304,7 +306,7 @@ struct PlayerView: View {
                     }
                     .onEnded { v in
                         defer { waveMode = 0 }
-                        if waveMode == 2 { endDragDown(v); return }
+                        if waveMode == 2 { return }
                         if let d = viewDrag {
                             if deck.dbCand != nil { deck.previewDown(d.cur) } else { deck.seek(d.cur) }
                         }
