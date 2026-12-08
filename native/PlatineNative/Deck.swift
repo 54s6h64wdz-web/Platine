@@ -106,14 +106,16 @@ final class Deck: ObservableObject {
     var signedSpeed: Double { core?.speed ?? 1 }
     var duration: Double { pcm?.duration ?? (track?.duration ?? 0) }
     var scratching: Bool { core?.scratching ?? false }
-    /// BPM : tapé à la main, sinon lu dans le nom (ou les autres versions), sinon détecté
+    /// BPM : tapé à la main, sinon lu dans le nom du son, sinon détecté,
+    /// sinon (détection éteinte ou ratée) celui des autres versions du projet
     var bpm: Double? {
         if let b = s.bpm { return b }
-        if let b = track?.bpm { return b }
-        if prefs.autoBpm, let b = s.bpmAuto, b >= 40, b <= 250 { return b }
-        return nil
+        if let t = track, let b = t.bpm, !t.bpmInherited { return b }
+        if let b = detectedBpm { return b }
+        return track?.bpm
     }
-    var bpmIsAuto: Bool { s.bpm == nil && track?.bpm == nil && bpm != nil }
+    private var detectedBpm: Double? { prefs.autoBpm ? s.bpmAuto.flatMap { $0 >= 40 && $0 <= 250 ? $0 : nil } : nil }
+    var bpmIsAuto: Bool { s.bpm == nil && (track?.bpm == nil || track?.bpmInherited == true) && bpm != nil }
     var bar: Double? { bpm.map { 240 / $0 } }
     /// Grille des mesures : début (ramené avant 0) et durée d'une mesure
     var grid: (start: Double, bar: Double)? {
@@ -389,8 +391,9 @@ final class Deck: ObservableObject {
 
     /// Sons sans BPM : tempo détecté en fond (comme la V1, affiché « ≈ »)
     private func autoDetectTempo(_ t: Track, _ p: PCM) {
-        guard prefs.autoBpm, s.bpm == nil, t.bpm == nil, s.bpmAuto == nil else { return }
-        let lib = Library.shared.tracks.compactMap(\.bpm)
+        // aussi pour un son dont le BPM vient seulement des autres versions du projet
+        guard prefs.autoBpm, s.bpm == nil, t.bpm == nil || t.bpmInherited, s.bpmAuto == nil else { return }
+        let lib = Library.shared.tracks.filter { !$0.bpmInherited }.compactMap(\.bpm)
         analyzing = true
         DispatchQueue.global(qos: .utility).async {
             let b = Analysis.detectTempo(p, lib: lib)
@@ -626,7 +629,7 @@ final class Deck: ObservableObject {
     func detectTempoNow() {
         guard let p = pcm, let t = track else { return }
         say("Analyse du tempo…", 30)
-        let lib = Library.shared.tracks.compactMap(\.bpm)
+        let lib = Library.shared.tracks.filter { !$0.bpmInherited }.compactMap(\.bpm)
         analyzing = true
         DispatchQueue.global(qos: .userInitiated).async {
             let b = Analysis.detectTempo(p, lib: lib)

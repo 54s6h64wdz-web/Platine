@@ -1,7 +1,7 @@
 # Platine — passage de relais pour Claude Code
 
 Ce fichier est lu au début de chaque session. Il résume le projet, les règles de travail
-et où on en est (8 décembre 2026, 2e session). Mets-le à jour à la fin de chaque session.
+et où on en est (9 décembre 2026, 2e session). Mets-le à jour à la fin de chaque session.
 
 ## Avec qui tu travailles
 
@@ -140,6 +140,14 @@ Code de référence de la V1 dans `index.html` : `analyzeLoop`, `buildLoopBuffer
     (il laisse la main au disque, au défilement de la forme d'onde et au pincement).
     Seuils actuels : sens décidé à 8 pt, « vers le bas » jusqu'à ~55° de la verticale ; ferme
     dès 70 pt, ou > 350 pt/s, sauf si le doigt remonte. Disque : 1,5× vertical, 80 pt (45 pt vite).
+    → Mounir : « ça a l'air bon ».
+  - Version favorite : étoile au début de la rangée des versions du lecteur (la version jouée devient
+    celle qui se lance par défaut) + appui long sur une pastille de version. Toujours aussi dans Modifier.
+    L'identifiant d'un projet ne dépend plus de la favorite (`natural`), sinon l'ambiance changeait.
+  - BPM : un son sans BPM dans son nom ne prend plus d'office celui des autres versions
+    (`Track.bpmInherited`) : la détection auto se lance pour lui (affiché « ≈ ») ; le BPM des autres
+    versions ne sert que si la détection est éteinte ou échoue. Les BPM hérités ne servent plus
+    d'indice à `detectTempo`.
 - Mounir relit l'historique pour retrouver d'anciennes demandes : les ajouter à la section
   « Demandes en dehors de la V1 » de la liste.
 

@@ -171,12 +171,31 @@ struct PlayerView: View {
                 ScrollViewReader { sp in
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 6) {
-                            Text("Versions").font(.system(size: 12, weight: .semibold)).opacity(0.6)
+                            // étoile : la version jouée devient la favorite (celle qui se lance par défaut)
+                            let fav = deck.track == p.main
+                            Button {
+                                guard let t = deck.track, !fav else { return }
+                                lib.setMain(t)
+                                deck.say("« \(p.label(t)) » se lance par défaut")
+                            } label: {
+                                Image(systemName: fav ? "star.fill" : "star").font(.system(size: 15, weight: .semibold))
+                                    .frame(width: 32, height: 30)
+                                    .foregroundStyle(fav ? Theme.lime : .white.opacity(0.75))
+                                    .background(.white.opacity(fav ? 0 : 0.08), in: Capsule())
+                            }
+                            .accessibilityLabel(fav ? "Version favorite" : "Faire de cette version la favorite")
                             ForEach(p.list) { t in
                                 Button { deck.switchVersion(t) } label: {
                                     Chip(text: (t == p.main ? "★ " : "") + p.label(t), on: t == deck.track)
                                 }
                                 .id(t.id)
+                                .contextMenu {
+                                    if t != p.main {
+                                        Button { lib.setMain(t); deck.say("« \(p.label(t)) » se lance par défaut") } label: {
+                                            Label("Version favorite (se lance par défaut)", systemImage: "star")
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

@@ -15,6 +15,7 @@ struct Track: Identifiable, Hashable {
     var key: String?
     var duration: Double?
     var cloud = false       // pas encore téléchargé d'iCloud
+    var bpmInherited = false // BPM pris aux autres versions (pas dans son nom) : la détection auto passe avant
     static func == (a: Track, b: Track) -> Bool { a.id == b.id }
     func hash(into h: inout Hasher) { h.combine(id) }
 }
@@ -290,13 +291,14 @@ final class Library: ObservableObject {
             var cnt: [Double: Int] = [:]
             for t in list { if let b = t.bpm { cnt[b, default: 0] += 1 } }
             let dom = cnt.max { $0.value < $1.value || ($0.value == $1.value && abs($0.key - 120) > abs($1.key - 120)) }?.key
-            // version principale : étoile, sinon BPM dominant et nom le plus court
-            let main = list.first(where: { starred.contains($0.id) }) ?? list.sorted {
+            // version principale : étoile (favorite), sinon BPM dominant et nom le plus court
+            let natural = list.sorted {
                 let a = ($0.bpm != nil && $0.bpm == dom) ? 1 : 0, b = ($1.bpm != nil && $1.bpm == dom) ? 1 : 0
                 return a != b ? a > b : $0.title.count < $1.title.count
             }[0]
-            if let d = dom { for j in list.indices where list[j].bpm == nil { list[j].bpm = d } }
-            for t in list { if let i = idx.first(where: { out[$0].id == t.id }) { out[i].bpm = t.bpm } }
+            let main = list.first(where: { starred.contains($0.id) }) ?? natural
+            if let d = dom { for j in list.indices where list[j].bpm == nil { list[j].bpm = d; list[j].bpmInherited = true } }
+            for t in list { if let i = idx.first(where: { out[$0].id == t.id }) { out[i].bpm = t.bpm; out[i].bpmInherited = t.bpmInherited } }
             let base = list.map { Names.vKey($0.title) }.filter { !$0.isEmpty }.min { $0.count < $1.count } ?? ""
             var name = ""
             if let pn = list.compactMap({ metas[$0.id]?.project }).first(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) {
@@ -312,7 +314,7 @@ final class Library: ObservableObject {
                 name = Names.cleanName(Names.workTitle(main.title))
             }
             let mainT = list.first { $0.id == main.id } ?? main
-            let p = Project(id: main.id, name: name, base: base, list: list, main: mainT,
+            let p = Project(id: natural.id, name: name, base: base, list: list, main: mainT,
                             date: list.map(\.modified).max() ?? .distantPast, bpm: mainT.bpm)
             projects.append(p)
         }
