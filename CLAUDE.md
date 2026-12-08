@@ -1,0 +1,119 @@
+# Platine — passage de relais pour Claude Code
+
+Ce fichier est lu au début de chaque session. Il résume le projet, les règles de travail
+et où on en est (8 décembre 2026). Mets-le à jour à la fin de chaque session.
+
+## Avec qui tu travailles
+
+- Mounir (« genetic » à la SACEM), beatmaker sous FL Studio, conseiller chez Orange. Il n'est pas
+  développeur : il comprend la structure, mais pas le code.
+- Réponds **en français**, simplement, étape par étape. Quand il doit agir (Xcode, réglages), dis
+  exactement où cliquer.
+- Il teste sur son iPhone (« iMounir Air ») et envoie des captures. Ses retours sont courts :
+  reformule ce que tu as compris si c'est ambigu, sinon fais.
+- **Ne jamais écraser le travail d'avant** : la PWA reste disponible à côté de l'app native.
+
+## Les quatre versions de Platine
+
+| Version | Où | État |
+| --- | --- | --- |
+| PWA (V1, la référence) | ce dépôt, racine : `index.html`, `sw.js`, `scratch-worklet.js` ; en ligne sur https://54s6h64wdz-web.github.io/Platine/ | Build 101 (5.7.1), stable |
+| App Mac (Electron) | `mac/` ; `.dmg` dans la release `mac` du dépôt | 1.2.3 |
+| App iOS hybride (la PWA dans une WKWebView) | `ios/` ; projet Xcode `~/iOS App Dev/Platine` | Mise de côté |
+| **Platine N (iOS natif, SwiftUI)** | projet Xcode `~/iOS App Dev/PlatineNative` ; copie de sauvegarde dans `native/` | **En cours** |
+
+Dépôt GitHub : `54s6h64wdz-web/Platine`. On pousse directement sur `main`.
+
+### Règles de publication
+
+- **PWA** : à chaque changement, monter ensemble `BUILD` dans `index.html`, `CACHE` dans `sw.js`
+  et `version.json` (même numéro de build).
+- **App Mac** : version dans `mac/preload.js` et `mac/package.json`.
+- **Platine N** : le vrai projet est `~/iOS App Dev/PlatineNative`. Après chaque série de changements,
+  recopier les sources dans `native/` du dépôt, puis commit et push. Messages de commit en français,
+  qui disent ce qui change pour Mounir.
+
+## Platine N : installer sur l'iPhone
+
+- Compte Apple gratuit : l'app expire au bout de 7 jours, il faut la réinstaller depuis Xcode.
+- Le projet utilise des dossiers synchronisés : un fichier `.swift` ajouté dans `PlatineNative/`
+  est compilé tout seul, sans toucher au projet.
+- La compilation en Debug est en `-O` (réglage `SWIFT_OPTIMIZATION_LEVEL`) pour que le son et
+  l'interface soient fluides depuis Xcode.
+- En ligne de commande (à vérifier à la première session, la signature passe par le compte Apple
+  enregistré dans Xcode) :
+  ```
+  cd ~/iOS\ App\ Dev/PlatineNative
+  xcodebuild -project PlatineNative.xcodeproj -scheme PlatineNative -destination 'platform=iOS,name=iMounir Air' -allowProvisioningUpdates build
+  xcrun devicectl list devices
+  xcrun devicectl device install app --device <id> <chemin du .app dans DerivedData>
+  ```
+  Si la signature échoue, demander à Mounir d'appuyer sur ▶ dans Xcode (appareil « iMounir Air »).
+- Pour vérifier sans iPhone : simulateur « iPhone Air (27.2) ».
+
+## Platine N : les fichiers
+
+| Fichier | Rôle |
+| --- | --- |
+| `DeckCore.swift` | Moteur audio temps réel (fil audio) : lecture à toute vitesse avant/arrière, scratch qui suit le doigt (même lissage que `scratch-worklet.js`), plateau lourd, tape stop, boucle avec queue de reverb recollée, bascule de version en fondu de 12 ms, mute calé sur la mesure, position lissée pour l'écran. Reçoit des messages (boîte aux lettres + verrou) ; ne libère jamais de mémoire. |
+| `Deck.swift` | La platine : décodage, mémoire des versions décodées d'avance (650 Mo max), réglages par son (`TrackSettings`), loop (A/B, downbeat en deux temps, mesures), BPM (nom, manuel, détecté), gain/normalisation, mute, écran verrouillé. |
+| `Analysis.swift` | Portage de la V1 : enveloppe, `analyzeLoop` (downbeat + mesures en multiple de 4), longueur de queue, `detectTempo` (flux spectral, FFT Accelerate). |
+| `Library.swift` | Dossiers iCloud (signets), scan, pochettes, regroupement en projets/versions, infos modifiées (`TrackMeta`), étoile, playlists (+ intelligentes), écriture de « Nom du projet.jpg ». |
+| `Names.swift` | Lecture des noms de fichiers (BPM, tonalité, « Artiste - Titre », versions). |
+| `PlayerView.swift` | Lecteur : disque (images en cache, seule l'impression tourne), forme d'onde, A · Downbeat · temps · B, transport, mute, feuille Edit (Vitesse/Volume/Loop), réglages de la platine. |
+| `ContentView.swift` | Bibliothèque : Projets / Dossiers / Tous / Playlists, tris, menu « … », vue playlist, mini-lecteur. |
+| `Edit.swift` | Modifier un son, ajuster la pochette sur le disque, recherche d'images Openverse, ajout à une playlist, playlist intelligente, Paramètres. |
+| `Visuals.swift` | Ambiances Thermique / Chrome / pochette, grain, disque (base, reflets, ombre), impression du CD (textes en arc, logos L∞P DISC et LLL). |
+| `Theme.swift` | Couleurs, polices, petits composants, geste « retour par le bord gauche » (`edgeBack`). |
+| `Prefs.swift` | Paramètres de l'app et de la platine. |
+| `Monitor.swift` | Moniteur : images/s, processeur, mémoire. |
+
+Code de référence de la V1 dans `index.html` : `analyzeLoop`, `buildLoopBuffer`, `detectTempo`,
+`onsetStrength`, `markAB`, `setDbMode`, `drawWave` (barres sur grille de temps), `DISC_UI`
+(réglages platine), `backTarget` (retour bord gauche), gestes du disque (grand geste vers le bas).
+
+## Pièges déjà rencontrés
+
+- Un `Canvas` dans un `TimelineView` ne se redessine que si sa closure capture une valeur qui
+  change (passer le temps en paramètre).
+- Pas d'animation implicite `repeatForever` sur un bouton : elle entraîne aussi sa position.
+  Utiliser un `TimelineView` pour faire tourner une icône.
+- `clipShape` coupe le fond au ras des zones sûres (bandes noires) : utiliser
+  `.mask { … .ignoresSafeArea() }`.
+- Forme d'onde : barres posées sur une grille de temps fixe, hauteur = crête de la tranche,
+  sinon elle « vibre ».
+- Fil audio : pas d'allocation ni de libération ; les tampons appartiennent à `PCM`
+  (gardés 2 s après une bascule).
+- Nouveaux champs de réglages : toujours optionnels (`Codable` lit les anciens réglages sans erreur).
+- Un mute ou un seek pendant que le moteur dort : appeler `wake()` (le moteur se met en veille
+  après 30 s sans lecture).
+
+## Où on en est
+
+- Liste complète des fonctions de la V1 et état dans Platine N (Mounir la tient à jour) :
+  https://claude.ai/artifact/95ftGYaXm1ifsDfSiyZWyn — 76 portées, 2 partielles, 6 inutiles sur iPhone.
+- Tout ce qui a été porté le 8 décembre compile et s'installe, mais **reste à tester sur l'iPhone**,
+  surtout : loop (A, B, Downbeat, queue recollée, 4 mesures), physique du disque et ses réglages,
+  détection du tempo, pochettes (choisir, chercher, ajuster, fichier dans iCloud), playlists,
+  Modifier, Paramètres, gestes (bord gauche, grand geste vers le bas sur le disque), mute.
+- Dernières demandes faites : bouton mute (un toucher = coupé jusqu'à la mesure suivante avec
+  anneau qui se vide, double toucher = tenu, fondu de 6 ms, zone muette visible sur la forme
+  d'onde, logo haut-parleur barré).
+- Mounir relit l'historique pour retrouver d'anciennes demandes : les ajouter à la section
+  « Demandes en dehors de la V1 » de la liste.
+
+### Reste à faire
+
+1. Police Unbounded (titres) : l'ajouter à l'app (fichier de police + Info.plist) ; Inter est
+   déjà dans `fonts/` (en .woff, à convertir en .ttf/.otf pour iOS).
+2. Bandeau d'attente pendant la synchro (comme la V1).
+3. Vérifier la fluidité : le moniteur doit afficher ~120 i/s pendant la lecture ; sinon
+   alléger l'ambiance animée (`AuraBackground`, 60 i/s en `drawingGroup`).
+4. Plus tard : version Mac native, disques et ambiances en plus, dons et achats cosmétiques
+   (compte développeur payant), faire tester à des beatmakers (Richie Beats).
+
+## Ailleurs
+
+- Notion : page « Platine — vers l'app native » (feuille de route, modèle économique,
+  idées cosmétiques, questions ouvertes, sponsors).
+- Icône : `native/gen_icon.py` génère `AppIcon-1024.png` (CD centré).
