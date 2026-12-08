@@ -165,4 +165,6 @@ Code de référence de la V1 dans `index.html` : `analyzeLoop`, `buildLoopBuffer
 
 - Notion : page « Platine — vers l'app native » (feuille de route, modèle économique,
   idées cosmétiques, questions ouvertes, sponsors).
-- Icône : `native/gen_icon.py` génère `AppIcon-1024.png` (CD centré).
+- Icône : depuis le 9 déc., c'est l'image fournie par Mounir (CD avec un grand ∞ noir sur fond
+  aura), copiée telle quelle dans `AppIcon-1024.png` (1024 px, sans transparence). L'ancienne
+  (CD centré) se régénère avec `native/gen_icon.py` et reste dans l'historique Git.
