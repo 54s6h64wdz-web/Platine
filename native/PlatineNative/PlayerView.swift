@@ -89,7 +89,7 @@ struct PlayerView: View {
         .animation(.easeOut(duration: 0.2), value: deck.toast)
         .foregroundStyle(.white)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { screenW = $0 }
-        .clipShape(RoundedRectangle(cornerRadius: min(34, max(0, dragDown) / 4)))
+        .mask { RoundedRectangle(cornerRadius: min(34, max(0, dragDown) / 4)).ignoresSafeArea() }
         .scaleEffect(1 - min(max(0, dragDown), 400) / 4000)
         .offset(y: max(0, dragDown))
         .edgeBack { close() }
@@ -458,13 +458,7 @@ struct PlayerView: View {
                     .foregroundStyle(deck.repeatMode == .off ? .white.opacity(0.6) : Theme.lime)
                     .background(.white.opacity(0.1), in: Circle())
             }
-            Button { deck.muted.toggle() } label: {
-                Image(systemName: deck.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                    .font(.system(size: 16, weight: .semibold))
-                    .frame(width: 44, height: 44)
-                    .foregroundStyle(deck.muted ? Theme.bg : .white.opacity(0.8))
-                    .background(deck.muted ? Theme.accent : .white.opacity(0.1), in: Circle())
-            }
+            Button { deck.muteTap() } label: { MuteButton(deck: deck) }
             Spacer()
             Button { editing = true } label: {
                 HStack(spacing: 8) { Image(systemName: "slider.horizontal.3"); Text("Edit") }
@@ -474,6 +468,33 @@ struct PlayerView: View {
             }
         }
         .sheet(isPresented: $addingToPlaylist) { if let t = deck.track { AddToPlaylistView(tracks: [t]) } }
+    }
+}
+
+/// Bouton mute : un toucher = coupé jusqu'à la mesure suivante (anneau qui se vide jusqu'au retour du son),
+/// deux touchers rapides = mute tenu (bouton plein)
+struct MuteButton: View {
+    @ObservedObject var deck: Deck
+    var body: some View {
+        let held = deck.mute == .held
+        ZStack {
+            Circle().fill(held ? Theme.accent : .white.opacity(0.1))
+            if case .timed = deck.mute {
+                Circle().fill(Theme.accent.opacity(0.18))
+                TimelineView(.animation) { _ in
+                    let p = deck.muteProgress ?? 1
+                    Circle().trim(from: 0, to: 1 - p)
+                        .stroke(Theme.accent, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                        .padding(1.5)
+                }
+            }
+            Image(systemName: deck.mute == .off ? "speaker.wave.2.fill" : "speaker.slash.fill")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(held ? Theme.bg : deck.mute == .off ? .white.opacity(0.8) : Theme.accent)
+        }
+        .frame(width: 44, height: 44)
+        .animation(.easeOut(duration: 0.15), value: deck.mute)
     }
 }
 

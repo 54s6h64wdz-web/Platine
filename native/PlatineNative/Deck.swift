@@ -73,7 +73,10 @@ final class Deck: ObservableObject {
     @Published var dbCand: Double?               // downbeat en cours de choix
     @Published var toast: String?
     @Published var analyzing = false
-    @Published var muted = false { didSet { apply() } }   // bouton mute : le son continue, sans sortie
+    /// Mute : un toucher coupe jusqu'à la mesure suivante, deux touchers rapides le tiennent
+    enum Mute: Equatable { case off, timed(from: Double, to: Double), held }
+    @Published var mute: Mute = .off
+    private var lastMuteTap: Date?
 
     private var quiet = false
     private var loadID = 0
@@ -176,7 +179,7 @@ final class Deck: ObservableObject {
             c.speed = s.reverse ? -r : r
             pitch.bypass = true
         }
-        c.gain = muted ? 0 : Float(pow(10, gainDb / 20))
+        c.gain = Float(pow(10, gainDb / 20))
         c.cfg = prefs.disc
         c.setLoop(coreLoop(c.sr))
     }
@@ -332,6 +335,7 @@ final class Deck: ObservableObject {
 
     /// Envoie le son au moteur : bascule en fondu si possible, sinon nouveau moteur
     private func present(_ p: PCM, autoplay: Bool?, map: Map) {
+        if case .timed = mute { mute = .off; core?.mute(0) }
         let old = pcm
         if let o = old, o !== p { retired.append((o, Date())) }
         pcm = p
@@ -463,6 +467,38 @@ final class Deck: ObservableObject {
         var j = i + d
         if !queue.indices.contains(j) { guard repeatMode == .all, !queue.isEmpty else { return }; j = (j + queue.count) % queue.count }
         load(queue[j], in: queue, autoplay: true)
+    }
+
+    // MARK: mute
+    func muteTap() {
+        guard let c = core else { return }
+        let now = Date()
+        let quick = lastMuteTap.map { now.timeIntervalSince($0) < 0.35 } ?? false
+        lastMuteTap = now
+        switch mute {
+        case .timed where quick:
+            mute = .held; c.mute(2); say("Mute tenu : touche encore pour remettre le son", 1.6)
+        case .held, .timed:
+            mute = .off; c.mute(0)
+        case .off:
+            let t = time, fwd = signedSpeed >= 0
+            var target: Double
+            if let g = grid {
+                let k = (t - g.start) / g.bar
+                target = g.start + (fwd ? floor(k + 1e-6) + 1 : ceil(k - 1e-6) - 1) * g.bar
+                if abs(target - t) < 0.05 { target += fwd ? g.bar : -g.bar }
+            } else { target = t + (fwd ? 2 : -2) }
+            mute = .timed(from: t, to: target)
+            wake()
+            c.mute(1, until: target * c.sr)
+        }
+    }
+    /// Avancement du mute minuté (0 → 1), nil quand il est fini
+    var muteProgress: Double? {
+        guard case .timed(let a, let b) = mute else { return nil }
+        guard core?.muteActive == true else { return nil }
+        let t = time
+        return max(0, min(1, (t - a) / (b - a)))
     }
 
     // MARK: vitesse et volume
@@ -615,6 +651,7 @@ final class Deck: ObservableObject {
             else { isPlaying = false; updateNowPlaying() }
         }
         if isPlaying != c.playing { isPlaying = c.playing }
+        if case .timed = mute, !c.muteActive { mute = .off }
     }
 
     // MARK: écran verrouillé / AirPods

@@ -48,7 +48,7 @@ final class DeckCore {
     struct Loop { var a: Double = -1, b: Double = -1, tail: Int = 0 }
 
     // Boîte aux lettres : messages de l'interface, lus au début de chaque bloc audio
-    private enum Msg { case hold, points([(Double, Double)]), release(Double), seek(Double), loop(Loop), swap(Swap) }
+    private enum Msg { case hold, points([(Double, Double)]), release(Double), seek(Double), loop(Loop), swap(Swap), mute(Int, Double) }
     private let lock: UnsafeMutablePointer<os_unfair_lock>
     private var inbox: [Msg] = []
     private var work: [Msg] = []
@@ -88,6 +88,11 @@ final class DeckCore {
     func seek(_ seconds: Double) { post(.seek(seconds)) }
     func setLoop(_ l: Loop) { post(.loop(l)) }
     func swap(_ w: Swap) { post(.swap(w)) }
+    /// Mute : 0 = coupé, 1 = jusqu'à la position `until` (échantillons, mesure suivante), 2 = tenu
+    func mute(_ mode: Int, until: Double = 0) { post(.mute(mode, until)) }
+    /// Le mute est-il encore actif (lu par l'interface)
+    var muteActive: Bool { muteMode != 0 }
+    private var muteMode = 0, muteTarget = 0.0, mg: Float = 1
 
     // Instant de la fin du dernier bloc audio : entre deux blocs (~10 ms), l'écran extrapole
     // la position pour que le disque et la forme d'onde avancent sans à-coups à 120 images/s
@@ -147,6 +152,8 @@ final class DeckCore {
                 reachedEnd = false
             case .loop(let l):
                 loopA = l.a; loopB = l.b; tailF = l.tail
+            case .mute(let m, let u):
+                muteMode = m; muteTarget = u
             case .swap(let w):
                 oL = L; oR = R; oFrames = frames; oPos = pos; fadeN = fadeLen
                 let inside = loopB > loopA && loopA >= 0 && pos >= loopA && pos <= loopB
@@ -186,6 +193,7 @@ final class DeckCore {
         let la = loopA, lb = loopB, hasLoop = lb > la && la >= 0
         let tail = tailF, cutFade = max(1.0, 0.004 * sr)
         if mode == .follow, latest - clk > 4 * D { clk = latest - D }   // trop de retard : on rattrape
+        let kMute = Float(1 - exp(-1 / (sr * 0.003)))
 
         for i in 0..<n {
             let prev = pos
@@ -232,10 +240,13 @@ final class DeckCore {
                 pos += v
             }
             // boucle : on ne saute que si on la traverse (placé après la boucle, le son continue)
+            var wrapped = false
             if hasLoop && mode != .follow {
-                if v > 0, prev < lb, pos >= lb { pos -= (lb - la) }
-                else if v < 0, prev >= la, pos < la { pos += (lb - la) }
+                if v > 0, prev < lb, pos >= lb { pos -= (lb - la); wrapped = true }
+                else if v < 0, prev >= la, pos < la { pos += (lb - la); wrapped = true }
             }
+            // mute jusqu'à la mesure suivante (ou retour au début de la boucle)
+            if muteMode == 1 && (wrapped || (v >= 0 ? pos >= muteTarget : pos <= muteTarget)) { muteMode = 0 }
             if pos < 0 { pos = 0; if mode != .follow { v = 0 } }
             if pos > last {
                 pos = last
@@ -280,8 +291,9 @@ final class DeckCore {
             // anti-continu ~10 Hz
             let yl = l - hxL + 0.9986 * hyL; hxL = l; hyL = yl; l = yl
             let yr = r - hxR + 0.9986 * hyR; hxR = r; hyR = yr; r = yr
-            outL[i] = l * gain
-            outR[i] = r * gain
+            mg += ((muteMode == 0 ? 1 : 0) - mg) * kMute
+            outL[i] = l * gain * mg
+            outR[i] = r * gain * mg
         }
         hostPos = pos; hostV = v; hostT = mach_absolute_time()
     }
