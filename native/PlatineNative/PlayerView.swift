@@ -20,7 +20,8 @@ struct PlayerView: View {
     var close: () -> Void
     @State private var disc = DiscState()
     @State private var viewDrag: (start: Double, cur: Double)?
-    @State private var window: Double = 8              // secondes visibles sur la forme d'onde
+    @State private var zoom = ZoomState()              // secondes visibles sur la forme d'onde (zoom animé)
+    private var window: Double { zoom.shown }
     @State private var pinchBase: Double?
     @State private var editing = false
     @State private var editingTrack = false
@@ -242,7 +243,8 @@ struct PlayerView: View {
                     let now = ctx.date
                     let t = deck.time
                     let center = viewDrag?.cur ?? deck.dbCand ?? t
-                    Canvas { c, size in _ = now; drawWave(c, size, center: center, play: t) }
+                    let w = zoom.step(now.timeIntervalSinceReferenceDate)
+                    Canvas { c, size in drawWave(c, size, center: center, play: t, window: w) }
                 }
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 2)
@@ -260,20 +262,22 @@ struct PlayerView: View {
                     })
                 .simultaneousGesture(MagnifyGesture()
                     .onChanged { v in
-                        let b = pinchBase ?? window
+                        let b = pinchBase ?? zoom.shown
                         pinchBase = b
-                        window = max(1, min(64, b / Double(v.magnification)))
+                        zoom.set(b / Double(v.magnification), max: maxWindow)
                     }
                     .onEnded { _ in pinchBase = nil })
                 HStack(spacing: 14) {
-                    Button { withAnimation(.easeOut(duration: 0.2)) { window = min(64, window * 2) } } label: { Text("−").font(.system(size: 18, weight: .semibold)) }
-                    Button { withAnimation(.easeOut(duration: 0.2)) { window = max(1, window / 2) } } label: { Text("+").font(.system(size: 18, weight: .semibold)) }
+                    Button { zoom.by(2, max: maxWindow) } label: { Text("−").font(.system(size: 18, weight: .semibold)) }
+                    Button { zoom.by(0.5, max: maxWindow) } label: { Text("+").font(.system(size: 18, weight: .semibold)) }
                 }
                 .foregroundStyle(.white.opacity(0.55)).offset(y: -26)
             }
         }
     }
-    private func drawWave(_ c: GraphicsContext, _ size: CGSize, center t: Double, play: Double) {
+    /// Zoom max : tout le son (+10 %), au moins 4 s
+    private var maxWindow: Double { max(4, deck.duration * 1.1) }
+    private func drawWave(_ c: GraphicsContext, _ size: CGSize, center t: Double, play: Double, window: Double) {
         let peaks = deck.peaks, dur = deck.duration
         guard !peaks.isEmpty, dur > 0 else { return }
         let cx = size.width / 2
@@ -441,6 +445,21 @@ struct PlayerView: View {
             }
         }
         .sheet(isPresented: $addingToPlaylist) { if let t = deck.track { AddToPlaylistView(tracks: [t]) } }
+    }
+}
+
+/// Zoom de la forme d'onde : la fenêtre affichée rejoint la fenêtre visée en douceur (comme la V1)
+final class ZoomState {
+    var shown: Double = 8, target: Double = 8
+    private var last: Double = 0
+    func by(_ f: Double, max hi: Double) { target = min(hi, Swift.max(1, target * f)) }
+    func set(_ v: Double, max hi: Double) { target = min(hi, Swift.max(1, v)); shown = target }
+    /// Avance l'animation d'une image ; renvoie la fenêtre à dessiner
+    func step(_ now: Double) -> Double {
+        let dt = last == 0 ? 1 / 60 : min(0.1, now - last)
+        last = now
+        if abs(target - shown) > 0.0005 { shown += (target - shown) * min(1, dt * 12) } else { shown = target }
+        return shown
     }
 }
 
