@@ -458,6 +458,13 @@ struct PlayerView: View {
                     .foregroundStyle(deck.repeatMode == .off ? .white.opacity(0.6) : Theme.lime)
                     .background(.white.opacity(0.1), in: Circle())
             }
+            Button { deck.muted.toggle() } label: {
+                Image(systemName: deck.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                    .font(.system(size: 16, weight: .semibold))
+                    .frame(width: 44, height: 44)
+                    .foregroundStyle(deck.muted ? Theme.bg : .white.opacity(0.8))
+                    .background(deck.muted ? Theme.accent : .white.opacity(0.1), in: Circle())
+            }
             Spacer()
             Button { editing = true } label: {
                 HStack(spacing: 8) { Image(systemName: "slider.horizontal.3"); Text("Edit") }

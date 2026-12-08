@@ -73,6 +73,7 @@ final class Deck: ObservableObject {
     @Published var dbCand: Double?               // downbeat en cours de choix
     @Published var toast: String?
     @Published var analyzing = false
+    @Published var muted = false { didSet { apply() } }   // bouton mute : le son continue, sans sortie
 
     private var quiet = false
     private var loadID = 0
@@ -175,7 +176,7 @@ final class Deck: ObservableObject {
             c.speed = s.reverse ? -r : r
             pitch.bypass = true
         }
-        c.gain = Float(pow(10, gainDb / 20))
+        c.gain = muted ? 0 : Float(pow(10, gainDb / 20))
         c.cfg = prefs.disc
         c.setLoop(coreLoop(c.sr))
     }
