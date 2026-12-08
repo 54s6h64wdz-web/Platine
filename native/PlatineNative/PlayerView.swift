@@ -591,11 +591,10 @@ struct EditSheet: View {
     @State private var bpmText = ""
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 6) {
                     ForEach(Array(["Vitesse", "Volume", "Loop"].enumerated()), id: \.offset) { i, n in
-                        Button { tab = i } label: {
+                        Button { withAnimation(.easeOut(duration: 0.25)) { tab = i } } label: {
                             Text(n).font(.system(size: 16, weight: .semibold))
                                 .padding(.horizontal, 16).frame(height: 40)
                                 .foregroundStyle(tab == i ? Theme.bg : .white.opacity(0.8))
@@ -608,17 +607,23 @@ struct EditSheet: View {
                             .foregroundStyle(accentFg).background(accent, in: Capsule())
                     }
                 }
-                switch tab {
-                case 0: speedTab
-                case 1: gainTab
-                default: loopTab
+                .padding(.horizontal, 20).padding(.top, 20).padding(.bottom, 4)
+                // glisser à gauche / à droite : onglet suivant / précédent (les curseurs restent utilisables)
+                TabView(selection: $tab) {
+                    page { speedTab }.tag(0)
+                    page { gainTab }.tag(1)
+                    page { loopTab }.tag(2)
                 }
-            }
-            .padding(20)
+                .tabViewStyle(.page(indexDisplayMode: .never))
         }
         .foregroundStyle(.white)
         .preferredColorScheme(.dark)
-        .edgeBack { dismiss() }
+        // bord gauche : fermer seulement depuis le premier onglet (ailleurs, on revient à l'onglet d'avant)
+        .edgeBack(tab == 0) { dismiss() }
+    }
+    private func page<C: View>(@ViewBuilder _ c: () -> C) -> some View {
+        ScrollView { c().frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 20) }
+            .scrollIndicators(.hidden)
     }
 
     // ---- Vitesse

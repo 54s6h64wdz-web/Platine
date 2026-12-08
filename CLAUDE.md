@@ -1,7 +1,7 @@
 # Platine — passage de relais pour Claude Code
 
 Ce fichier est lu au début de chaque session. Il résume le projet, les règles de travail
-et où on en est (8 décembre 2026). Mets-le à jour à la fin de chaque session.
+et où on en est (8 décembre 2026, 2e session). Mets-le à jour à la fin de chaque session.
 
 ## Avec qui tu travailles
 
@@ -23,6 +23,11 @@ et où on en est (8 décembre 2026). Mets-le à jour à la fin de chaque session
 | **Platine N (iOS natif, SwiftUI)** | projet Xcode `~/iOS App Dev/PlatineNative` ; copie de sauvegarde dans `native/` | **En cours** |
 
 Dépôt GitHub : `54s6h64wdz-web/Platine`. On pousse directement sur `main`.
+Copie locale du dépôt : `~/iOS App Dev/Platine-GitHub` (créée le 8 déc., session 2). Pour sauvegarder :
+`git pull`, recopier `PlatineNative/*.swift` dans `native/PlatineNative/` et `CLAUDE.md` à la racine,
+commit, push. **Le push ne passe pas depuis Claude Code** (pas d'identifiants GitHub sur le Mac,
+`gh` absent) : voir avec Mounir. (`~/iOS App Dev/Platine` est le projet Xcode hybride, pas le dépôt.)
+Pour lire le code de la V1 sans le dépôt : `curl` de https://54s6h64wdz-web.github.io/Platine/index.html.
 
 ### Règles de publication
 
@@ -50,6 +55,8 @@ Dépôt GitHub : `54s6h64wdz-web/Platine`. On pousse directement sur `main`.
   ```
   Si la signature échoue, demander à Mounir d'appuyer sur ▶ dans Xcode (appareil « iMounir Air »).
 - Pour vérifier sans iPhone : simulateur « iPhone Air (27.2) ».
+- Les aperçus Xcode (#Preview) ne marchent pas : le Debug est en `-O`. Pour voir un visuel, le copier
+  dans un petit programme Mac (`swiftc`) qui fait un `ImageRenderer` → PNG (fait pour `AuraBackground`).
 
 ## Platine N : les fichiers
 
@@ -63,8 +70,8 @@ Dépôt GitHub : `54s6h64wdz-web/Platine`. On pousse directement sur `main`.
 | `PlayerView.swift` | Lecteur : disque (images en cache, seule l'impression tourne), forme d'onde, A · Downbeat · temps · B, transport, mute, feuille Edit (Vitesse/Volume/Loop), réglages de la platine. |
 | `ContentView.swift` | Bibliothèque : Projets / Dossiers / Tous / Playlists, tris, menu « … », vue playlist, mini-lecteur. |
 | `Edit.swift` | Modifier un son, ajuster la pochette sur le disque, recherche d'images Openverse, ajout à une playlist, playlist intelligente, Paramètres. |
-| `Visuals.swift` | Ambiances Thermique / Chrome / pochette, grain, disque (base, reflets, ombre), impression du CD (textes en arc, logos L∞P DISC et LLL). |
-| `Theme.swift` | Couleurs, polices, petits composants, geste « retour par le bord gauche » (`edgeBack`). |
+| `Visuals.swift` | Ambiances Thermique / Chrome / pochette, grain, disque (base, reflets, ombre), impression du CD (textes en arc, logos L∞P DISC et LLL). Fond animé = copie des `@keyframes` de la V1 (`keyframes()` + `Pose`, tailles en vmin). |
+| `Theme.swift` | Couleurs, polices, petits composants, geste « retour par le bord gauche » (`edgeBack` : l'écran part à droite puis se ferme sans animation). |
 | `Prefs.swift` | Paramètres de l'app et de la platine. |
 | `Monitor.swift` | Moniteur : images/s, processeur, mémoire. |
 
@@ -85,6 +92,9 @@ Code de référence de la V1 dans `index.html` : `analyzeLoop`, `buildLoopBuffer
 - Fil audio : pas d'allocation ni de libération ; les tampons appartiennent à `PCM`
   (gardés 2 s après une bascule).
 - Nouveaux champs de réglages : toujours optionnels (`Codable` lit les anciens réglages sans erreur).
+- Fermer une feuille ou un plein écran après l'avoir fait glisser : `Transaction` avec
+  `disablesAnimations`, sinon double animation (à droite puis vers le bas). Le lecteur a
+  `.presentationBackground(.clear)` pour qu'on voie la bibliothèque derrière pendant le geste.
 - Un mute ou un seek pendant que le moteur dort : appeler `wake()` (le moteur se met en veille
   après 30 s sans lecture).
 
@@ -99,6 +109,16 @@ Code de référence de la V1 dans `index.html` : `analyzeLoop`, `buildLoopBuffer
 - Dernières demandes faites : bouton mute (un toucher = coupé jusqu'à la mesure suivante avec
   anneau qui se vide, double toucher = tenu, fondu de 6 ms, zone muette visible sur la forme
   d'onde, logo haut-parleur barré).
+- Session 2 (8 déc.) — à tester sur l'iPhone :
+  - retour par le bord gauche : une seule animation (l'écran part à droite, la bibliothèque apparaît derrière) ;
+  - feuille Edit : glisser à gauche/droite pour passer de Vitesse à Volume à Loop (pages) ; le bord
+    gauche ne ferme la feuille que depuis Vitesse ;
+  - fond du lecteur refait comme la V1 : bandes Thermique bien plus larges que l'écran (plus deux
+    « cercles »), qui dérivent/tournent/respirent en 13 et 15,5 s ; Chrome a retrouvé ses deux nappes
+    flottantes et son second dégradé qui va et vient ; les trois taches de couleur errent en 27 à 43 s
+    (avant : 3 à 6 fois plus lent). Si Mounir veut encore « plus zoomé » : agrandir les tailles en vmin
+    dans `AuraBackground` ;
+  - menu d'un son ou d'un projet : appui long sur la ligne (les « … » sont retirés).
 - Mounir relit l'historique pour retrouver d'anciennes demandes : les ajouter à la section
   « Demandes en dehors de la V1 » de la liste.
 

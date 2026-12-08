@@ -37,7 +37,8 @@ struct ContentView: View {
                 .toolbar(.hidden, for: .navigationBar)
         }
         .overlay(alignment: .topTrailing) { if prefs.monitor { MonitorOverlay().padding(.trailing, 12).padding(.top, 2) } }
-        .fullScreenCover(isPresented: $showPlayer) { PlayerView(deck: deck) { showPlayer = false } }
+        // fond transparent : quand on fait glisser le lecteur (bord gauche ou vers le bas), la bibliothèque apparaît derrière
+        .fullScreenCover(isPresented: $showPlayer) { PlayerView(deck: deck) { showPlayer = false }.presentationBackground(.clear) }
         .sheet(isPresented: $settings) { SettingsView() }
         .sheet(item: $editTrack) { t in TrackEditView(track: t) }
         .sheet(isPresented: Binding(get: { plTracks != nil }, set: { if !$0 { plTracks = nil } })) { if let l = plTracks { AddToPlaylistView(tracks: l) } }
@@ -197,7 +198,7 @@ struct ContentView: View {
             }
             .padding(.bottom, 8)
             if lib.playlists.isEmpty {
-                Text("Aucune playlist. Ajoute des sons depuis la platine (bouton liste) ou le menu « … » d'un son.")
+                Text("Aucune playlist. Ajoute des sons depuis la platine (bouton liste) ou un appui long sur un son.")
                     .font(.system(size: 14)).opacity(0.55).padding(.vertical, 20)
             }
             ForEach(lib.playlists) { p in
@@ -369,7 +370,6 @@ struct ProjectRow: View {
                     Text(p.main.folder).font(.system(size: 13)).foregroundStyle(.white.opacity(0.45)).lineLimit(1)
                 }
             }
-            if let menu { menu }
             Button(action: onPlay) {
                 Image(systemName: current && playing ? "pause.fill" : "play.fill")
                     .font(.system(size: 17, weight: .bold))
@@ -383,6 +383,7 @@ struct ProjectRow: View {
         .foregroundStyle(.white)
         .contentShape(Rectangle())
         .onTapGesture(perform: open)
+        .rowMenu(menu, corner: 18)
     }
     private var meta: some View {
         var parts: [String] = []
@@ -420,12 +421,12 @@ struct TrackRow: View {
             if t.cloud { Image(systemName: "icloud.and.arrow.down").font(.system(size: 14)).opacity(0.4) }
             if current { Image(systemName: playing ? "waveform" : "pause.fill").foregroundStyle(Theme.lime) }
             else { Text(shortDate(t.modified)).font(.system(size: 12)).foregroundStyle(.white.opacity(0.4)) }
-            if let menu { menu }
         }
         .foregroundStyle(.white)
         .padding(.vertical, 7)
         .contentShape(Rectangle())
         .onTapGesture(perform: open)
+        .rowMenu(menu)
     }
 }
 
@@ -476,21 +477,26 @@ struct MiniPlayer: View {
     }
 }
 
-/// Menu « … » d'un son : ouvrir, ajouter à une playlist, partager, modifier
+/// Menu d'un son (appui long sur la ligne) : ouvrir, ajouter à une playlist, partager, modifier
 struct RowMenu: View {
     let track: Track
     var open: () -> Void
     var addTo: () -> Void
     var edit: () -> Void
     var body: some View {
-        Menu {
-            Button(action: open) { Label("Ouvrir dans la platine", systemImage: "play.fill") }
-            Button(action: addTo) { Label("Ajouter à une playlist", systemImage: "text.badge.plus") }
-            ShareLink(item: track.url) { Label("Partager", systemImage: "square.and.arrow.up") }
-            Button(action: edit) { Label("Modifier", systemImage: "pencil") }
-        } label: {
-            Image(systemName: "ellipsis").font(.system(size: 16, weight: .bold)).frame(width: 32, height: 44).foregroundStyle(.white.opacity(0.6))
-        }
+        Button(action: open) { Label("Ouvrir dans la platine", systemImage: "play.fill") }
+        Button(action: addTo) { Label("Ajouter à une playlist", systemImage: "text.badge.plus") }
+        ShareLink(item: track.url) { Label("Partager", systemImage: "square.and.arrow.up") }
+        Button(action: edit) { Label("Modifier", systemImage: "pencil") }
+    }
+}
+extension View {
+    /// appui long : le menu du son (au lieu du bouton « … »)
+    @ViewBuilder func rowMenu(_ m: RowMenu?, corner: CGFloat = 14) -> some View {
+        if let m {
+            self.contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: corner))
+                .contextMenu { m }
+        } else { self }
     }
 }
 

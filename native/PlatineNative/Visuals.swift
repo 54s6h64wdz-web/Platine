@@ -62,47 +62,102 @@ struct Ambiance: Equatable {
     }
 }
 
+/// Une étape d'animation façon @keyframes de la V1 : décalage (en vmin), rotation, échelle
+struct Pose { var x = 0.0, y = 0.0, rot = 0.0, scale = 1.0 }
+/// Valeur au temps t d'une animation en boucle de `period` secondes (ease-in-out entre les étapes, comme le CSS)
+func keyframes(_ t: Double, _ period: Double, _ steps: [(Double, Pose)], alternate: Bool = false, delay: Double = 0) -> Pose {
+    var u = ((t + delay) / period).truncatingRemainder(dividingBy: alternate ? 2 : 1)
+    if alternate && u > 1 { u = 2 - u }
+    var i = 0
+    while i < steps.count - 2 && u > steps[i + 1].0 { i += 1 }
+    let (u0, a) = steps[i], (u1, b) = steps[i + 1]
+    let k = 0.5 - 0.5 * cos(.pi * min(1, max(0, (u - u0) / max(1e-6, u1 - u0))))
+    return Pose(x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, rot: a.rot + (b.rot - a.rot) * k, scale: a.scale + (b.scale - a.scale) * k)
+}
+
+/// Fond vivant du lecteur, repris de la V1 : grandes nappes qui dérivent, tournent et respirent,
+/// trois calques de couleur en mode « Écran » qui errent au hasard (là où ils se croisent, les couleurs se mélangent).
 struct AuraBackground: View {
     var amb: Ambiance
     var playing: Bool = true
+
+    // mêmes animations que la V1 (ambDriftA/B pour Thermique, ambFloatC/D pour Chrome)
+    static let driftA: [(Double, Pose)] = [(0, Pose()), (0.33, Pose(x: 7, y: 3, rot: 6, scale: 1.06)), (0.66, Pose(x: -6, y: 2, rot: -5, scale: 0.97)), (1, Pose())]
+    static let driftB: [(Double, Pose)] = [(0, Pose()), (0.4, Pose(x: -8, y: -3, rot: -7, scale: 1.05)), (0.75, Pose(x: 5, y: -1, rot: 4, scale: 0.98)), (1, Pose())]
+    static let floatC: [(Double, Pose)] = [(0, Pose(x: -22, y: -18)), (0.25, Pose(x: 18, y: -6, scale: 1.15)), (0.5, Pose(x: 10, y: 24, scale: 0.9)), (0.75, Pose(x: -16, y: 14, scale: 1.1)), (1, Pose(x: -22, y: -18))]
+    static let floatD: [(Double, Pose)] = [(0, Pose(x: 20, y: 16, scale: 1.05)), (0.3, Pose(x: -18, y: 10, scale: 0.92)), (0.6, Pose(x: -8, y: -22, scale: 1.12)), (0.8, Pose(x: 14, y: -8)), (1, Pose(x: 20, y: 16, scale: 1.05))]
+    /// chemins « au hasard » des trois calques (7 étapes, 27 à 43 s, aller-retour), tirés une fois pour toutes
+    static let wander: [(period: Double, delay: Double, steps: [(Double, Pose)])] = (0..<3).map { i in
+        var seed = UInt64(0x9E3779B97F4A7C15) &* UInt64(i + 1)
+        func r(_ a: Double, _ b: Double) -> Double {
+            seed = seed &* 6364136223846793005 &+ 1442695040888963407
+            return a + Double(seed >> 11) / Double(1 << 53) * (b - a)
+        }
+        let steps = (0..<7).map { k in (Double(k) / 6, Pose(x: r(-34, 34), y: r(-40, 40), scale: r(0.75, 1.35))) }
+        return (r(27, 43), r(0, 20), steps)
+    }
+
     var body: some View {
         GeometryReader { g in
-            let w = g.size.width, h = g.size.height
+            let w = g.size.width, h = g.size.height, m = min(w, h) / 100   // 1 vmin
             TimelineView(.animation(minimumInterval: 1 / 60, paused: !playing)) { ctx in
                 let t = ctx.date.timeIntervalSinceReferenceDate
                 ZStack {
                     amb.base
                     if amb.style == .chrome {
-                        LinearGradient(stops: [
-                            .init(color: amb.base, location: 0), .init(color: hsl(247 + amb.o, 62, 48), location: 0.24),
-                            .init(color: hsl(249 + amb.o, 55, 54), location: 0.45), .init(color: hsl(205 + amb.o, 28, 46), location: 0.6),
-                            .init(color: hsl(262 + amb.o, 60, 52), location: 0.8), .init(color: amb.base, location: 1),
-                        ], startPoint: .top, endPoint: .bottom)
+                        chromeBg(amb.o)
+                        // un second dégradé, décalé, apparaît et disparaît très lentement
+                        chromeBg(amb.o + 18).opacity(0.85 * (0.5 - 0.5 * cos(2 * .pi * t / 23)))
+                        let a = keyframes(t, 20.5, Self.floatC), b = keyframes(t, 17.5, Self.floatD)
+                        blob(hsl(252 + amb.o, 100, 83, 0.4), w: 125 * m, h: 125 * m)
+                            .scaleEffect(a.scale).position(x: w / 2 + a.x * m, y: 0.52 * h + 62.5 * m + a.y * m)
+                        blob(hsl(285 + amb.o, 90, 68, 0.38), w: 88 * m, h: 68 * m)
+                            .scaleEffect(b.scale).position(x: w / 2 - 41 * m + b.x * m, y: 0.94 * h - 34 * m + b.y * m)
                     } else {
-                        // deux bandes arc-en-ciel qui dérivent lentement
-                        Ellipse().fill(RadialGradient(stops: amb.band, center: .center, startRadius: 0, endRadius: w * 0.95))
-                            .frame(width: w * 1.9, height: w * 1.45)
-                            .position(x: w * (0.5 + 0.08 * sin(t / 13)), y: -w * 0.18 + 30 * sin(t / 9))
-                            .opacity(0.95)
-                        Ellipse().fill(RadialGradient(stops: amb.band, center: .center, startRadius: 0, endRadius: w * 0.8))
-                            .frame(width: w * 1.6, height: w * 1.2)
-                            .position(x: w * (0.5 + 0.1 * cos(t / 15.5)), y: h + w * 0.12 + 24 * cos(t / 11))
-                            .opacity(0.7)
+                        // deux grandes bandes arc-en-ciel, en haut et en bas, bien plus larges que l'écran
+                        let a = keyframes(t, 13, Self.driftA), b = keyframes(t, 15.5, Self.driftB)
+                        band(w: 205 * m, h: 150 * m)
+                            .scaleEffect(a.scale).rotationEffect(.degrees(a.rot))
+                            .position(x: w / 2 + a.x * m, y: -37 * m + a.y * m)
+                        band(w: 215 * m, h: 155 * m)
+                            .scaleEffect(b.scale).rotationEffect(.degrees(b.rot))
+                            .position(x: w / 2 + b.x * m, y: h + 37.5 * m + b.y * m)
                     }
                     ForEach(0..<3, id: \.self) { i in
-                        let c = amb.blobs[i]
-                        let k = Double(i)
-                        Circle().fill(RadialGradient(colors: [c, c.opacity(0)], center: .center, startRadius: 0, endRadius: w * 0.55))
-                            .frame(width: w * 1.1, height: w * 1.1)
-                            .position(x: w * (0.5 + 0.38 * sin(t / (27 + 5 * k) + k * 2.1)),
-                                      y: h * (0.45 + 0.35 * cos(t / (31 + 6 * k) + k * 1.3)))
+                        let c = amb.blobs[i], wd = Self.wander[i]
+                        let p = keyframes(t, wd.period, wd.steps, alternate: true, delay: wd.delay)
+                        Rectangle().fill(RadialGradient(stops: [.init(color: c, location: 0), .init(color: c.opacity(0.55), location: 0.32), .init(color: c.opacity(0), location: 0.66)],
+                                                        center: .center, startRadius: 0, endRadius: 84.85 * m))
+                            .frame(width: 120 * m, height: 120 * m)
+                            .scaleEffect(p.scale)
+                            .position(x: w / 2 + p.x * m, y: 0.46 * h + p.y * m)
                             .blendMode(.screen)
                     }
                 }
+                .frame(width: w, height: h)
                 .drawingGroup()
             }
         }
         .ignoresSafeArea()
+    }
+
+    /// bande arc-en-ciel en ellipse (dégradé « farthest-corner » du CSS : rayon = demi-côté × √2)
+    private func band(w: CGFloat, h: CGFloat) -> some View {
+        Rectangle().fill(EllipticalGradient(stops: amb.band, center: .center, startRadiusFraction: 0, endRadiusFraction: 0.7071))
+            .frame(width: w, height: h)
+    }
+    /// nappe ronde ou ovale qui s'éteint à 70 %
+    private func blob(_ c: Color, w: CGFloat, h: CGFloat) -> some View {
+        Rectangle().fill(EllipticalGradient(stops: [.init(color: c, location: 0), .init(color: c.opacity(0), location: 0.7)],
+                                            center: .center, startRadiusFraction: 0, endRadiusFraction: 0.7071))
+            .frame(width: w, height: h)
+    }
+    private func chromeBg(_ o: Double) -> some View {
+        LinearGradient(stops: [
+            .init(color: hsl(252 + o, 40, 15), location: 0), .init(color: hsl(247 + o, 62, 48), location: 0.24),
+            .init(color: hsl(249 + o, 55, 54), location: 0.45), .init(color: hsl(205 + o, 28, 46), location: 0.6),
+            .init(color: hsl(262 + o, 60, 52), location: 0.8), .init(color: hsl(252 + o, 40, 15), location: 1),
+        ], startPoint: .top, endPoint: .bottom)
     }
 }
 

@@ -122,7 +122,12 @@ struct EdgeBack: ViewModifier {
                                 active = false
                                 if go && slideOut {
                                     withAnimation(.easeOut(duration: 0.18)) { dx = 500 }
-                                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.17) { action(); dx = 0 }
+                                    // l'écran est déjà parti à droite : on ferme sans la descente habituelle
+                                    // (sinon il glisse à droite puis redescend : double animation)
+                                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.17) {
+                                        var t = Transaction(); t.disablesAnimations = true
+                                        withTransaction(t) { action(); dx = 0 }
+                                    }
                                 } else {
                                     if go { action() }
                                     withAnimation(.spring(duration: 0.3)) { dx = 0 }
