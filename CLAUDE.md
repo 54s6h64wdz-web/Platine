@@ -153,6 +153,8 @@ Code de référence de la V1 dans `index.html` : `analyzeLoop`, `buildLoopBuffer
     clavier, et la synchro se lance en fond. Recherche dans toute la bibliothèque : « Projets »
     (nom ou une de leurs versions) puis « Sons » (titre, dossier, BPM). Le champ de l'onglet Tous
     est retiré (remplacé par celle-ci). Vérifié au simulateur (bibliothèque vide), pas les résultats.
+    Toucher n'importe où sous la barre range le clavier (`simultaneousGesture` de tap sur le contenu,
+    hauteur mini = écran pour couvrir le vide) ; toucher la barre le fait revenir. Vérifié au simulateur.
 - Mounir relit l'historique pour retrouver d'anciennes demandes : les ajouter à la section
   « Demandes en dehors de la V1 » de la liste.
 

@@ -17,6 +17,7 @@ struct ContentView: View {
     @State private var search = ""
     @State private var searching = false               // barre de recherche ouverte (tirer l'écran vers le bas)
     @State private var pulled = false
+    @State private var listH: CGFloat = 800
     @FocusState private var searchFocus: Bool
     @AppStorage("platine.native.tab") private var tab: LibTab = .projets
     @AppStorage("platine.native.sort") private var sort: ProjSort = .recent
@@ -60,6 +61,9 @@ struct ContentView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     if searching { searchBar.padding(.top, 8).transition(.move(edge: .top).combined(with: .opacity)) }
+                    // tout ce qui est sous la barre de recherche : un toucher n'importe où range le clavier
+                    // (toucher la barre le fait revenir) ; les lignes et boutons marchent toujours
+                    VStack(alignment: .leading, spacing: 0) {
                     header
                     if !lib.hasRoots { emptyState }
                     else if searching && !Library.norm(search).isEmpty { searchResults }
@@ -75,10 +79,15 @@ struct ContentView: View {
                         }
                     }
                     Color.clear.frame(height: 120)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: max(0, listH - (searching ? 60 : 0)), alignment: .topLeading)
+                    .contentShape(Rectangle())
+                    .simultaneousGesture(TapGesture().onEnded { if searchFocus { searchFocus = false } })
                 }
                 .padding(.horizontal, 20)
             }
             .scrollIndicators(.hidden)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listH = $0 }
             // tirer vers le bas en haut de la liste : la recherche s'ouvre, et la synchro se lance en fond
             .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, y in
                 if y < -64 && !pulled { pulled = true; openSearch() }
