@@ -276,8 +276,11 @@ struct PlayerView: View {
     private func drawWave(_ c: GraphicsContext, _ size: CGSize, center t: Double, play: Double) {
         let peaks = deck.peaks, dur = deck.duration
         guard !peaks.isEmpty, dur > 0 else { return }
-        let cx = size.width / 2, mid = size.height / 2
+        let cx = size.width / 2
         let pxPerSec = size.width / window
+        if deck.s.reverse {      // lecture à l'envers : fond bleu
+            c.fill(Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 12), with: .color(Theme.rev.opacity(0.22)))
+        }
         // mesures
         if let g = deck.grid, g.bar * pxPerSec > 6 {
             var k = Int(floor((t - window / 2 - g.start) / g.bar))
@@ -297,22 +300,37 @@ struct PlayerView: View {
                 k += 1
             }
         }
-        // barres
-        var played = Path(), ahead = Path()
-        var x: CGFloat = 0
-        while x < size.width {
-            let tt = t + Double((x - cx) / pxPerSec)
-            if tt >= 0 && tt <= dur {
-                let i = min(peaks.count - 1, Int(tt / dur * Double(peaks.count)))
-                let h = max(1.5, CGFloat(peaks[i]) * size.height * 0.44)
-                let r = CGRect(x: x, y: mid - h, width: 2.4, height: h * 2)
-                if x < cx { played.addRoundedRect(in: r, cornerSize: CGSize(width: 1.2, height: 1.2)) }
-                else { ahead.addRoundedRect(in: r, cornerSize: CGSize(width: 1.2, height: 1.2)) }
-            }
-            x += 4.5
+        // barres (comme la V1) : posées sur une grille de temps fixe, elles glissent avec le son
+        // sans changer de hauteur ; hauteur = crête de toute la tranche de son couverte
+        let rev = deck.s.reverse
+        let step: CGFloat = 6, bw: CGFloat = 3
+        let tPerPx = window / Double(size.width)
+        let stepT = Double(step) * tPerPx
+        let tickH: CGFloat = 9, wh = size.height - tickH - 2, wmid = wh / 2
+        let L = deck.loopRange
+        var played = Path(), ahead = Path(), out = Path()
+        var k = Int(floor((t - Double(cx) * tPerPx) / stepT)) - 1
+        while true {
+            let t0 = Double(k) * stepT, t1 = t0 + stepT
+            let x = cx + CGFloat((t0 - t) / tPerPx)
+            if x > size.width { break }
+            k += 1
+            if t1 < 0 || t0 > dur || x + bw < 0 { continue }
+            let a = max(0, Int(floor(max(0, t0) / dur * Double(peaks.count))))
+            let b = min(peaks.count, max(a + 1, Int(ceil(min(dur, t1) / dur * Double(peaks.count)))))
+            var m: Float = 0
+            if a < b { for j in a..<b where peaks[j] > m { m = peaks[j] } }
+            let bh = max(3, CGFloat(m) * wh * 0.95)
+            let r = CGRect(x: x, y: wmid - bh / 2, width: bw, height: bh)
+            let outLoop = L.map { t1 < $0.0 || t0 > $0.1 } ?? false
+            let isPlayed = rev ? x >= cx : x + bw <= cx      // à l'envers : la partie jouée est à droite
+            if outLoop { out.addRoundedRect(in: r, cornerSize: CGSize(width: bw / 2, height: bw / 2)) }
+            else if isPlayed { played.addRoundedRect(in: r, cornerSize: CGSize(width: bw / 2, height: bw / 2)) }
+            else { ahead.addRoundedRect(in: r, cornerSize: CGSize(width: bw / 2, height: bw / 2)) }
         }
-        c.fill(played, with: .color(.white.opacity(0.95)))
-        c.fill(ahead, with: .color(.white.opacity(0.5)))
+        c.fill(out, with: .color(.white.opacity(0.26)))
+        c.fill(ahead, with: .color(.white.opacity(0.62)))
+        c.fill(played, with: .color(rev ? Theme.rev : .white))
         // boucle
         if let L = deck.loopRange {
             let x0 = cx + CGFloat(L.0 - t) * pxPerSec, x1 = cx + CGFloat(L.1 - t) * pxPerSec
@@ -327,7 +345,7 @@ struct PlayerView: View {
             let xp = cx + CGFloat(play - t) * pxPerSec
             if xp >= 0 && xp <= size.width { c.fill(Path(CGRect(x: xp - 0.75, y: 0, width: 1.5, height: size.height)), with: .color(Theme.lime.opacity(0.8))) }
         }
-        c.fill(Path(CGRect(x: cx - 1, y: -4, width: 2, height: size.height + 8)), with: .color(deck.dbCand != nil ? Theme.lime : .white))
+        c.fill(Path(CGRect(x: cx - 1, y: -4, width: 2, height: size.height + 8)), with: .color(deck.dbCand != nil ? Theme.lime : deck.s.reverse ? Theme.rev : .white))
     }
 
     // MARK: A · Downbeat · temps · B
@@ -370,7 +388,7 @@ struct PlayerView: View {
                 Image(systemName: "backward.fill").font(.system(size: 17, weight: .bold))
                     .frame(width: 46, height: 46)
                     .foregroundStyle(deck.s.reverse ? .white : .white.opacity(0.8))
-                    .background(deck.s.reverse ? Color(red: 0.23, green: 0.51, blue: 0.96) : .white.opacity(0.12), in: Circle())
+                    .background(deck.s.reverse ? Theme.rev : .white.opacity(0.12), in: Circle())
             }
             Spacer()
             Button { deck.prev() } label: { Image(systemName: "backward.end.fill").font(.system(size: 28)) }
@@ -540,7 +558,7 @@ struct EditSheet: View {
                 Text("\(Int((12 * log2(deck.s.rate)).rounded())) st").font(.system(size: 16, weight: .bold).monospacedDigit()).frame(minWidth: 44)
                 pill("+1 st") { deck.semitone(1) }
             }
-            Toggle("Reverse", isOn: $deck.s.reverse).tint(Color(red: 0.23, green: 0.51, blue: 0.96))
+            Toggle("Reverse", isOn: $deck.s.reverse).tint(Theme.rev)
                 .padding(.horizontal, 4)
             Button { deck.saveSpeed() } label: {
                 Text(deck.speedSaved ? "Enregistré pour ce son ✓" : "Enregistrer pour ce son")

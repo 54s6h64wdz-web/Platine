@@ -411,7 +411,7 @@ final class Deck: ObservableObject {
                 L[n] = 0; L[n + 1] = 0; R[n] = 0; R[n + 1] = 0
                 var peak: Float = 0
                 for i in 0..<n { peak = max(peak, abs(L[i]), abs(R[i])) }
-                let cols = 2400, step = max(1, n / cols)
+                let cols = max(2400, min(40000, n / 441)), step = max(1, n / cols)
                 var peaks = [Float](repeating: 0, count: cols)
                 var mx: Float = 0.0001
                 for c in 0..<cols {

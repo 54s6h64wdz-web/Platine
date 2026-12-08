@@ -108,9 +108,11 @@ struct ContentView: View {
                 Spacer()
                 Button { settings = true } label: { RoundIcon(name: "gearshape") }
                 Button { lib.rescan() } label: {
-                    RoundIcon(name: "arrow.triangle.2.circlepath")
-                        .rotationEffect(.degrees(lib.scanning ? 360 : 0))
-                        .animation(lib.scanning ? .linear(duration: 1).repeatForever(autoreverses: false) : .default, value: lib.scanning)
+                    // l'icône tourne pendant la synchro (sans animation implicite : le bouton ne bouge plus)
+                    TimelineView(.animation(minimumInterval: 1 / 60, paused: !lib.scanning)) { ctx in
+                        RoundIcon(name: "arrow.triangle.2.circlepath")
+                            .rotationEffect(.degrees(lib.scanning ? (ctx.date.timeIntervalSinceReferenceDate * 360).truncatingRemainder(dividingBy: 360) : 0))
+                    }
                 }
                 Button { picking = true } label: { RoundIcon(name: "plus", accent: true) }
             }
@@ -613,10 +615,14 @@ struct LibraryAura: View {
                 .frame(width: 800, height: 610)
                 .blur(radius: 24)
                 .opacity(0.95)
-                .position(x: g.size.width / 2, y: -175)
+                .position(x: g.size.width / 2, y: -175 + g.safeAreaInsets.top)   // comme la V1 : calé sous la barre d'état
         }
-        .ignoresSafeArea()
-        .overlay(Grain(opacity: 0.08).mask(LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .init(x: 0.5, y: 0.2))))
+        .overlay {
+            // grain depuis tout en haut de l'écran (barre d'état comprise), fondu vers le bas
+            Grain(opacity: 0.08)
+                .mask(LinearGradient(colors: [.black, .black.opacity(0.6), .clear], startPoint: .top, endPoint: .init(x: 0.5, y: 0.28)).ignoresSafeArea())
+                .ignoresSafeArea()
+        }
     }
 }
 

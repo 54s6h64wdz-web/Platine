@@ -9,6 +9,7 @@ enum Theme {
     static let lime = Color(red: 0.831, green: 0.937, blue: 0.435)        // #d4ef6f
     static let limeSub = Color(red: 0.788, green: 0.851, blue: 0.604)     // #c9d99a
     static let accent = Color(red: 1, green: 0.42, blue: 0.21)            // #ff6b35
+    static let rev = Color(red: 0.231, green: 0.510, blue: 0.965)          // #3b82f6 (Reverse)
     static let muted = Color(red: 0.55, green: 0.55, blue: 0.57)          // #8c8c92
 
     /// Titre « Platine » : large et gras, dans l'esprit de la police Unbounded du prototype
