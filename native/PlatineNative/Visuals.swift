@@ -371,7 +371,8 @@ enum DiscPrint {
             }
         }
 
-        /// Logo « L∞P DISC · DIGITAL · BEATS » (parodie, inventé)
+        /// Logo « LOOP DISC · DIGITAL · BEATS » (parodie, inventé) : même dessin que la V1,
+        /// les deux O de LOOP forment un ∞ penché
         func loopDisc(_ ctx: inout GraphicsContext, _ rect: CGRect, _ col: Color) {
             let s = rect.width / 260
             var cx = ctx
@@ -379,10 +380,35 @@ enum DiscPrint {
             cx.stroke(Path(roundedRect: CGRect(x: 3, y: 3, width: 254, height: 86), cornerRadius: 16), with: .color(col), lineWidth: 3.4)
             cx.stroke(Path(ellipseIn: CGRect(x: 19, y: 19, width: 54, height: 54)), with: .color(col), lineWidth: 5)
             cx.fill(Path(ellipseIn: CGRect(x: 38.5, y: 38.5, width: 15, height: 15)), with: .color(col))
-            let big = Font.system(size: 26, weight: .heavy).italic().width(.expanded)
-            cx.draw(Text("L∞P").font(big).foregroundStyle(col), at: CGPoint(x: 84, y: 50), anchor: .bottomLeading)
-            cx.draw(Text("DISC").font(big).foregroundStyle(col), at: CGPoint(x: 174, y: 50), anchor: .bottomLeading)
-            cx.draw(Text("DIGITAL · BEATS").font(.system(size: 10, weight: .bold)).kerning(3).foregroundStyle(col), at: CGPoint(x: 85, y: 76), anchor: .bottomLeading)
+            // reflet sur le petit disque
+            var glint = Path()
+            glint.addArc(center: CGPoint(x: 46, y: 46), radius: 23, startAngle: .degrees(217.4), endAngle: .degrees(293.2), clockwise: false)
+            cx.stroke(glint, with: .color(col.opacity(0.45)), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+            let big = Font.system(size: 24, weight: .heavy).width(.expanded)
+            fit(&cx, "L", big, col, x: 84, y: 50, width: 16, slant: true)
+            fit(&cx, "P", big, col, x: 147, y: 50, width: 17, slant: true)
+            fit(&cx, "DISC", big, col, x: 174, y: 50, width: 70, slant: true)
+            fit(&cx, "DIGITAL · BEATS", .system(size: 10, weight: .bold), col, x: 85, y: 74, width: 128, kerning: 3)
+            // ∞ : translate(124 41) skewX(-12)
+            var inf = Path()
+            inf.move(to: .zero)
+            inf.addCurve(to: CGPoint(x: 19, y: 0), control1: CGPoint(x: 6, y: -11), control2: CGPoint(x: 19, y: -11))
+            inf.addCurve(to: .zero, control1: CGPoint(x: 19, y: 11), control2: CGPoint(x: 6, y: 11))
+            inf.addCurve(to: CGPoint(x: -19, y: 0), control1: CGPoint(x: -6, y: -11), control2: CGPoint(x: -19, y: -11))
+            inf.addCurve(to: .zero, control1: CGPoint(x: -19, y: 11), control2: CGPoint(x: -6, y: 11))
+            inf.closeSubpath()
+            let skew = CGAffineTransform(a: 1, b: 0, c: CGFloat(tan(-12 * Double.pi / 180)), d: 1, tx: 124, ty: 41)
+            cx.stroke(inf.applying(skew), with: .color(col), style: StrokeStyle(lineWidth: 5.2, lineJoin: .round))
+        }
+        /// Texte étiré à une largeur donnée (comme textLength en SVG), posé sur sa ligne de base
+        func fit(_ ctx: inout GraphicsContext, _ str: String, _ font: Font, _ col: Color, x: CGFloat, y: CGFloat, width: CGFloat, kerning: CGFloat = 0, slant: Bool = false) {
+            let r = ctx.resolve(Text(str).font(font).kerning(kerning).foregroundStyle(col))
+            let w = max(1, r.measure(in: CGSize(width: 2000, height: 200)).width)
+            var c = ctx
+            c.translateBy(x: x, y: y)
+            if slant { c.concatenate(CGAffineTransform(a: 1, b: 0, c: CGFloat(tan(-12 * Double.pi / 180)), d: 1, tx: 0, ty: 0)) }   // italique penché comme le ∞
+            c.scaleBy(x: width / w, y: 1)
+            c.draw(r, at: .zero, anchor: .bottomLeading)
         }
         /// Logo « LLL · LOOPED LAYERED LOUD »
         func lll(_ ctx: inout GraphicsContext, _ rect: CGRect, _ col: Color) {

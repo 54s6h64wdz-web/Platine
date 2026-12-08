@@ -37,6 +37,8 @@ Pour lire le code de la V1 sans le dépôt : `curl` de https://54s6h64wdz-web.gi
 - **Platine N** : le vrai projet est `~/iOS App Dev/PlatineNative`. Après chaque série de changements,
   recopier les sources dans `native/` du dépôt, puis commit et push. Messages de commit en français,
   qui disent ce qui change pour Mounir.
+- **Après chaque série de changements qui compile : installer et lancer l'app sur l'iPhone** sans
+  attendre qu'il le demande (demande de Mounir), si l'iPhone est connecté.
 
 ## Platine N : installer sur l'iPhone
 
@@ -45,8 +47,9 @@ Pour lire le code de la V1 sans le dépôt : `curl` de https://54s6h64wdz-web.gi
   est compilé tout seul, sans toucher au projet.
 - La compilation en Debug est en `-O` (réglage `SWIFT_OPTIMIZATION_LEVEL`) pour que le son et
   l'interface soient fluides depuis Xcode.
-- En ligne de commande (à vérifier à la première session, la signature passe par le compte Apple
-  enregistré dans Xcode) :
+- En ligne de commande : **ça marche** (vérifié le 8 déc., la signature passe par le compte Apple de
+  Xcode). iPhone = `00008150-001E18102620401C`, app = `com.genetic.PlatineNative`. Après l'installation :
+  `xcrun devicectl device process launch --device <id> com.genetic.PlatineNative`.
   ```
   cd ~/iOS\ App\ Dev/PlatineNative
   xcodebuild -project PlatineNative.xcodeproj -scheme PlatineNative -destination 'platform=iOS,name=iMounir Air' -allowProvisioningUpdates build
@@ -119,6 +122,12 @@ Code de référence de la V1 dans `index.html` : `analyzeLoop`, `buildLoopBuffer
     (avant : 3 à 6 fois plus lent). Si Mounir veut encore « plus zoomé » : agrandir les tailles en vmin
     dans `AuraBackground` ;
   - menu d'un son ou d'un projet : appui long sur la ligne (les « … » sont retirés).
+  - 2e retour de Mounir, corrigé : flash du lecteur à la fin du geste de retour (l'écran revenait
+    à sa place une image avant de fermer) ; grand geste vers le bas aussi sur la forme d'onde
+    (`waveMode` : le premier mouvement décide défiler ou fermer) ; forme d'onde sans aucun fond
+    comme la V1 (loop = deux traits orange de 3 pt, mesures par-dessus les barres, début/fin du son,
+    plus de teinte bleue à l'envers ni orange sur la zone muette) ; logo LOOP DISC redessiné comme
+    la V1 (∞ penché, lettres étirées et penchées de 12°, reflet sur le petit disque).
 - Mounir relit l'historique pour retrouver d'anciennes demandes : les ajouter à la section
   « Demandes en dehors de la V1 » de la liste.
 

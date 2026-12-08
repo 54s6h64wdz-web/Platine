@@ -124,9 +124,12 @@ struct EdgeBack: ViewModifier {
                                     withAnimation(.easeOut(duration: 0.18)) { dx = 500 }
                                     // l'écran est déjà parti à droite : on ferme sans la descente habituelle
                                     // (sinon il glisse à droite puis redescend : double animation)
+                                    // on ne remet pas l'écran à sa place tout de suite : sinon il réapparaît
+                                    // une image avant de disparaître (flash)
                                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.17) {
                                         var t = Transaction(); t.disablesAnimations = true
-                                        withTransaction(t) { action(); dx = 0 }
+                                        withTransaction(t) { action() }
+                                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { dx = 0 }
                                     }
                                 } else {
                                     if go { action() }

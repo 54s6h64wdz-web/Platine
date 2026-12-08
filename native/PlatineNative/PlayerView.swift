@@ -29,6 +29,7 @@ struct PlayerView: View {
     @State private var editingTrack = false
     @State private var discSettings = false
     @State private var dragDown: CGFloat = 0
+    @State private var waveMode = 0                    // geste sur la forme d'onde : 0 pas encore décidé, 1 défiler, 2 fermer (vers le bas)
     @State private var screenW: CGFloat = 390
     @Environment(\.verticalSizeClass) private var vClass
     private var landscape: Bool { vClass == .compact }
@@ -95,10 +96,7 @@ struct PlayerView: View {
         .edgeBack { close() }
         .gesture(DragGesture(minimumDistance: 30).onChanged { v in
             if v.translation.height > abs(v.translation.width) * 1.5 && !disc.touching { dragDown = v.translation.height }
-        }.onEnded { v in
-            if dragDown > 140 || v.predictedEndTranslation.height > 400 { close() }
-            withAnimation(.spring(duration: 0.3)) { dragDown = 0 }
-        })
+        }.onEnded { v in endDragDown(v) })
         .sheet(isPresented: $editing) {
             EditSheet(deck: deck, accent: a.play, accentFg: a.playFg)
                 .presentationDetents([.medium, .large])
@@ -114,6 +112,12 @@ struct PlayerView: View {
                 .presentationBackground { ZStack { Rectangle().fill(.ultraThinMaterial); Color(red: 16 / 255, green: 16 / 255, blue: 22 / 255).opacity(0.6) } }
         }
         .preferredColorScheme(.dark)
+    }
+
+    /// fin du grand geste vers le bas : on ferme le lecteur s'il est allé assez loin
+    private func endDragDown(_ v: DragGesture.Value) {
+        if dragDown > 140 || v.predictedEndTranslation.height > 400 { close() }
+        withAnimation(.spring(duration: 0.3)) { dragDown = 0 }
     }
 
     // MARK: haut
@@ -271,12 +275,21 @@ struct PlayerView: View {
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 2)
                     .onChanged { v in
+                        // vers le bas : c'est le geste pour fermer le lecteur, pas pour faire défiler le son
+                        if waveMode == 0 {
+                            let w = v.translation.width, h = v.translation.height
+                            guard hypot(w, h) > 8 else { return }
+                            waveMode = h > 1.5 * abs(w) ? 2 : 1
+                        }
+                        if waveMode == 2 { dragDown = max(0, v.translation.height); return }
                         let start = viewDrag?.start ?? (deck.dbCand ?? deck.time)
                         let cur = max(0, min(deck.duration, start - Double(v.translation.width / g.size.width) * window))
                         viewDrag = (start, cur)
                         if deck.dbCand != nil { deck.dbCand = cur }
                     }
-                    .onEnded { _ in
+                    .onEnded { v in
+                        defer { waveMode = 0 }
+                        if waveMode == 2 { endDragDown(v); return }
                         if let d = viewDrag {
                             if deck.dbCand != nil { deck.previewDown(d.cur) } else { deck.seek(d.cur) }
                         }
@@ -304,28 +317,7 @@ struct PlayerView: View {
         guard !peaks.isEmpty, dur > 0 else { return }
         let cx = size.width / 2
         let pxPerSec = size.width / window
-        if deck.s.reverse {      // lecture à l'envers : fond bleu
-            c.fill(Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 12), with: .color(Theme.rev.opacity(0.22)))
-        }
-        // mesures
-        if let g = deck.grid, g.bar * pxPerSec > 6 {
-            var k = Int(floor((t - window / 2 - g.start) / g.bar))
-            let every = g.bar * pxPerSec < 26 ? 4 : 1
-            while true {
-                let bt = g.start + Double(k) * g.bar
-                let x = cx + CGFloat(bt - t) * pxPerSec
-                if x > size.width { break }
-                if x >= 0 && bt >= 0 && bt <= dur {
-                    let strong = k % 4 == 0
-                    c.fill(Path(CGRect(x: x - 0.5, y: 0, width: 1, height: size.height)), with: .color(.white.opacity(strong ? 0.28 : 0.14)))
-                    if k >= 0 && k % every == 0 {
-                        c.draw(Text("\(k + 1)").font(.system(size: 9, weight: .semibold)).foregroundStyle(.white.opacity(0.5)),
-                               at: CGPoint(x: x + 3, y: size.height - 2), anchor: .bottomLeading)
-                    }
-                }
-                k += 1
-            }
-        }
+        // pas de fond (comme la V1) : à l'envers, ce sont la tête de lecture et les barres jouées qui passent en bleu
         // barres (comme la V1) : posées sur une grille de temps fixe, elles glissent avec le son
         // sans changer de hauteur ; hauteur = crête de toute la tranche de son couverte
         let rev = deck.s.reverse
@@ -362,9 +354,6 @@ struct PlayerView: View {
         // mute : la zone muette est éteinte, un trait orange montre où le son repart
         if let z = MZ {
             c.fill(silent, with: .color(.white.opacity(0.13)))
-            let x0 = z.0.isFinite ? max(0, cx + CGFloat(z.0 - t) * pxPerSec) : 0
-            let x1 = z.1.isFinite ? min(size.width, cx + CGFloat(z.1 - t) * pxPerSec) : size.width
-            if x1 > x0 { c.fill(Path(CGRect(x: x0, y: 0, width: x1 - x0, height: wh)), with: .color(Theme.accent.opacity(0.08))) }
             if !deck.muteHeld {
                 let back = rev ? z.0 : z.1
                 let xb = cx + CGFloat(back - t) * pxPerSec
@@ -373,14 +362,41 @@ struct PlayerView: View {
                 }
             }
         }
-        // boucle
-        if let L = deck.loopRange {
-            let x0 = cx + CGFloat(L.0 - t) * pxPerSec, x1 = cx + CGFloat(L.1 - t) * pxPerSec
-            let r = CGRect(x: max(0, x0), y: 0, width: max(0, min(size.width, x1) - max(0, x0)), height: size.height)
-            c.fill(Path(r), with: .color(Theme.accent.opacity(0.10)))
-            for xx in [x0, x1] where xx >= 0 && xx <= size.width {
-                c.fill(Path(CGRect(x: xx - 1, y: 0, width: 2, height: size.height)), with: .color(Theme.accent))
+        // mesures par-dessus les barres (comme la V1) : lignes sur toute la hauteur, plus marquées
+        // toutes les 4 mesures avec leur numéro en bas ; on en saute quand elles sont trop serrées
+        if let g = deck.grid {
+            let pxBar = g.bar * pxPerSec
+            var every = 1
+            while pxBar * Double(every) < 6 { every *= 2 }
+            let first = max(0, Int(floor((t - window / 2 - g.start) / g.bar)))
+            let last = Int(ceil((t + window / 2 - g.start) / g.bar))
+            if first <= last {
+                for i in first...last where i % every == 0 {
+                    let bt = g.start + Double(i) * g.bar
+                    if bt > dur { break }
+                    let x = cx + CGFloat(bt - t) * pxPerSec
+                    let strong = i % (4 * every) == 0
+                    c.fill(Path(CGRect(x: x - 0.5, y: 0, width: strong ? 1.5 : 1, height: size.height)), with: .color(.white.opacity(strong ? 0.7 : 0.32)))
+                    if strong && pxBar * Double(every) > 22 {
+                        c.draw(Text("\(i + 1)").font(.system(size: 9, weight: .medium)).foregroundStyle(.white.opacity(0.55)),
+                               at: CGPoint(x: x + 3, y: size.height - 1), anchor: .bottomLeading)
+                    }
+                }
             }
+        }
+        // boucle : deux traits orange épais, sans fond
+        if let L = deck.loopRange {
+            for tt in [L.0, L.1] {
+                let xx = cx + CGFloat(tt - t) * pxPerSec
+                if xx >= -2 && xx <= size.width + 2 {
+                    c.fill(Path(roundedRect: CGRect(x: xx - 1.5, y: 0, width: 3, height: wh), cornerRadius: 1.5), with: .color(Color(red: 1, green: 0.54, blue: 0.24)))
+                }
+            }
+        }
+        // début et fin du morceau
+        for tt in [0, dur] {
+            let xx = cx + CGFloat(tt - t) * pxPerSec
+            if xx >= 0 && xx <= size.width { c.fill(Path(CGRect(x: xx - 0.5, y: 0, width: 1, height: wh)), with: .color(.white.opacity(0.18))) }
         }
         // downbeat en cours de choix : ligne d'aperçu qui avance pendant l'écoute
         if deck.dbCand != nil && viewDrag == nil {
