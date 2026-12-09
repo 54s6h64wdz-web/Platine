@@ -125,7 +125,9 @@ struct VideoJob {
     private let disc: CGFloat = 780                         // diamètre du disque (px)
     private let discY: CGFloat                              // centre du disque (repère Core Image, origine en bas)
     private let shadow, base, sheen, print, title, brand, grain: CIImage
-    private let env: [Float]                                // niveau du son par image (0…1)
+    private let bassFast, bassSlow, levFast, levSlow: [Float] // basses et niveau du son par image (0…1), suivi vif ou lent
+    private let tideCols: [CIColor]                          // couleurs des nappes (celles de l'ambiance du projet)
+    private let baseCol: CIColor
     private let peaks: [Float]                              // forme d'onde : crête de chaque barre (0…1)
     private let barDur: Double                              // durée d'une barre (s), divise exactement la vidéo
     private let turns: Double                               // tours entiers du disque sur toute la vidéo
@@ -171,17 +173,40 @@ struct VideoJob {
         }
         let floor = pk.sorted()[pk.count / 10]                  // le 10e centile devient le bas : les attaques ressortent
         peaks = pk.map { pow(max(0, ($0 - floor) / max(0.0001, pmax - floor)), 1.4) }
-        let per = Int(job.pcm.sr) / Self.fps
+        // basses (filtre passe-bas ~120 Hz) et niveau global, une valeur par image
+        let sr = job.pcm.sr
+        let lp = Float(1 - exp(-2 * Double.pi * 120 / sr))
+        var low: Float = 0
+        var bass = [Float](repeating: 0, count: n)
+        if job.loopCount != nil { for i in 0..<n { low += lp * (mono[i] - low) } }   // loop : un tour d'avance, la fin enchaîne sur le début
+        for i in 0..<n { low += lp * (mono[i] - low); bass[i] = low }
+        let per = max(1, Int(sr) / Self.fps)
         let frames = Int(ceil(duration * Double(Self.fps)))
-        var e = [Float](repeating: 0, count: frames), lvl: Float = 0, top: Float = 0.0001
-        for f in 0..<frames {
-            let a = min(n, f * per), b = min(n, a + per)
-            var s: Float = 0
-            if b > a { for i in a..<b { s += mono[i] * mono[i] }; s = sqrt(s / Float(b - a)) }
-            lvl = s > lvl ? lvl + (s - lvl) * 0.6 : lvl + (s - lvl) * 0.12
-            e[f] = lvl; top = max(top, lvl)
+        func rms(_ x: [Float]) -> [Float] {
+            (0..<frames).map { f in
+                let a = min(n, f * per), b = min(n, a + per)
+                guard b > a else { return 0 }
+                var s: Float = 0
+                for i in a..<b { s += x[i] * x[i] }
+                return sqrt(s / Float(b - a))
+            }
         }
-        env = e.map { $0 / top }
+        /// suiveur (montée, descente par image), normalisé de 0 à 1, le bas coupé pour que les coups ressortent
+        func follow(_ r: [Float], up: Float, down: Float) -> [Float] {
+            var o = [Float](repeating: 0, count: r.count), l: Float = 0
+            for pass in 0..<(job.loopCount != nil ? 2 : 1) {
+                for f in 0..<r.count { l += (r[f] > l ? up : down) * (r[f] - l); if pass == 1 || job.loopCount == nil { o[f] = l } }
+            }
+            guard let mx = o.max(), mx > 0 else { return o }
+            let lo = o.sorted()[o.count / 8]
+            return o.map { min(1, max(0, ($0 - lo) / max(0.0001, mx - lo))) }
+        }
+        let rb = rms(bass), rl = rms(mono)
+        bassFast = follow(rb, up: 0.75, down: 0.22); bassSlow = follow(rb, up: 0.3, down: 0.07)
+        levFast = follow(rl, up: 0.7, down: 0.2); levSlow = follow(rl, up: 0.25, down: 0.06)
+        let bl = job.amb.blobs.map { CIColor(color: UIColor($0.opacity(1))) }
+        tideCols = [bl[1], bl[2], bl[0], bl[1]]
+        baseCol = CIColor(color: UIColor(job.amb.base))
     }
 
     var frameCount: Int { Int((duration * Double(Self.fps)).rounded()) }
@@ -190,15 +215,25 @@ struct VideoJob {
     func frame(_ i: Int) -> CIImage {
         let t = Double(i) / Double(Self.fps)
         let W = CGFloat(Self.W), H = CGFloat(Self.H)
-        let e = CGFloat(i < env.count ? env[i] : 0)
-        // 1. fond : l'ambiance de l'app, 2,5× plus vive, qui respire avec le son
-        let bgR = ImageRenderer(content: AuraScene(amb: job.amb, t: 1000 + t * 2.5, w: 360, h: 640))
-        bgR.scale = 1
-        var bg = bgR.cgImage.map { CIImage(cgImage: $0) } ?? CIImage(color: .black)
-        let z = 3 * (1 + 0.035 * e)
-        bg = bg.transformed(by: CGAffineTransform(translationX: -180, y: -320).concatenating(CGAffineTransform(scaleX: z, y: z))
-            .concatenating(CGAffineTransform(translationX: W / 2, y: H / 2)))
-        var img = bg.cropped(to: CGRect(x: 0, y: 0, width: W, height: H))
+        // 1. fond « Marée » : des nappes très larges montent du bas avec les basses et descendent du haut avec le son
+        var img = CIImage(color: baseCol).cropped(to: CGRect(x: 0, y: 0, width: W, height: H))
+        func v(_ a: [Float]) -> CGFloat { CGFloat(i < a.count ? a[i] : 0) }
+        let k = max(1, (duration / 9).rounded())                 // dérive lente, un nombre entier d'allers-retours
+        func drift(_ ph: Double, _ amp: CGFloat) -> CGFloat { amp * CGFloat(sin(2 * Double.pi * k * t / max(0.001, duration) + ph)) }
+        let tides: [(x: CGFloat, y: CGFloat, r: CGFloat, c: Int)] = [
+            (540 + drift(0, 90), -260 + 140 + 520 * v(bassSlow), 880, 0),        // bas, grande : les basses, lent
+            (540 + drift(2, 120), -300 + 100 + 480 * v(bassFast), 680, 1),       // bas, petite : les basses, vif
+            (540 + drift(4, 100), 2150 - 140 - 520 * v(levSlow), 920, 2),        // haut, grande : le son, lent
+            (660 + drift(1, 130), 2240 - 100 - 480 * v(levFast), 660, 3),        // haut, petite : le son, vif
+        ]
+        for tide in tides {
+            let c = tideCols[tide.c]
+            let g = CIFilter(name: "CIGaussianGradient", parameters: [
+                "inputCenter": CIVector(x: tide.x, y: tide.y), "inputRadius": tide.r,
+                "inputColor0": CIColor(red: c.red, green: c.green, blue: c.blue, alpha: 0.92),
+                "inputColor1": CIColor(red: c.red, green: c.green, blue: c.blue, alpha: 0)])!.outputImage!
+            img = g.cropped(to: img.extent).composited(over: img)
+        }
         // 3. disque : ombre, base, impression qui tourne, reflets fixes
         func centered(_ c: CIImage, _ size: CGFloat, rot: Double = 0) -> CIImage {
             let ext = c.extent
@@ -220,13 +255,17 @@ struct VideoJob {
         img = waveImage(t: t).transformed(by: CGAffineTransform(translationX: 0, y: (job.showTitle ? H * 0.155 : H * 0.27) - 80)).composited(over: img)
         let be = brand.extent
         img = brand.transformed(by: CGAffineTransform(translationX: (W - be.width) / 2, y: 110)).composited(over: img)
-        // 5. grain de pellicule (bouge à chaque image, comme dans l'app)
-        let k = i % 8
-        let g = grain.transformed(by: CGAffineTransform(scaleX: 2.6, y: 2.6)).applyingFilter("CIAffineTile")
-            .transformed(by: CGAffineTransform(translationX: CGFloat((k * 61) % 192) * 2.6, y: CGFloat((k * 113) % 192) * 2.6))
-            .cropped(to: CGRect(x: 0, y: 0, width: W, height: H))
-            .applyingFilter("CIColorMatrix", parameters: ["inputAVector": CIVector(x: 0, y: 0, z: 0, w: 0.09)])
-        img = g.applyingFilter("CIOverlayBlendMode", parameters: [kCIInputBackgroundImageKey: img])
+        // 5. grain de pellicule, bien marqué (fin + gros), tiré au hasard à chaque image
+        var seed = UInt64(i &* 2654435761 &+ 97)
+        func rnd() -> CGFloat { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return CGFloat(seed >> 40) / CGFloat(1 << 24) }
+        func grainLayer(_ scale: CGFloat, _ alpha: CGFloat) -> CIImage {
+            grain.transformed(by: CGAffineTransform(scaleX: scale, y: scale)).applyingFilter("CIAffineTile")
+                .transformed(by: CGAffineTransform(translationX: rnd() * 192 * scale, y: rnd() * 192 * scale))
+                .cropped(to: CGRect(x: 0, y: 0, width: W, height: H))
+                .applyingFilter("CIColorMatrix", parameters: ["inputAVector": CIVector(x: 0, y: 0, z: 0, w: alpha)])
+        }
+        img = grainLayer(2.6, 0.24).applyingFilter("CIOverlayBlendMode", parameters: [kCIInputBackgroundImageKey: img])
+        img = grainLayer(5.5, 0.12).applyingFilter("CISoftLightBlendMode", parameters: [kCIInputBackgroundImageKey: img])
         return img.cropped(to: CGRect(x: 0, y: 0, width: W, height: H))
     }
 
