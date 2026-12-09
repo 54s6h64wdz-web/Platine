@@ -22,6 +22,7 @@ struct VideoJob {
     var print: UIImage
     var title: String
     var artist: String
+    var showTitle = false
 
     /// Prépare l'export depuis la platine : loop si elle tourne, sinon depuis la position actuelle
     @MainActor static func from(_ deck: Deck, seconds: Double, whole: Bool, amb: Ambiance, print: UIImage, title: String, artist: String) -> VideoJob? {
@@ -123,10 +124,10 @@ struct VideoJob {
     let job: VideoJob
     private let disc: CGFloat = 780                         // diamètre du disque (px)
     private let discY: CGFloat                              // centre du disque (repère Core Image, origine en bas)
-    private let shadow, base, sheen, print, title, grain: CIImage
+    private let shadow, base, sheen, print, title, brand, grain: CIImage
     private let env: [Float]                                // niveau du son par image (0…1)
-    private let scope: [Float]                              // son mono pour l'oscilloscope
-    private let scopePeak: Float
+    private let peaks: [Float]                              // forme d'onde : crête de chaque barre (0…1)
+    private let barDur: Double                              // durée d'une barre (s), divise exactement la vidéo
     private let turns: Double                               // tours entiers du disque sur toute la vidéo
     private let duration: Double
     let ctx = CIContext(options: [.cacheIntermediates: false])
@@ -146,13 +147,30 @@ struct VideoJob {
         }.frame(width: 320))
         t.scale = 3
         title = ci(t.uiImage ?? UIImage())
+        // « powered by PLATINE », toujours là
+        let br = ImageRenderer(content: HStack(alignment: .firstTextBaseline, spacing: 7) {
+            Text("powered by").font(.system(size: 12, weight: .medium)).kerning(1.4).foregroundStyle(.white.opacity(0.72))
+            Text("PLATINE").font(Theme.display(15)).kerning(1).foregroundStyle(.white)
+        }.shadow(color: .black.opacity(0.35), radius: 6))
+        br.scale = 3
+        brand = ci(br.uiImage ?? UIImage())
         grain = ci(Grain.tile)
         // son mono et niveau par image (montée rapide, descente douce)
         let n = audio.L.count
         var mono = [Float](repeating: 0, count: n)
         for i in 0..<n { mono[i] = 0.5 * (audio.L[i] + audio.R[i]) }
-        scope = mono
-        scopePeak = max(0.05, mono.reduce(0) { max($0, abs($1)) })
+        // forme d'onde : une barre toutes les ~55 ms, sur une grille qui tombe juste sur la fin (la vidéo reboucle sans saut)
+        let bars = max(1, Int((Double(n) / (0.055 * job.pcm.sr)).rounded()))
+        barDur = duration / Double(bars)
+        var pk = [Float](repeating: 0, count: bars), pmax: Float = 0.0001
+        for b in 0..<bars {
+            let a = b * n / bars, z = min(n, (b + 1) * n / bars)
+            var m: Float = 0                                   // niveau (RMS) : plus de relief que la crête sur un son compressé
+            if z > a { for i in a..<z { m += mono[i] * mono[i] }; m = sqrt(m / Float(z - a)) }
+            pk[b] = m; pmax = max(pmax, m)
+        }
+        let floor = pk.sorted()[pk.count / 10]                  // le 10e centile devient le bas : les attaques ressortent
+        peaks = pk.map { pow(max(0, ($0 - floor) / max(0.0001, pmax - floor)), 1.4) }
         let per = Int(job.pcm.sr) / Self.fps
         let frames = Int(ceil(duration * Double(Self.fps)))
         var e = [Float](repeating: 0, count: frames), lvl: Float = 0, top: Float = 0.0001
@@ -181,8 +199,6 @@ struct VideoJob {
         bg = bg.transformed(by: CGAffineTransform(translationX: -180, y: -320).concatenating(CGAffineTransform(scaleX: z, y: z))
             .concatenating(CGAffineTransform(translationX: W / 2, y: H / 2)))
         var img = bg.cropped(to: CGRect(x: 0, y: 0, width: W, height: H))
-        // 2. oscilloscope flou, en mode « écran », derrière le disque
-        img = scopeImage(t: t, e: e).composited(over: img)
         // 3. disque : ombre, base, impression qui tourne, reflets fixes
         func centered(_ c: CIImage, _ size: CGFloat, rot: Double = 0) -> CIImage {
             let ext = c.extent
@@ -196,9 +212,14 @@ struct VideoJob {
         img = centered(base, disc).composited(over: img)
         img = centered(print, disc, rot: angle).composited(over: img)
         img = centered(sheen, disc).composited(over: img)
-        // 4. titre
-        let te = title.extent
-        img = title.transformed(by: CGAffineTransform(translationX: (W - te.width) / 2, y: H * 0.17 - te.height / 2)).composited(over: img)
+        // 4. titre (masqué par défaut), forme d'onde qui défile, « powered by PLATINE »
+        if job.showTitle {
+            let te = title.extent
+            img = title.transformed(by: CGAffineTransform(translationX: (W - te.width) / 2, y: H * 0.255 - te.height / 2)).composited(over: img)
+        }
+        img = waveImage(t: t).transformed(by: CGAffineTransform(translationX: 0, y: (job.showTitle ? H * 0.155 : H * 0.27) - 80)).composited(over: img)
+        let be = brand.extent
+        img = brand.transformed(by: CGAffineTransform(translationX: (W - be.width) / 2, y: 110)).composited(over: img)
         // 5. grain de pellicule (bouge à chaque image, comme dans l'app)
         let k = i % 8
         let g = grain.transformed(by: CGAffineTransform(scaleX: 2.6, y: 2.6)).applyingFilter("CIAffineTile")
@@ -209,40 +230,34 @@ struct VideoJob {
         return img.cropped(to: CGRect(x: 0, y: 0, width: W, height: H))
     }
 
-    /// Le son qui ondule en anneau autour du disque (les deux moitiés en miroir), flouté et fondu dans les couleurs
-    private func scopeImage(t: Double, e: CGFloat) -> CIImage {
-        let w = 540, h = 960                                     // demi-définition : il est flou de toute façon
-        let cs = CGColorSpaceCreateDeviceRGB()
-        guard let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: cs,
+    /// La forme d'onde qui défile sous le disque : barres sur une grille de temps fixe, tête de lecture au centre,
+    /// ce qui est déjà joué en blanc plein, ce qui arrive plus pâle, bords qui s'effacent
+    private func waveImage(t: Double) -> CIImage {
+        let w = 1080, h = 160
+        guard let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
                                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return .empty() }
-        let sr = job.pcm.sr, n = scope.count
-        let center = Int(t * sr), span = Int(0.035 * sr)        // 35 ms de son sur chaque moitié
-        let cx = CGFloat(w) / 2, cy = discY / 2                 // même centre que le disque (repère CG = repère CI)
-        let r0 = disc / 4 + 22, amp = CGFloat(46 + 40 * e)
-        let pts = 160
-        var right: [CGPoint] = []
-        for k in 0...pts {
-            let idx = center - span / 2 + k * span / pts
-            let v = idx >= 0 && idx < n ? scope[idx] / scopePeak : 0
-            let win = sin(Double.pi * Double(k) / Double(pts))     // s'éteint en haut et en bas : l'anneau se referme
-            let r = r0 + CGFloat(v) * amp * CGFloat(win)
-            let th = Double.pi / 2 - Double.pi * Double(k) / Double(pts)   // de haut en bas, côté droit
-            right.append(CGPoint(x: cx + r * CGFloat(cos(th)), y: cy + r * CGFloat(sin(th))))
+        let step: CGFloat = 14, bw: CGFloat = 8                  // une barre de 8 px tous les 14 px
+        let cx = CGFloat(w) / 2, cy = CGFloat(h) / 2
+        let pos = t / barDur                                     // barre sous la tête de lecture
+        let first = Int(floor(pos - Double(cx / step))) - 1, last = Int(ceil(pos + Double(cx / step))) + 1
+        let n = peaks.count
+        let whole = job.loopCount != nil                          // loop en passages entiers : la forme d'onde boucle aussi
+        for k in first...last {
+            var j = k
+            if whole { j = ((k % n) + n) % n } else if k < 0 || k >= n { continue }
+            let x = cx + CGFloat(Double(k) - pos) * step
+            let edge = min(1, max(0, min(x, CGFloat(w) - x) / 220))   // s'efface sur les bords
+            if edge <= 0 { continue }
+            let hh = max(6, CGFloat(peaks[j]) * CGFloat(h - 16))
+            let played = x + bw / 2 < cx
+            c.setFillColor(UIColor.white.withAlphaComponent((played ? 0.92 : 0.5) * edge).cgColor)
+            c.addPath(CGPath(roundedRect: CGRect(x: x - bw / 2, y: cy - hh / 2, width: bw, height: hh), cornerWidth: bw / 2, cornerHeight: bw / 2, transform: nil))
+            c.fillPath()
         }
-        let path = CGMutablePath()
-        path.addLines(between: right)
-        path.addLines(between: right.reversed().map { CGPoint(x: 2 * cx - $0.x, y: $0.y) })   // miroir à gauche
-        path.closeSubpath()
-        let col = UIColor(job.amb.title)
-        c.setLineJoin(.round); c.setLineCap(.round)
-        for (lw, a) in [(CGFloat(26), CGFloat(0.2)), (12, 0.4), (4, 0.95)] {
-            c.addPath(path); c.setStrokeColor(col.withAlphaComponent(a).cgColor); c.setLineWidth(lw); c.strokePath()
-        }
+        c.setFillColor(UIColor(Theme.lime).cgColor)            // tête de lecture
+        c.fill(CGRect(x: cx - 2, y: 4, width: 4, height: CGFloat(h) - 8))
         guard let cg = c.makeImage() else { return .empty() }
-        let line = CIImage(cgImage: cg).transformed(by: CGAffineTransform(scaleX: 2, y: 2))
-        let soft = line.clampedToExtent().applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: 10]).cropped(to: line.extent)
-        let alpha = 0.55 + 0.4 * e
-        return soft.applyingFilter("CIColorMatrix", parameters: ["inputAVector": CIVector(x: 0, y: 0, z: 0, w: alpha)])
+        return CIImage(cgImage: cg)
     }
 }
 
@@ -359,9 +374,14 @@ struct VideoExportView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var seconds = 30.0
     @State private var whole = false
+    @State private var showTitle = false
     @State private var preview: UIImage?
 
-    private var job: VideoJob? { VideoJob.from(deck, seconds: seconds, whole: whole, amb: amb, print: print, title: title, artist: artist) }
+    private var job: VideoJob? {
+        var j = VideoJob.from(deck, seconds: seconds, whole: whole, amb: amb, print: print, title: title, artist: artist)
+        j?.showTitle = showTitle
+        return j
+    }
 
     var body: some View {
         ScrollView {
@@ -383,6 +403,9 @@ struct VideoExportView: View {
                     Text("Format 9:16 (1080 × 1920), pour Instagram, TikTok, Shorts.").font(.system(size: 13)).opacity(0.6)
                     Toggle("Morceau entier", isOn: $whole).tint(Theme.lime)
                         .padding(.horizontal, 16).padding(.vertical, 10).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
+                    Toggle("Afficher le titre", isOn: $showTitle).tint(Theme.lime)
+                        .padding(.horizontal, 16).padding(.vertical, 10).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
+                        .onChange(of: showTitle) { preview = nil; makePreview() }
                     if !whole {
                         Stepper(value: $seconds, in: 5...180, step: 5) {
                             Text("Durée : \(Int(seconds)) s").font(.system(size: 16, weight: .semibold))
@@ -434,12 +457,11 @@ struct VideoExportView: View {
     }
 
     private func makePreview() {
-        guard preview == nil, let j = VideoJob.from(deck, seconds: 2, whole: false, amb: amb, print: print, title: title, artist: artist) else { return }
-        var short = j
-        if case .loop = j.mode {} else { short.mode = .range(start: deck.time * j.pcm.sr, end: min(Double(j.pcm.frames), (deck.time + 1) * j.pcm.sr)) }
+        guard preview == nil, var short = VideoJob.from(deck, seconds: 8, whole: false, amb: amb, print: print, title: title, artist: artist) else { return }
+        short.showTitle = showTitle
         let audio = short.renderAudio()
         let f = VideoFrames(job: short, audio: audio)
-        let img = f.frame(min(8, max(0, f.frameCount - 1)))
+        let img = f.frame(min(Int(2.5 * Double(VideoFrames.fps)), max(0, f.frameCount - 1)))
         if let cg = f.ctx.createCGImage(img, from: CGRect(x: 0, y: 0, width: VideoFrames.W, height: VideoFrames.H)) { preview = UIImage(cgImage: cg) }
     }
 }

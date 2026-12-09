@@ -82,7 +82,7 @@ Pour lire le code de la V1 sans le dépôt : `curl` de https://54s6h64wdz-web.gi
 | `Theme.swift` | Couleurs, polices, petits composants, geste « retour par le bord gauche » (`edgeBack` : l'écran part à droite puis se ferme sans animation). |
 | `Prefs.swift` | Paramètres de l'app et de la platine. |
 | `Monitor.swift` | Moniteur : images/s, processeur, mémoire. |
-| `VideoExport.swift` | Export vidéo 9:16 (1080 × 1920, 30 i/s, H.264 + AAC) : `VideoJob` (le son : loop en passages entiers, ou la durée voulue à travers la loop, ou le morceau entier), `VideoFrames` (une image : fond `AuraScene` 2,5× plus vif qui respire avec le son, oscilloscope en anneau flou autour du disque, disque qui fait des tours entiers, titre, grain), `VideoExporter` (fichier), `VideoExportView` (écran). |
+| `VideoExport.swift` | Export vidéo 9:16 (1080 × 1920, 30 i/s, H.264 + AAC) : `VideoJob` (le son : loop en passages entiers, ou la durée voulue à travers la loop, ou le morceau entier), `VideoFrames` (une image : fond `AuraScene` 2,5× plus vif qui respire avec le son, disque qui fait des tours entiers, forme d'onde qui défile, « powered by PLATINE », titre masqué par défaut, grain), `VideoExporter` (fichier), `VideoExportView` (écran). |
 | `Bench.swift` | Banc de mesure, seulement avec l'argument `-PlatineBench` : 5 scènes de 24 s (bibliothèque, lecteur en pause, lecture, mini-lecteur…), son coupé, résultats dans `Documents/bench-<nom>.json` de l'app. |
 
 Code de référence de la V1 dans `index.html` : `analyzeLoop`, `buildLoopBuffer`, `detectTempo`,
@@ -257,6 +257,13 @@ Images/s : 79–110 avant, 118–120 après. Mémoire dans la bibliothèque : 10
     est muet. Fabrication très rapide sur l'iPhone Air (10 s de vidéo en 2 s, 117 s en 25 s).
     Testé sur l'iPhone avec `-PlatineVideoTest` (images et son vérifiés) ; l'écran d'export lui-même n'a pas
     encore été vu (pas de sons dans le simulateur). Exemple : `Tests/exemple-video.mp4` (pas dans le dépôt).
+    2e retour : l'oscilloscope en anneau ne plaisait pas → retiré. Ajouts : forme d'onde qui défile sous le disque
+    (niveau RMS, grille qui tombe juste : elle reboucle avec la vidéo), « powered by PLATINE » toujours en bas
+    (très important pour Mounir), titre masqué par défaut (« Afficher le titre » dans l'écran d'export).
+    **Fond qui bouge avec la musique : à choisir** parmi 5 pistes sur le canvas
+    https://claude.ai/artifact/WQ2DkuuPQ8dHaDJc21znCk (A Colonnes, B Marée, C Onde de choc, D Rideau,
+    E Égaliseur miroir) — demande : « très large, très diffusé, de haut en bas, qu'on comprenne que c'est la
+    musique qui fait bouger le fond ». À coder dans `VideoFrames.frame` (étape 2, là où était l'oscilloscope).
 
 ### Reste à faire
 
