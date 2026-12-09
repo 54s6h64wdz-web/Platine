@@ -178,6 +178,12 @@ Code de référence de la V1 dans `index.html` : `analyzeLoop`, `buildLoopBuffer
     infos dans le fichier » dans Modifier (marche même réglage éteint). Testé sur des copies au Mac (WAV, MP3,
     M4A relus par AVFoundation, date gardée) ; pas encore sur l'iPhone ni dans FL Studio.
 
+  - Icônes : 5 icônes fournies par Mounir (zip « Platine icones », 1024 px). Par défaut « Z6 » (aura claire,
+    ∞ noir) dans `AppIcon`. Autres choisissables dans Paramètres → « Icône de l'app » (`IconPicker`, Edit.swift) :
+    `AppIcon-Noir`, `AppIcon-Citron`, `AppIcon-NoirCitron`, `AppIcon-Platine`. Aperçus = images `Apercu-*`
+    (240 px). Réglage du projet `ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES` (dans `project.xcproj`).
+    iOS affiche une alerte « Vous avez changé l'icône » à chaque changement (normal, impossible à enlever).
+
 ### Reste à faire
 
 1. Police Unbounded (titres) : l'ajouter à l'app (fichier de police + Info.plist) ; Inter est
@@ -194,6 +200,6 @@ Code de référence de la V1 dans `index.html` : `analyzeLoop`, `buildLoopBuffer
 
 - Notion : page « Platine — vers l'app native » (feuille de route, modèle économique,
   idées cosmétiques, questions ouvertes, sponsors).
-- Icône : depuis le 9 déc., c'est l'image fournie par Mounir (CD avec un grand ∞ noir sur fond
-  aura), copiée telle quelle dans `AppIcon-1024.png` (1024 px, sans transparence). L'ancienne
+- Icône : depuis le 9 déc. (3e session), « Platine Z6 » fournie par Mounir (∞ noir sur aura claire),
+  copiée telle quelle dans `AppIcon-1024.png` (1024 px, sans transparence) ; 4 autres au choix (voir plus haut). L'ancienne
   (CD centré) se régénère avec `native/gen_icon.py` et reste dans l'historique Git.

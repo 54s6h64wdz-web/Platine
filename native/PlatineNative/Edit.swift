@@ -454,6 +454,8 @@ struct SettingsView: View {
                 label("Ambiance du lecteur")
                 Picker("", selection: $prefs.amb) { Text("Aléatoire").tag("random"); Text("Thermique").tag("thermique"); Text("Chrome").tag("chrome") }.pickerStyle(.segmented)
                 hint("En aléatoire, chaque projet est Thermique ou Chrome et garde ses couleurs, toujours les mêmes, et toutes ses versions se ressemblent.")
+                label("Icône de l'app")
+                IconPicker()
                 label("Platine")
                 Button { disc = true } label: {
                     HStack { Text("Inertie, tape stop, vitesse max…"); Spacer(); Text("Régler ›").foregroundStyle(Theme.accent) }
@@ -505,4 +507,50 @@ struct SettingsView: View {
     }
     private func hint(_ s: String) -> some View { Text(s).font(.system(size: 12.5)).opacity(0.55).padding(.horizontal, 4) }
     private func label(_ s: String) -> some View { Text(s).font(.system(size: 13, weight: .semibold)).opacity(0.7).padding(.top, 10) }
+}
+
+// MARK: - Choix de l'icône de l'app (icône par défaut + 4 autres)
+struct IconPicker: View {
+    /// nom de l'icône (nil = par défaut), nom de l'aperçu, nom affiché
+    static let icons: [(String?, String, String)] = [
+        (nil, "Apercu-Defaut", "Aura"), ("AppIcon-Noir", "Apercu-Noir", "Noir"), ("AppIcon-Citron", "Apercu-Citron", "Citron"),
+        ("AppIcon-NoirCitron", "Apercu-NoirCitron", "Noir citron"), ("AppIcon-Platine", "Apercu-Platine", "Platine"),
+    ]
+    @State private var current = UIApplication.shared.alternateIconName
+    @State private var error: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 14) {
+                    ForEach(Self.icons, id: \.1) { name, preview, label in
+                        let on = current == name
+                        Button { choose(name) } label: {
+                            VStack(spacing: 6) {
+                                Image(preview).resizable().frame(width: 64, height: 64)
+                                    .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+                                    .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).stroke(on ? Theme.lime : .clear, lineWidth: 2.5).padding(-4))
+                                Text(label).font(.system(size: 12, weight: on ? .semibold : .regular)).opacity(on ? 1 : 0.6)
+                            }
+                            .padding(.vertical, 6)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 6)
+            }
+            if let error { Text(error).font(.system(size: 12)).foregroundStyle(Theme.accent) }
+        }
+        .padding(12).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    private func choose(_ name: String?) {
+        guard UIApplication.shared.supportsAlternateIcons, name != current else { return }
+        UIApplication.shared.setAlternateIconName(name) { e in
+            DispatchQueue.main.async {
+                if let e { error = "Icône non changée : \(e.localizedDescription)" }
+                else { error = nil; current = name }
+            }
+        }
+    }
 }
