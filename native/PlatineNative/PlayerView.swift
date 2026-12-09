@@ -28,6 +28,7 @@ struct PlayerView: View {
     @State private var editing = false
     @State private var editingTrack = false
     @State private var discSettings = false
+    @State private var exportingVideo = false
     @State private var dragDown: CGFloat = 0
     @State private var downDir = 0                     // grand geste vers le bas : 0 pas décidé, 1 vers le bas, -1 autre sens
     @State private var waveMode = 0                    // geste sur la forme d'onde : 0 pas encore décidé, 1 défiler, 2 fermer (vers le bas)
@@ -116,6 +117,10 @@ struct PlayerView: View {
         .sheet(isPresented: $editingTrack) {
             if let t = deck.track { TrackEditView(track: t) }
         }
+        .sheet(isPresented: $exportingVideo) {
+            VideoExportView(deck: deck, amb: amb, print: printImage, title: project?.name ?? deck.track?.title ?? "Platine",
+                            artist: deck.track.flatMap { lib.meta($0).artist } ?? "genetic")
+        }
         .sheet(isPresented: $discSettings) {
             DiscSettingsView()
                 .presentationDetents([.medium])
@@ -143,7 +148,12 @@ struct PlayerView: View {
             Button(action: close) { roundIcon("chevron.down") }
             Spacer()
             Button { discSettings = true } label: { roundIcon("dial.medium") }
-            if let u = deck.track?.url { ShareLink(item: u) { roundIcon("square.and.arrow.up") } }
+            if let u = deck.track?.url {
+                Menu {
+                    Button { exportingVideo = true } label: { Label("Vidéo pour les réseaux (9:16)", systemImage: "film") }
+                    ShareLink(item: u) { Label("Partager le fichier audio", systemImage: "waveform") }
+                } label: { roundIcon("square.and.arrow.up") }
+            }
             Button { editingTrack = true } label: {
                 Text("Modifier").font(.system(size: 15, weight: .semibold))
                     .padding(.horizontal, 16).frame(height: 40)

@@ -99,47 +99,57 @@ struct AuraBackground: View {
 
     var body: some View {
         GeometryReader { g in
-            let w = g.size.width, h = g.size.height, m = min(w, h) / 100   // 1 vmin
             // dérives très lentes (13 à 43 s) : 30 i/s suffisent, l'œil ne voit pas la différence
             TimelineView(.animation(minimumInterval: 1 / 30, paused: !playing)) { ctx in
-                let t = ctx.date.timeIntervalSinceReferenceDate
-                ZStack {
-                    amb.base
-                    if amb.style == .chrome {
-                        chromeBg(amb.o)
-                        // un second dégradé, décalé, apparaît et disparaît très lentement
-                        chromeBg(amb.o + 18).opacity(0.85 * (0.5 - 0.5 * cos(2 * .pi * t / 23)))
-                        let a = keyframes(t, 20.5, Self.floatC), b = keyframes(t, 17.5, Self.floatD)
-                        blob(hsl(252 + amb.o, 100, 83, 0.4), w: 125 * m, h: 125 * m)
-                            .scaleEffect(a.scale).position(x: w / 2 + a.x * m, y: 0.52 * h + 62.5 * m + a.y * m)
-                        blob(hsl(285 + amb.o, 90, 68, 0.38), w: 88 * m, h: 68 * m)
-                            .scaleEffect(b.scale).position(x: w / 2 - 41 * m + b.x * m, y: 0.94 * h - 34 * m + b.y * m)
-                    } else {
-                        // deux grandes bandes arc-en-ciel, en haut et en bas, bien plus larges que l'écran
-                        let a = keyframes(t, 13, Self.driftA), b = keyframes(t, 15.5, Self.driftB)
-                        band(w: 205 * m, h: 150 * m)
-                            .scaleEffect(a.scale).rotationEffect(.degrees(a.rot))
-                            .position(x: w / 2 + a.x * m, y: -37 * m + a.y * m)
-                        band(w: 215 * m, h: 155 * m)
-                            .scaleEffect(b.scale).rotationEffect(.degrees(b.rot))
-                            .position(x: w / 2 + b.x * m, y: h + 37.5 * m + b.y * m)
-                    }
-                    ForEach(0..<3, id: \.self) { i in
-                        let c = amb.blobs[i], wd = Self.wander[i]
-                        let p = keyframes(t, wd.period, wd.steps, alternate: true, delay: wd.delay)
-                        Rectangle().fill(RadialGradient(stops: [.init(color: c, location: 0), .init(color: c.opacity(0.55), location: 0.32), .init(color: c.opacity(0), location: 0.66)],
-                                                        center: .center, startRadius: 0, endRadius: 84.85 * m))
-                            .frame(width: 120 * m, height: 120 * m)
-                            .scaleEffect(p.scale)
-                            .position(x: w / 2 + p.x * m, y: 0.46 * h + p.y * m)
-                            .blendMode(.screen)
-                    }
-                }
-                .frame(width: w, height: h)
-                .drawingGroup()
+                AuraScene(amb: amb, t: ctx.date.timeIntervalSinceReferenceDate, w: g.size.width, h: g.size.height)
+                    .drawingGroup()
             }
         }
         .ignoresSafeArea()
+    }
+}
+
+/// Une image du fond vivant au temps t (aussi utilisée pour l'export vidéo)
+struct AuraScene: View {
+    var amb: Ambiance
+    var t: Double
+    var w: CGFloat
+    var h: CGFloat
+    var body: some View {
+        let m = min(w, h) / 100   // 1 vmin
+        ZStack {
+            amb.base
+            if amb.style == .chrome {
+                chromeBg(amb.o)
+                // un second dégradé, décalé, apparaît et disparaît très lentement
+                chromeBg(amb.o + 18).opacity(0.85 * (0.5 - 0.5 * cos(2 * .pi * t / 23)))
+                let a = keyframes(t, 20.5, AuraBackground.floatC), b = keyframes(t, 17.5, AuraBackground.floatD)
+                blob(hsl(252 + amb.o, 100, 83, 0.4), w: 125 * m, h: 125 * m)
+                    .scaleEffect(a.scale).position(x: w / 2 + a.x * m, y: 0.52 * h + 62.5 * m + a.y * m)
+                blob(hsl(285 + amb.o, 90, 68, 0.38), w: 88 * m, h: 68 * m)
+                    .scaleEffect(b.scale).position(x: w / 2 - 41 * m + b.x * m, y: 0.94 * h - 34 * m + b.y * m)
+            } else {
+                // deux grandes bandes arc-en-ciel, en haut et en bas, bien plus larges que l'écran
+                let a = keyframes(t, 13, AuraBackground.driftA), b = keyframes(t, 15.5, AuraBackground.driftB)
+                band(w: 205 * m, h: 150 * m)
+                    .scaleEffect(a.scale).rotationEffect(.degrees(a.rot))
+                    .position(x: w / 2 + a.x * m, y: -37 * m + a.y * m)
+                band(w: 215 * m, h: 155 * m)
+                    .scaleEffect(b.scale).rotationEffect(.degrees(b.rot))
+                    .position(x: w / 2 + b.x * m, y: h + 37.5 * m + b.y * m)
+            }
+            ForEach(0..<3, id: \.self) { i in
+                let c = amb.blobs[i], wd = AuraBackground.wander[i]
+                let p = keyframes(t, wd.period, wd.steps, alternate: true, delay: wd.delay)
+                Rectangle().fill(RadialGradient(stops: [.init(color: c, location: 0), .init(color: c.opacity(0.55), location: 0.32), .init(color: c.opacity(0), location: 0.66)],
+                                                center: .center, startRadius: 0, endRadius: 84.85 * m))
+                    .frame(width: 120 * m, height: 120 * m)
+                    .scaleEffect(p.scale)
+                    .position(x: w / 2 + p.x * m, y: 0.46 * h + p.y * m)
+                    .blendMode(.screen)
+            }
+        }
+        .frame(width: w, height: h)
     }
 
     /// bande arc-en-ciel en ellipse (dégradé « farthest-corner » du CSS : rayon = demi-côté × √2)

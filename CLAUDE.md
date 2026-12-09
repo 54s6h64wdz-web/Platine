@@ -82,6 +82,7 @@ Pour lire le code de la V1 sans le dépôt : `curl` de https://54s6h64wdz-web.gi
 | `Theme.swift` | Couleurs, polices, petits composants, geste « retour par le bord gauche » (`edgeBack` : l'écran part à droite puis se ferme sans animation). |
 | `Prefs.swift` | Paramètres de l'app et de la platine. |
 | `Monitor.swift` | Moniteur : images/s, processeur, mémoire. |
+| `VideoExport.swift` | Export vidéo 9:16 (1080 × 1920, 30 i/s, H.264 + AAC) : `VideoJob` (le son : loop en passages entiers, ou la durée voulue à travers la loop, ou le morceau entier), `VideoFrames` (une image : fond `AuraScene` 2,5× plus vif qui respire avec le son, oscilloscope en anneau flou autour du disque, disque qui fait des tours entiers, titre, grain), `VideoExporter` (fichier), `VideoExportView` (écran). |
 | `Bench.swift` | Banc de mesure, seulement avec l'argument `-PlatineBench` : 5 scènes de 24 s (bibliothèque, lecteur en pause, lecture, mini-lecteur…), son coupé, résultats dans `Documents/bench-<nom>.json` de l'app. |
 
 Code de référence de la V1 dans `index.html` : `analyzeLoop`, `buildLoopBuffer`, `detectTempo`,
@@ -96,6 +97,9 @@ xcrun xctrace record --template 'Time Profiler' --device 00008150-001E1810262040
 xcrun devicectl device copy from --device 00008150-001E18102620401C --domain-type appDataContainer \
   --domain-identifier com.genetic.PlatineNative --source Documents/bench-nom.json --destination nom.json
 ```
+Essai de l'export vidéo sans toucher l'iPhone : lancer avec `-- -PlatineVideoTest` (10 s du premier projet
+avec BPM), puis récupérer `Documents/video-test.mp4` et `video-test.txt` de la même façon.
+
 Puis `xctrace export --xpath '/trace-toc/run[@number="1"]/data/table[@schema="time-profile"]'` pour voir
 où part le processeur. (`--attach` ne trouve pas l'app : utiliser `--launch`.)
 
@@ -245,8 +249,14 @@ Images/s : 79–110 avant, 118–120 après. Mémoire dans la bibliothèque : 10
     forme d'onde et temps s'arrêtent quand rien ne bouge (`deck.animating`) ; grain fixe dans la
     bibliothèque et au lecteur en pause (bouge pendant la lecture) ; ambiance du lecteur à 30 i/s (dérives
     de 13 à 43 s, différence invisible) ; numéros de mesure en images. Aspect vérifié au simulateur.
-  - Prochaine demande de Mounir : **export vidéo pour Instagram / TikTok** (pas pour les loops) : disque
-    qui tourne, fond qui s'anime davantage, un oscilloscope fondu dans le décor.
+  - **Export vidéo** (lecteur → bouton partager → « Vidéo pour les réseaux (9:16) ») : 30 s par défaut,
+    réglable de 5 à 180 s, ou « Morceau entier ». Loop plus courte que la durée : un nombre entier de passages
+    (le son ne s'arrête jamais, la vidéo reboucle sans coupure sur Instagram/TikTok, le disque fait des tours
+    entiers). Loop plus longue : la durée voulue depuis l'endroit où on est, à travers la loop, fondu de 0,4 s
+    à la fin. Sans loop : depuis la position actuelle. La lecture de la platine n'est pas arrêtée ; l'aperçu
+    est muet. Fabrication très rapide sur l'iPhone Air (10 s de vidéo en 2 s, 117 s en 25 s).
+    Testé sur l'iPhone avec `-PlatineVideoTest` (images et son vérifiés) ; l'écran d'export lui-même n'a pas
+    encore été vu (pas de sons dans le simulateur). Exemple : `Tests/exemple-video.mp4` (pas dans le dépôt).
 
 ### Reste à faire
 

@@ -17,7 +17,31 @@ enum Bench {
     struct Result: Codable { var name: String; var samples: [Sample]; var cpuAvg: Double; var cpuMax: Double; var fpsMin: Int; var memAvg: Double; var thermalMax: Int }
 
     private static var started = false
+    static let videoTest = ProcessInfo.processInfo.arguments.contains("-PlatineVideoTest")
+    /// Essai de l'export vidéo : un son, 10 s, le fichier et le temps mis dans Documents
+    @MainActor static func runVideoTest() async {
+        let lib = Library.shared, deck = Deck.shared
+        for _ in 0..<60 where lib.tracks.isEmpty { try? await Task.sleep(nanoseconds: 500_000_000) }
+        guard let p = lib.projects.first(where: { !$0.main.cloud && ($0.main.duration ?? 0) > 60 && $0.main.bpm != nil }) else { return }
+        deck.load(p.main, in: [p.main], autoplay: false)
+        for _ in 0..<60 where deck.currentPCM == nil || deck.loopRange == nil { try? await Task.sleep(nanoseconds: 500_000_000) }
+        let amb = Ambiance.forKey(p.id)
+        let year = Calendar.current.component(.year, from: p.main.modified)
+        let img = DiscPrint.image(title: p.name, artist: "genetic", bpm: deck.bpm, year: year, cover: deck.cover, coverKey: p.main.coverURL?.path ?? "")
+        guard let job = VideoJob.from(deck, seconds: 10, whole: false, amb: amb, print: img, title: p.name, artist: "genetic") else { return }
+        let ex = VideoExporter()
+        let t0 = Date()
+        await ex.run(job)
+        let dt = Date().timeIntervalSince(t0)
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let dst = docs.appendingPathComponent("video-test.mp4")
+        try? FileManager.default.removeItem(at: dst)
+        if let u = ex.output { try? FileManager.default.copyItem(at: u, to: dst) }
+        let txt = "durée vidéo \(job.duration) s, passages \(job.loopCount ?? 0), fabrication \(dt) s, erreur \(ex.error ?? "aucune")"
+        try? txt.write(to: docs.appendingPathComponent("video-test.txt"), atomically: true, encoding: .utf8)
+    }
     static func start() {
+        if videoTest && !started { started = true; Task { @MainActor in await runVideoTest() }; return }
         guard on, !started else { return }
         started = true
         UIApplication.shared.isIdleTimerDisabled = true

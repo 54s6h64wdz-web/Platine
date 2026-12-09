@@ -106,6 +106,8 @@ final class Deck: ObservableObject {
 
     // Mémoire des sons décodés
     private var pcm: PCM?                                // son en cours
+    /// Son décodé en cours (export vidéo)
+    var currentPCM: PCM? { pcm }
     private var cache: [String: PCM] = [:]
     private var lru: [String] = []
     private var retired: [(PCM, Date)] = []              // gardés 2 s le temps du fondu
