@@ -24,26 +24,21 @@ struct VideoJob {
     var artist: String
     var showTitle = false
 
-    /// Prépare l'export depuis la platine : loop si elle tourne, sinon depuis la position actuelle
-    @MainActor static func from(_ deck: Deck, seconds: Double, whole: Bool, amb: Ambiance, print: UIImage, title: String, artist: String) -> VideoJob? {
+    /// Prépare l'export depuis la platine : depuis le début de la loop (s'il y en a une et qu'on l'a choisie), sinon depuis le début du son
+    @MainActor static func from(_ deck: Deck, seconds: Double, whole: Bool, fromLoop: Bool = true, amb: Ambiance, print: UIImage, title: String, artist: String) -> VideoJob? {
         guard let p = deck.currentPCM else { return nil }
         let sr = p.sr
         let step = deck.s.tempo ? 1 : max(0.25, deck.s.rate)
         let mode: Mode
         if whole { mode = .range(start: 0, end: Double(p.frames)) }
-        else if let L = deck.loopRange {
+        else if fromLoop, let L = deck.loopRange {
             let tail = deck.bpm != nil ? (deck.loopInfo?.tail ?? 0) : 0
             let a = L.0 * sr, b = L.1 * sr
-            // loop plus courte que la durée voulue : des passages entiers depuis son début ;
-            // plus longue : la durée voulue depuis l'endroit où tu es, le son continue à travers la loop
-            if (b - a) / step / sr <= seconds * 1.1 { mode = .loop(a: a, b: b, tail: tail, from: a, whole: true) }
-            else {
-                let here = deck.time * sr
-                mode = .loop(a: a, b: b, tail: tail, from: here >= a && here < b ? here : a, whole: false)
-            }
+            // loop plus courte que la durée voulue : des passages entiers ; plus longue : la durée voulue depuis son début
+            let short = (b - a) / step / sr <= seconds * 1.1
+            mode = .loop(a: a, b: b, tail: tail, from: a, whole: short)
         } else {
-            let s = deck.time >= deck.duration - 1 ? 0 : deck.time
-            mode = .range(start: s * sr, end: min(Double(p.frames), (s + seconds * step) * sr))
+            mode = .range(start: 0, end: min(Double(p.frames), seconds * step * sr))
         }
         return VideoJob(pcm: p, mode: mode, seconds: seconds, step: step, gain: Float(pow(10, deck.gainDb / 20)),
                         amb: amb, print: print, title: title, artist: artist)
@@ -414,10 +409,11 @@ struct VideoExportView: View {
     @State private var seconds = 30.0
     @State private var whole = false
     @State private var showTitle = false
+    @State private var fromLoop = true
     @State private var preview: UIImage?
 
     private var job: VideoJob? {
-        var j = VideoJob.from(deck, seconds: seconds, whole: whole, amb: amb, print: print, title: title, artist: artist)
+        var j = VideoJob.from(deck, seconds: seconds, whole: whole, fromLoop: fromLoop, amb: amb, print: print, title: title, artist: artist)
         j?.showTitle = showTitle
         return j
     }
@@ -446,6 +442,19 @@ struct VideoExportView: View {
                         .padding(.horizontal, 16).padding(.vertical, 10).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
                         .onChange(of: showTitle) { preview = nil; makePreview() }
                     if !whole {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("La vidéo commence au").font(.system(size: 14, weight: .semibold)).opacity(0.7)
+                            Picker("La vidéo commence au", selection: $fromLoop) {
+                                Text("Début du son").tag(false)
+                                Text("Début de la loop").tag(true)
+                            }
+                            .pickerStyle(.segmented)
+                            .disabled(deck.loopRange == nil)
+                            if deck.loopRange == nil {
+                                Text("Pas de loop active : la vidéo part du début du son.").font(.system(size: 12)).opacity(0.5)
+                            }
+                        }
+                        .onChange(of: fromLoop) { preview = nil; makePreview() }
                         Stepper(value: $seconds, in: 5...180, step: 5) {
                             Text("Durée : \(Int(seconds)) s").font(.system(size: 16, weight: .semibold))
                         }
@@ -482,7 +491,7 @@ struct VideoExportView: View {
         }
         .foregroundStyle(.white)
         .background(Theme.bg.ignoresSafeArea())
-        .onAppear { makePreview() }
+        .onAppear { if deck.loopRange == nil { fromLoop = false }; makePreview() }
         .interactiveDismissDisabled(ex.progress != nil)
     }
 
@@ -491,12 +500,12 @@ struct VideoExportView: View {
         if let n = j.loopCount {
             return "La loop tourne \(n) fois : \(d) s. Le son ne s'arrête jamais et la vidéo repart sans coupure quand elle est rejouée en boucle."
         }
-        if case .loop = j.mode { return "\(d) s de la loop à partir de l'endroit où tu es (la loop dure plus longtemps)." }
-        return whole ? "Tout le son : \(d) s." : "\(d) s à partir de l'endroit où tu es dans le son (pas de loop active)."
+        if case .loop = j.mode { return "\(d) s depuis le début de la loop (elle dure plus longtemps, le son continue à travers)." }
+        return whole ? "Tout le son : \(d) s." : "\(d) s depuis le début du son."
     }
 
     private func makePreview() {
-        guard preview == nil, var short = VideoJob.from(deck, seconds: 8, whole: false, amb: amb, print: print, title: title, artist: artist) else { return }
+        guard preview == nil, var short = VideoJob.from(deck, seconds: 8, whole: false, fromLoop: fromLoop, amb: amb, print: print, title: title, artist: artist) else { return }
         short.showTitle = showTitle
         let audio = short.renderAudio()
         let f = VideoFrames(job: short, audio: audio)

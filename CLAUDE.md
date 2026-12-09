@@ -266,6 +266,8 @@ Images/s : 79–110 avant, 118–120 après. Mémoire dans la bibliothèque : 10
     nombre entier d'allers-retours ; avec une loop, les suiveurs font un tour d'avance pour que la fin enchaîne.
     **Le grain est impératif** (« quitte à le pousser plus loin ») : overlay 0,24 (fin) + soft light 0,12 (gros).
     L'efficacité compte moins ici (export, pas l'app) : 10 s de vidéo en 1,4 s.
+    Choix « La vidéo commence au » : « Début du son » / « Début de la loop » (grisé sans loop ; par défaut la loop
+    s'il y en a une). Plus de départ « là où j'en suis ». Caché quand « Morceau entier » est allumé.
 
 ### Reste à faire
 
