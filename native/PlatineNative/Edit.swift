@@ -105,11 +105,13 @@ struct TrackEditView: View {
                     if let p = lib.project(of: track), p.list.count > 1, p.main != track {
                         pillButton("★ En faire la version principale") { lib.setMain(track); message = "Version principale du projet" }
                     }
-                    pillButton("Écrire les infos dans le fichier") {
+                    let versions = lib.project(of: track)?.list.count ?? 1
+                    pillButton(versions > 1 ? "Écrire les infos dans les \(versions) versions" : "Écrire les infos dans le fichier") {
                         apply()
                         message = "Écriture…"
-                        let t = lib.tracks.first { $0.id == track.id } ?? track
-                        Tagger.shared.write(t, force: !Prefs.shared.writeTags) { message = $0 }
+                        // toutes les versions du projet : chacune son titre et son BPM, la même pochette
+                        let list = lib.project(of: track)?.list ?? [lib.tracks.first { $0.id == track.id } ?? track]
+                        Tagger.shared.writeAll(list, force: !Prefs.shared.writeTags) { message = $0 }
                     }
                 }
                 .padding(20)

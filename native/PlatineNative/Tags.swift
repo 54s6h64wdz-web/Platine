@@ -274,14 +274,41 @@ final class Tagger {
     /// Après un changement : écrit si le réglage est allumé
     func changed(_ tracks: [Track]) {
         guard Prefs.shared.writeTags else { return }
-        for t in tracks { write(t, force: false, done: nil) }
+        for t in tracks { write(t, force: false, result: nil) }
     }
     func changed(_ t: Track) { changed([t]) }
 
     /// Écrit les infos d'un son dans son fichier ; `force` = même si rien n'a changé depuis la dernière fois
     func write(_ t: Track, force: Bool, done finish: ((String) -> Void)?) {
+        write(t, force: force) { msg, _ in finish?(msg) }
+    }
+
+    /// Écrit chaque version d'un projet (chacune avec son titre et son BPM, la même pochette pour toutes)
+    func writeAll(_ list: [Track], force: Bool, done finish: @escaping (String) -> Void) {
+        let ok = list.filter { AudioTagFile.formats.contains($0.url.pathExtension.lowercased()) }
+        let skipped = list.count - ok.count
+        guard !ok.isEmpty else { finish("Format non pris en charge (WAV, MP3 et M4A seulement)"); return }
+        var left = ok.count, written = 0, same = 0
+        var failed: [String] = []
+        for t in ok {
+            write(t, force: force) { msg, res in
+                switch res { case true?: written += 1; case false?: failed.append(msg); case nil: same += 1 }
+                left -= 1
+                guard left == 0 else { return }
+                var parts: [String] = []
+                if written > 0 { parts.append(written == 1 ? "Infos écrites dans 1 fichier" : "Infos écrites dans \(written) fichiers") }
+                if same > 0 { parts.append(same == 1 ? "1 déjà à jour" : "\(same) déjà à jour") }
+                if skipped > 0 { parts.append("\(skipped) dans un format non pris en charge") }
+                if !failed.isEmpty { parts.append(failed.count == 1 ? failed[0] : "\(failed.count) échecs (voir le journal de synchro)") }
+                finish(parts.joined(separator: " · "))
+            }
+        }
+    }
+
+    /// `finish(message, résultat)` : true = écrit, false = échec, nil = déjà à jour
+    private func write(_ t: Track, force: Bool, result finish: ((String, Bool?) -> Void)?) {
         guard AudioTagFile.formats.contains(t.url.pathExtension.lowercased()) else {
-            finish?("Format .\(t.url.pathExtension) : infos non écrites (WAV, MP3 et M4A seulement)"); return
+            finish?("Format .\(t.url.pathExtension) : infos non écrites (WAV, MP3 et M4A seulement)", false); return
         }
         var tags = Self.tags(for: t)
         let coverURL = Library.shared.coverURL(for: t)
@@ -291,25 +318,28 @@ final class Tagger {
             let sig = [tags.title ?? "", tags.artist ?? "", tags.bpm.map { String(Int($0.rounded())) } ?? "", tags.key ?? "",
                        tags.cover.map { String($0.count) } ?? ""].joined(separator: "|")
             let already = DispatchQueue.main.sync { self.done[t.id] == sig }
-            if already && !force { DispatchQueue.main.async { finish?("Infos déjà à jour dans « \(name) »") }; return }
-            let msg: String
+            if already && !force { DispatchQueue.main.async { finish?("Infos déjà à jour dans « \(name) »", nil) }; return }
+            let msg: String, success: Bool
             do {
                 try AudioTagFile.write(tags, to: t.url)
-                msg = "Infos écrites dans « \(name) »"
+                msg = "Infos écrites dans « \(name) »"; success = true
                 DispatchQueue.main.async {
                     self.done[t.id] = sig
                     UserDefaults.standard.set(self.done, forKey: self.doneKey)
                 }
             } catch {
-                msg = "Infos non écrites dans « \(name) » : \(error.localizedDescription)"
+                msg = "Infos non écrites dans « \(name) » : \(error.localizedDescription)"; success = false
             }
-            DispatchQueue.main.async { Library.shared.slog(msg); finish?(msg) }
+            DispatchQueue.main.async { Library.shared.slog(msg); finish?(msg, success) }
         }
     }
 
     /// Pochette réduite à 600 px en JPEG (taille raisonnable dans chaque fichier)
     static func jpeg(_ url: URL) -> Data? {
-        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
+        // lecture coordonnée : télécharge la pochette d'iCloud si elle n'est pas encore sur l'iPhone
+        var raw: Data?
+        NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: nil) { u in raw = try? Data(contentsOf: u) }
+        guard let raw, let src = CGImageSourceCreateWithData(raw as CFData, nil),
               let img = CGImageSourceCreateThumbnailAtIndex(src, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true,
                                                                        kCGImageSourceThumbnailMaxPixelSize: 600,
                                                                        kCGImageSourceCreateThumbnailWithTransform: true] as CFDictionary) else { return nil }

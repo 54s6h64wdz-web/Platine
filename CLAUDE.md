@@ -188,6 +188,11 @@ Code de référence de la V1 dans `index.html` : `analyzeLoop`, `buildLoopBuffer
     ouvre la recherche (la synchro se lance en fond, comme en tirant vers le bas). « Synchro… » reste écrit
     sous le titre. Vérifié au simulateur.
 
+  - Pochette dans les fichiers : le bouton de Modifier devient « Écrire les infos dans les N versions » et écrit
+    chaque version du projet (son titre et son BPM, la même pochette pour toutes) ; changer la pochette avec le
+    réglage allumé écrit aussi toutes les versions. La pochette est lue via NSFileCoordinator (téléchargée
+    d'iCloud si besoin). Pas encore testé sur l'iPhone.
+
 ### Reste à faire
 
 1. Police Unbounded (titres) : l'ajouter à l'app (fichier de police + Info.plist) ; Inter est
