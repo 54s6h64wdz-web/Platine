@@ -184,6 +184,10 @@ Code de référence de la V1 dans `index.html` : `analyzeLoop`, `buildLoopBuffer
     (240 px). Réglage du projet `ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES` (dans `project.xcproj`).
     iOS affiche une alerte « Vous avez changé l'icône » à chaque changement (normal, impossible à enlever).
 
+  - Accueil : le bouton synchro (flèches qui tournent) est remplacé par une loupe : elle remonte en haut et
+    ouvre la recherche (la synchro se lance en fond, comme en tirant vers le bas). « Synchro… » reste écrit
+    sous le titre. Vérifié au simulateur.
+
 ### Reste à faire
 
 1. Police Unbounded (titres) : l'ajouter à l'app (fichier de police + Info.plist) ; Inter est

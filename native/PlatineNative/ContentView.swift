@@ -17,6 +17,7 @@ struct ContentView: View {
     @State private var search = ""
     @State private var searching = false               // barre de recherche ouverte (tirer l'écran vers le bas)
     @State private var pulled = false
+    @State private var scrollPos = ScrollPosition()
     @State private var listH: CGFloat = 800
     @FocusState private var searchFocus: Bool
     @AppStorage("platine.native.tab") private var tab: LibTab = .projets
@@ -87,6 +88,7 @@ struct ContentView: View {
                 .padding(.horizontal, 20)
             }
             .scrollIndicators(.hidden)
+            .scrollPosition($scrollPos)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listH = $0 }
             // tirer vers le bas en haut de la liste : la recherche s'ouvre, et la synchro se lance en fond
             .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, y in
@@ -129,13 +131,8 @@ struct ContentView: View {
                 }
                 Spacer()
                 Button { settings = true } label: { RoundIcon(name: "gearshape") }
-                Button { lib.rescan() } label: {
-                    // l'icône tourne pendant la synchro (sans animation implicite : le bouton ne bouge plus)
-                    TimelineView(.animation(minimumInterval: 1 / 60, paused: !lib.scanning)) { ctx in
-                        RoundIcon(name: "arrow.triangle.2.circlepath")
-                            .rotationEffect(.degrees(lib.scanning ? (ctx.date.timeIntervalSinceReferenceDate * 360).truncatingRemainder(dividingBy: 360) : 0))
-                    }
-                }
+                // recherche (la synchro se lance aussi en fond) ; « Annuler » la referme
+                Button { openSearch() } label: { RoundIcon(name: "magnifyingglass") }
                 Button { picking = true } label: { RoundIcon(name: "plus", accent: true) }
             }
             if lib.hasRoots {
@@ -184,6 +181,7 @@ struct ContentView: View {
     private func openSearch() {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         if !lib.scanning && lib.hasRoots { lib.rescan() }
+        withAnimation(.easeOut(duration: 0.2)) { scrollPos.scrollTo(edge: .top) }
         guard !searching else { searchFocus = true; return }
         withAnimation(.spring(duration: 0.3)) { searching = true }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { searchFocus = true }
