@@ -495,7 +495,9 @@ struct PlayerView: View {
                     .background(a.play, in: Circle())
                     .overlay(Circle().stroke(deck.loopRange != nil ? Theme.accent : .clear, lineWidth: 3).padding(-4))
                     .shadow(color: a.play.opacity(0.35), radius: 16)
+                    .contentTransition(.identity)
             }
+            .buttonStyle(Snap())
             Spacer()
             Button { deck.next() } label: { Image(systemName: "forward.end.fill").font(.system(size: 28)) }
             Spacer()

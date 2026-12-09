@@ -11,6 +11,10 @@ et où on en est (9 décembre 2026, 3e session). Mets-le à jour à la fin de ch
   exactement où cliquer.
 - Il teste sur son iPhone (« iMounir Air ») et envoie des captures. Ses retours sont courts :
   reformule ce que tu as compris si c'est ambigu, sinon fais.
+- **Pas d'usine à gaz** (demande de Mounir, 9 déc.) : à chaque décision, préférer le plus léger — rien qui
+  tourne en fond sans raison, pas d'animation continue inutile, pas de fichier ajouté dans ses dossiers.
+  Repères : ~120 i/s pendant la lecture, processeur bas à l'arrêt, pas de chauffe, « Impact énergétique »
+  faible dans Xcode (Debug navigator), peu de % dans Réglages → Batterie.
 - **Ne jamais écraser le travail d'avant** : la PWA reste disponible à côté de l'app native.
 
 ## Les quatre versions de Platine
@@ -202,6 +206,9 @@ Code de référence de la V1 dans `index.html` : `analyzeLoop`, `buildLoopBuffer
   - Paramètres → « Écrire tout » (sous le réglage des métadonnées) : écrit toute la bibliothèque, un fichier
     après l'autre, avec barre de progression et « Arrêter » ; les sons déjà à jour sont passés. Écriture en
     continu (un WAV de 64 Mo : 0,3 s au Mac, sans tout charger en mémoire). Testé sur des copies au Mac.
+
+  - Bouton play (lecteur, mini-lecteur, lignes de projet) : plus de fondu. Style `Snap` (Theme.swift) :
+    appuyé, il rétrécit à 93 % d'un coup, et l'icône play/pause change sans transition.
 
 ### Reste à faire
 

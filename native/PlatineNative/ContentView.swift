@@ -443,7 +443,9 @@ struct ProjectRow: View {
                     .frame(width: 44, height: 44)
                     .foregroundStyle(current ? Theme.bg : .white)
                     .background(current ? Theme.lime : .clear, in: Circle())
+                    .contentTransition(.identity)
             }
+            .buttonStyle(Snap())
         }
         .padding(.vertical, 10).padding(.horizontal, current ? 10 : 0)
         .background(current ? Color.white.opacity(0.06) : .clear, in: RoundedRectangle(cornerRadius: 18))
@@ -529,7 +531,9 @@ struct MiniPlayer: View {
             Button { deck.toggle() } label: {
                 Image(systemName: deck.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 18, weight: .bold))
                     .frame(width: 44, height: 44).foregroundStyle(Theme.bg).background(Theme.lime, in: Circle())
+                    .contentTransition(.identity)
             }
+            .buttonStyle(Snap())
             if let u = deck.track?.url {
                 ShareLink(item: u) { Image(systemName: "square.and.arrow.up").font(.system(size: 17, weight: .semibold)).frame(width: 36, height: 44) }
             }

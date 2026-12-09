@@ -74,6 +74,15 @@ final class ThumbCache {
     func forget(_ u: URL) { cache[u] = nil }
 }
 
+/// Bouton sans fondu : appuyé, il rétrécit un peu, d'un coup, sans animation (bouton play)
+struct Snap: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.93 : 1)
+            .transaction { $0.animation = nil }
+    }
+}
+
 /// Bouton rond de l'en-tête
 struct RoundIcon: View {
     var name: String
