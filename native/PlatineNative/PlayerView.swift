@@ -45,7 +45,7 @@ struct PlayerView: View {
         let a = amb
         ZStack {
             AuraBackground(amb: a, playing: true)
-            Grain(opacity: 0.1)
+            Grain(opacity: 0.1, animated: deck.isPlaying)
             if landscape {
                 // paysage : disque à gauche, commandes à droite (comme la V1)
                 HStack(spacing: 22) {
@@ -226,8 +226,8 @@ struct PlayerView: View {
                     .frame(width: d + 2 * DiscArt.shadowPad, height: d + 2 * DiscArt.shadowPad)
                     .allowsHitTesting(false)
                 Image(uiImage: DiscArt.base(d)).resizable().frame(width: d, height: d)
-                // seule l'impression tourne (120 images/s)
-                TimelineView(.animation) { _ in
+                // seule l'impression tourne (120 images/s), et seulement quand le disque bouge
+                TimelineView(.animation(paused: !deck.animating)) { _ in
                     Image(uiImage: img).resizable().interpolation(.high)
                         .frame(width: d, height: d)
                         .rotationEffect(.degrees(currentAngle()))
@@ -301,7 +301,7 @@ struct PlayerView: View {
         GeometryReader { g in
             ZStack(alignment: .topTrailing) {
                 // le Canvas ne se redessine que si ce qu'il capture change : on lui passe le temps
-                TimelineView(.animation) { ctx in
+                TimelineView(.animation(paused: !deck.animating && viewDrag == nil && pinchBase == nil)) { ctx in
                     let now = ctx.date
                     let t = deck.time
                     let center = viewDrag?.cur ?? deck.dbCand ?? t
@@ -337,10 +337,10 @@ struct PlayerView: View {
                         pinchBase = b
                         zoom.set(b / Double(v.magnification), max: maxWindow)
                     }
-                    .onEnded { _ in pinchBase = nil })
+                    .onEnded { _ in pinchBase = nil; deck.kickUI(0.8) })
                 HStack(spacing: 14) {
-                    Button { zoom.by(2, max: maxWindow) } label: { Text("−").font(.system(size: 18, weight: .semibold)) }
-                    Button { zoom.by(0.5, max: maxWindow) } label: { Text("+").font(.system(size: 18, weight: .semibold)) }
+                    Button { zoom.by(2, max: maxWindow); deck.kickUI(0.8) } label: { Text("−").font(.system(size: 18, weight: .semibold)) }
+                    Button { zoom.by(0.5, max: maxWindow); deck.kickUI(0.8) } label: { Text("+").font(.system(size: 18, weight: .semibold)) }
                 }
                 .foregroundStyle(.white.opacity(0.55)).offset(y: -26)
             }
@@ -414,8 +414,8 @@ struct PlayerView: View {
                     let strong = i % (4 * every) == 0
                     c.fill(Path(CGRect(x: x - 0.5, y: 0, width: strong ? 1.5 : 1, height: size.height)), with: .color(.white.opacity(strong ? 0.7 : 0.32)))
                     if strong && pxBar * Double(every) > 22 {
-                        c.draw(Text("\(i + 1)").font(.system(size: 9, weight: .medium)).foregroundStyle(.white.opacity(0.55)),
-                               at: CGPoint(x: x + 3, y: size.height - 1), anchor: .bottomLeading)
+                        // numéro en image gardée en mémoire : écrire du texte à chaque image coûtait cher
+                        c.draw(BarLabel.image(i + 1), at: CGPoint(x: x + 3, y: size.height - 1), anchor: .bottomLeading)
                     }
                 }
             }
@@ -453,7 +453,7 @@ struct PlayerView: View {
                     .background(deck.dbCand != nil ? Theme.lime : .white.opacity(0.14), in: Capsule())
             }
             Spacer()
-            TimelineView(.periodic(from: .now, by: 0.1)) { _ in
+            TimelineView(.animation(minimumInterval: 0.1, paused: !deck.animating)) { _ in
                 HStack(spacing: 6) {
                     Text(fmtTime(deck.time)).fontWeight(.bold)
                     Text("/").opacity(0.4)
@@ -900,5 +900,21 @@ struct DiscSettingsView: View {
         .foregroundStyle(.white)
         .preferredColorScheme(.dark)
         .edgeBack { dismiss() }
+    }
+}
+
+/// Numéros de mesure de la forme d'onde, dessinés une fois puis réutilisés
+enum BarLabel {
+    nonisolated(unsafe) private static var cache: [Int: Image] = [:]
+    static func image(_ n: Int) -> Image {
+        if let i = cache[n] { return i }
+        let str = NSAttributedString(string: "\(n)", attributes: [
+            .font: UIFont.systemFont(ofSize: 9, weight: .medium),
+            .foregroundColor: UIColor.white.withAlphaComponent(0.55)])
+        let sz = str.size()
+        let img = UIGraphicsImageRenderer(size: CGSize(width: ceil(sz.width), height: ceil(sz.height))).image { _ in str.draw(at: .zero) }
+        let i = Image(uiImage: img)
+        cache[n] = i
+        return i
     }
 }

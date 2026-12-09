@@ -82,12 +82,43 @@ Pour lire le code de la V1 sans le dépôt : `curl` de https://54s6h64wdz-web.gi
 | `Theme.swift` | Couleurs, polices, petits composants, geste « retour par le bord gauche » (`edgeBack` : l'écran part à droite puis se ferme sans animation). |
 | `Prefs.swift` | Paramètres de l'app et de la platine. |
 | `Monitor.swift` | Moniteur : images/s, processeur, mémoire. |
+| `Bench.swift` | Banc de mesure, seulement avec l'argument `-PlatineBench` : 5 scènes de 24 s (bibliothèque, lecteur en pause, lecture, mini-lecteur…), son coupé, résultats dans `Documents/bench-<nom>.json` de l'app. |
 
 Code de référence de la V1 dans `index.html` : `analyzeLoop`, `buildLoopBuffer`, `detectTempo`,
 `onsetStrength`, `markAB`, `setDbMode`, `drawWave` (barres sur grille de temps), `DISC_UI`
 (réglages platine), `backTarget` (retour bord gauche), gestes du disque (grand geste vers le bas).
 
+## Mesurer les performances (banc de mesure)
+
+```
+xcrun xctrace record --template 'Time Profiler' --device 00008150-001E18102620401C --time-limit 135s \
+  --output mesure.trace --launch -- com.genetic.PlatineNative -PlatineBench -PlatineBenchLabel nom
+xcrun devicectl device copy from --device 00008150-001E18102620401C --domain-type appDataContainer \
+  --domain-identifier com.genetic.PlatineNative --source Documents/bench-nom.json --destination nom.json
+```
+Puis `xctrace export --xpath '/trace-toc/run[@number="1"]/data/table[@schema="time-profile"]'` pour voir
+où part le processeur. (`--attach` ne trouve pas l'app : utiliser `--launch`.)
+
+Résultats du 9 déc. (processeur moyen, 100 % = un cœur) :
+
+| Scène | Avant | Après |
+| --- | --- | --- |
+| Bibliothèque, rien ne joue | 39 % | 0,7 % |
+| Lecteur ouvert, en pause | 45 % | 9 % |
+| Lecteur, lecture | 50 % | 19 % |
+| Bibliothèque + mini-lecteur, lecture | 32 % | 7 % |
+| Bibliothèque, en pause | 46 % | 1,5 % |
+
+Images/s : 79–110 avant, 118–120 après. Mémoire dans la bibliothèque : 107 → 31 Mo.
+
 ## Pièges déjà rencontrés
+
+- Un dégradé radial flou (`RadialGradient` + `.blur`) est dessiné par le processeur (CoreGraphics),
+  et redessiné à chaque image dès qu'une vue animée le touche (ici le grain) : c'était 85 % du
+  processeur de l'app. Le dessiner une fois en image (`ImageRenderer`, voir `LibraryAura.halo`).
+- `TimelineView(.animation)` tourne à 120 i/s même quand rien ne bouge : lui passer `paused:`
+  (`deck.animating`, mis à jour par le ticker du Deck ; `deck.kickUI()` pour réveiller).
+- Dessiner du texte dans un `Canvas` à chaque image coûte cher : images gardées (`BarLabel`).
 
 - Un `Canvas` dans un `TimelineView` ne se redessine que si sa closure capture une valeur qui
   change (passer le temps en paramètre).
@@ -209,6 +240,13 @@ Code de référence de la V1 dans `index.html` : `analyzeLoop`, `buildLoopBuffer
 
   - Bouton play (lecteur, mini-lecteur, lignes de projet) : plus de fondu. Style `Snap` (Theme.swift) :
     appuyé, il rétrécit à 93 % d'un coup, et l'icône play/pause change sans transition.
+
+  - **Optimisation (banc de mesure, voir plus haut)** : halo de la bibliothèque en image fixe ; disque,
+    forme d'onde et temps s'arrêtent quand rien ne bouge (`deck.animating`) ; grain fixe dans la
+    bibliothèque et au lecteur en pause (bouge pendant la lecture) ; ambiance du lecteur à 30 i/s (dérives
+    de 13 à 43 s, différence invisible) ; numéros de mesure en images. Aspect vérifié au simulateur.
+  - Prochaine demande de Mounir : **export vidéo pour Instagram / TikTok** (pas pour les loops) : disque
+    qui tourne, fond qui s'anime davantage, un oscilloscope fondu dans le décor.
 
 ### Reste à faire
 

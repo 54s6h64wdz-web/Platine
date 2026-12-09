@@ -114,7 +114,8 @@ struct ContentView: View {
         }
         .edgeBack(tab == .dossiers && !folderPath.isEmpty, slideOut: false) { withAnimation(.easeOut(duration: 0.2)) { _ = folderPath.removeLast() } }
         .preferredColorScheme(.dark)
-        .onAppear { lib.rescan() }
+        .onAppear { lib.rescan(); Bench.start() }
+        .onReceive(NotificationCenter.default.publisher(for: Bench.showPlayer)) { n in showPlayer = (n.object as? Bool) ?? false }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in lib.rescan() }
         .sheet(isPresented: $picking) {
             FolderPicker { url in picking = false; if let u = url { lib.addRoot(u) } }.ignoresSafeArea()
@@ -675,21 +676,30 @@ struct CollectionView: View {
     }
 }
 
-/// Halo arc-en-ciel flou en haut de la bibliothèque (comme le prototype)
+/// Halo arc-en-ciel flou en haut de la bibliothèque (comme le prototype).
+/// Dessiné UNE fois en image : redessiner ce dégradé flou à chaque image prenait ~40 % du processeur.
 struct LibraryAura: View {
+    @MainActor static let halo: UIImage = {
+        let v = Ellipse()
+            .fill(RadialGradient(stops: [
+                .init(color: Color(red: 0.78, green: 0.96, blue: 1), location: 0.12),
+                .init(color: Color(red: 0.54, green: 0.53, blue: 1), location: 0.22),
+                .init(color: Color(red: 1, green: 0.35, blue: 0.29), location: 0.32),
+                .init(color: Color(red: 0.25, green: 0.6, blue: 0.23), location: 0.42),
+                .init(color: Color(red: 0.48, green: 0.42, blue: 1), location: 0.52),
+                .init(color: Theme.bg.opacity(0), location: 0.68),
+            ], center: .center, startRadius: 0, endRadius: 400))
+            .frame(width: 800, height: 610)
+            .blur(radius: 24)
+            .padding(72)                                  // place pour le flou
+        let r = ImageRenderer(content: v)
+        r.scale = 1                                       // image floue : une petite définition suffit
+        return r.uiImage ?? UIImage()
+    }()
     var body: some View {
         GeometryReader { g in
-            Ellipse()
-                .fill(RadialGradient(stops: [
-                    .init(color: Color(red: 0.78, green: 0.96, blue: 1), location: 0.12),
-                    .init(color: Color(red: 0.54, green: 0.53, blue: 1), location: 0.22),
-                    .init(color: Color(red: 1, green: 0.35, blue: 0.29), location: 0.32),
-                    .init(color: Color(red: 0.25, green: 0.6, blue: 0.23), location: 0.42),
-                    .init(color: Color(red: 0.48, green: 0.42, blue: 1), location: 0.52),
-                    .init(color: Theme.bg.opacity(0), location: 0.68),
-                ], center: .center, startRadius: 0, endRadius: 400))
-                .frame(width: 800, height: 610)
-                .blur(radius: 24)
+            Image(uiImage: Self.halo).resizable()
+                .frame(width: 944, height: 754)
                 .opacity(0.95)
                 .position(x: g.size.width / 2, y: -175 + g.safeAreaInsets.top)   // comme la V1 : calé sous la barre d'état
         }

@@ -100,7 +100,8 @@ struct AuraBackground: View {
     var body: some View {
         GeometryReader { g in
             let w = g.size.width, h = g.size.height, m = min(w, h) / 100   // 1 vmin
-            TimelineView(.animation(minimumInterval: 1 / 60, paused: !playing)) { ctx in
+            // dérives très lentes (13 à 43 s) : 30 i/s suffisent, l'œil ne voit pas la différence
+            TimelineView(.animation(minimumInterval: 1 / 30, paused: !playing)) { ctx in
                 let t = ctx.date.timeIntervalSinceReferenceDate
                 ZStack {
                     amb.base
@@ -164,6 +165,8 @@ struct AuraBackground: View {
 // MARK: - Grain (24 images / seconde)
 struct Grain: View {
     var opacity: Double = 0.10
+    /// le grain bouge (24 i/s) seulement pendant la lecture ; sinon il reste fixe
+    var animated = false
     static let tile: UIImage = {
         let s = 192
         var px = [UInt8](repeating: 255, count: s * s * 4)
@@ -178,7 +181,7 @@ struct Grain: View {
         return UIImage(cgImage: ctx.makeImage()!)
     }()
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1 / 24)) { ctx in
+        TimelineView(.animation(minimumInterval: 1 / 24, paused: !animated)) { ctx in
             let k = Int(ctx.date.timeIntervalSinceReferenceDate * 24) % 8
             Image(uiImage: Self.tile).resizable(resizingMode: .tile)
                 .offset(x: CGFloat((k * 61) % 192) - 96, y: CGFloat((k * 113) % 192) - 96)

@@ -54,6 +54,8 @@ final class Deck: ObservableObject {
     static let shared = Deck()
 
     private let engine = AVAudioEngine()
+    /// Banc de mesure : le moteur tourne normalement mais sans son
+    var benchSilent = false { didSet { engine.mainMixerNode.outputVolume = benchSilent ? 0 : 1 } }
     private let pitch = AVAudioUnitTimePitch()
     private var node: AVAudioSourceNode?
     private(set) var core: DeckCore?
@@ -85,6 +87,16 @@ final class Deck: ObservableObject {
         }
     }
     @Published var mute: Mute = .off
+    /// Quelque chose bouge à l'écran (lecture, scratch, ralenti du plateau, zoom…) : sinon les animations
+    /// du lecteur s'arrêtent (disque, forme d'onde, temps) et l'iPhone ne redessine plus rien pour rien
+    @Published private(set) var animating = false
+    private var lastTickTime = -1.0
+    private var uiUntil = Date.distantPast
+    /// Réveille les animations pour au moins `s` secondes
+    func kickUI(_ s: Double = 0.6) {
+        uiUntil = max(uiUntil, Date().addingTimeInterval(s))
+        if !animating { animating = true }
+    }
     private var lastMuteTap: Date?
 
     private var quiet = false
@@ -465,11 +477,11 @@ final class Deck: ObservableObject {
         guard let c = core else { return }
         if c.reachedEnd || (!s.reverse && c.time >= duration - 0.05) { c.seek(loopRange?.0 ?? 0) }
         if !engine.isRunning { try? engine.start() }
-        c.playing = true; isPlaying = true; updateNowPlaying()
+        c.playing = true; isPlaying = true; updateNowPlaying(); kickUI()
     }
     func pause() { core?.playing = false; isPlaying = false; updateNowPlaying() }
     func toggle() { isPlaying ? pause() : play() }
-    func seek(_ t: Double) { wake(); core?.seek(max(0, min(duration, t))); updateNowPlaying() }
+    func seek(_ t: Double) { wake(); core?.seek(max(0, min(duration, t))); updateNowPlaying(); kickUI() }
     /// Rallume le moteur audio s'il était en veille (les messages au moteur sont lus pendant la lecture)
     private func wake() { idleSince = nil; if core != nil && !engine.isRunning { try? engine.start() } }
 
@@ -647,13 +659,17 @@ final class Deck: ObservableObject {
     }
 
     // Scratch (appelé par le disque)
-    func scratchBegin() { if !engine.isRunning { try? engine.start() }; core?.touchDown() }
+    func scratchBegin() { if !engine.isRunning { try? engine.start() }; core?.touchDown(); kickUI() }
     func scratchMove(_ pts: [(Double, Double)]) { core?.fingerMoved(pts) }
-    func scratchEnd(_ v0: Double) { core?.release(v0) }
+    func scratchEnd(_ v0: Double) { core?.release(v0); kickUI() }
 
     private var idleSince: Date?
     private func tick() {
         if !retired.isEmpty { retired.removeAll { Date().timeIntervalSince($0.1) > 2 } }
+        let now = time
+        let moving = (core?.playing ?? false) || scratching || abs(now - lastTickTime) > 1e-4 || Date() < uiUntil
+        lastTickTime = now
+        if moving != animating { animating = moving }
         guard let c = core else { return }
         // moteur audio en veille après 30 s sans lecture (batterie), relancé au besoin
         if c.playing || c.scratching { idleSince = nil }
