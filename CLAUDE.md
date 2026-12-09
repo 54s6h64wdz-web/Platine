@@ -68,7 +68,7 @@ Pour lire le code de la V1 sans le dépôt : `curl` de https://54s6h64wdz-web.gi
 | `DeckCore.swift` | Moteur audio temps réel (fil audio) : lecture à toute vitesse avant/arrière, scratch qui suit le doigt (même lissage que `scratch-worklet.js`), plateau lourd, tape stop, boucle avec queue de reverb recollée, bascule de version en fondu de 12 ms, mute calé sur la mesure, position lissée pour l'écran. Reçoit des messages (boîte aux lettres + verrou) ; ne libère jamais de mémoire. |
 | `Deck.swift` | La platine : décodage, mémoire des versions décodées d'avance (650 Mo max), réglages par son (`TrackSettings`), loop (A/B, downbeat en deux temps, mesures), BPM (nom, manuel, détecté), gain/normalisation, mute, écran verrouillé. |
 | `Analysis.swift` | Portage de la V1 : enveloppe, `analyzeLoop` (downbeat + mesures en multiple de 4), longueur de queue, `detectTempo` (flux spectral, FFT Accelerate). |
-| `Library.swift` | Dossiers iCloud (signets), scan, pochettes, regroupement en projets/versions, infos modifiées (`TrackMeta`), étoile, playlists (+ intelligentes), écriture de « Nom du projet.jpg ». |
+| `Library.swift` | Dossiers iCloud (signets), scan, pochettes, regroupement en projets/versions, infos modifiées (`TrackMeta`), étoile, playlists (+ intelligentes). Pochettes : voir session 3. |
 | `Names.swift` | Lecture des noms de fichiers (BPM, tonalité, « Artiste - Titre », versions). Testé par le banc d'essai `Tests/` (voir plus bas). |
 | `Tags.swift` | Écrit titre, artiste, BPM, tonalité, pochette DANS les fichiers (MP3 : ID3v2 ; WAV : bloc « id3 » + LIST/INFO ; M4A : métadonnées iTunes, copie sans réencodage). Copie vérifiée (même durée) puis remplacement, date du fichier gardée. `Tagger` : quand écrire (réglage `Prefs.writeTags`, éteint par défaut ; bouton dans Modifier). |
 | `PlayerView.swift` | Lecteur : disque (images en cache, seule l'impression tourne), forme d'onde, A · Downbeat · temps · B, transport, mute, feuille Edit (Vitesse/Volume/Loop), réglages de la platine. |
@@ -192,6 +192,16 @@ Code de référence de la V1 dans `index.html` : `analyzeLoop`, `buildLoopBuffer
     chaque version du projet (son titre et son BPM, la même pochette pour toutes) ; changer la pochette avec le
     réglage allumé écrit aussi toutes les versions. La pochette est lue via NSFileCoordinator (téléchargée
     d'iCloud si besoin). Pas encore testé sur l'iPhone.
+
+  - **Pochettes : plus aucun fichier image ajouté dans les dossiers** (demande de Mounir : « on va pas mettre
+    le bordel dans les dossiers »). Une pochette choisie est gardée dans l'app (`Application Support/Pochettes`,
+    table son → fichier `platine.native.covers`) et, réglage allumé, écrite dans les métadonnées de chaque version.
+    À la synchro, Platine lit la pochette intégrée aux fichiers (`AudioTagFile.readCover`, cache dans
+    `Caches/PochettesIntegrees`, clé chemin + taille) ; ordre : choisie dans l'app > ancien .jpg du dossier >
+    intégrée au fichier. Les anciens « Nom du projet.jpg » restent lus (pas supprimés, c'est à Mounir de voir).
+  - Paramètres → « Écrire tout » (sous le réglage des métadonnées) : écrit toute la bibliothèque, un fichier
+    après l'autre, avec barre de progression et « Arrêter » ; les sons déjà à jour sont passés. Écriture en
+    continu (un WAV de 64 Mo : 0,3 s au Mac, sans tout charger en mémoire). Testé sur des copies au Mac.
 
 ### Reste à faire
 

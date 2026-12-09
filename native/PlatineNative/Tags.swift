@@ -7,6 +7,7 @@
 // puis on remplace l'original en gardant sa date (l'ordre « Récents » ne bouge pas).
 import Foundation
 import AVFoundation
+import Combine
 
 /// Infos à écrire dans un fichier audio (nil = on ne touche pas à ce champ)
 struct AudioTags: Equatable {
@@ -143,32 +144,51 @@ enum AudioTagFile {
         return tag + body
     }
 
+    // MARK: - Écriture en continu (un WAV de 100 Mo ne passe jamais entier en mémoire)
+    static func stream(_ dst: URL, _ body: (_ put: (Data) throws -> Void) throws -> Void) throws {
+        guard FileManager.default.createFile(atPath: dst.path, contents: nil) else { throw TagError.broken("copie impossible") }
+        let h = try FileHandle(forWritingTo: dst)
+        defer { try? h.close() }
+        try body { d in
+            var o = d.startIndex
+            while o < d.endIndex {                      // par morceaux de 4 Mo
+                let e = min(d.endIndex, o + 4 << 20)
+                try autoreleasepool { try h.write(contentsOf: d[o..<e]) }
+                o = e
+            }
+        }
+    }
+
     // MARK: - MP3
     static func writeMP3(_ t: AudioTags, from src: URL, to dst: URL) throws {
         let d = try Data(contentsOf: src, options: .alwaysMapped)
         let old = parseID3(d)
         let start = min(d.count, old?.end ?? 0)
-        var out = buildID3(t, keeping: old)
-        out += d[start...]
-        try out.write(to: dst)
+        let tag = buildID3(t, keeping: old)
+        try stream(dst) { put in try put(tag); try put(d[start...]) }
     }
 
     // MARK: - WAV
-    static func writeWAV(_ t: AudioTags, from src: URL, to dst: URL) throws {
-        let d = try Data(contentsOf: src, options: .alwaysMapped)
+    /// Blocs d'un WAV : nom et position des données (sans les copier)
+    static func wavChunks(_ d: Data) throws -> [(id: String, range: Range<Int>)] {
         guard d.count >= 12, String(data: Data(d[0..<4]), encoding: .ascii) == "RIFF",
               String(data: Data(d[8..<12]), encoding: .ascii) == "WAVE" else { throw TagError.broken("pas un WAV RIFF") }
-        var chunks: [(id: String, data: Data)] = []
+        var chunks: [(id: String, range: Range<Int>)] = []
         var p = 12
         while p + 8 <= d.count {
             let id = String(data: Data(d[p..<p + 4]), encoding: .ascii) ?? "????"
             let size = le32(d, p + 4)
-            let end = min(d.count, p + 8 + size)
-            chunks.append((id, Data(d[p + 8..<end])))
+            chunks.append((id, (p + 8)..<min(d.count, p + 8 + size)))
             p += 8 + size + (size & 1)
         }
+        return chunks
+    }
+
+    static func writeWAV(_ t: AudioTags, from src: URL, to dst: URL) throws {
+        let d = try Data(contentsOf: src, options: .alwaysMapped)
+        let chunks = try wavChunks(d)
         guard chunks.contains(where: { $0.id == "data" }) else { throw TagError.broken("pas de bloc data") }
-        let oldID3 = chunks.first { $0.id.lowercased() == "id3 " }.flatMap { parseID3($0.data) }
+        let oldID3 = chunks.first { $0.id.lowercased() == "id3 " }.flatMap { parseID3(Data(d[$0.range])) }
         let id3 = buildID3(t, keeping: oldID3)
 
         // LIST/INFO : titre (INAM) et artiste (IART), les autres champs gardés
@@ -184,8 +204,8 @@ enum AudioTagFile {
             return r
         }
         func cstr(_ s: String) -> Data { (s.data(using: .isoLatin1) ?? Data(s.utf8)) + Data([0]) }
-        let infoIdx = chunks.firstIndex { $0.id == "LIST" && $0.data.count >= 4 && String(data: Data($0.data[0..<4]), encoding: .ascii) == "INFO" }
-        var fields = infoIdx.map { info(chunks[$0].data) } ?? []
+        let infoIdx = chunks.firstIndex { $0.id == "LIST" && $0.range.count >= 4 && String(data: Data(d[$0.range.lowerBound..<$0.range.lowerBound + 4]), encoding: .ascii) == "INFO" }
+        var fields = infoIdx.map { info(Data(d[chunks[$0].range])) } ?? []
         func setField(_ id: String, _ v: String?) {
             guard let v, !v.isEmpty else { return }
             if let i = fields.firstIndex(where: { $0.0 == id }) { fields[i].1 = cstr(v) } else { fields.append((id, cstr(v))) }
@@ -197,23 +217,73 @@ enum AudioTagFile {
             if v.count & 1 == 1 { listData += Data([0]) }
         }
 
-        var body = "WAVE".data(using: .ascii)!
-        func put(_ id: String, _ data: Data) {
-            body += id.data(using: .ascii)!; body += le32Bytes(data.count); body += data
-            if data.count & 1 == 1 { body += Data([0]) }
-        }
+        // ordre des blocs : ceux d'avant (LIST remplacé), puis notre « id3 »
+        enum Piece { case old(String, Range<Int>), new(String, Data) }
+        var pieces: [Piece] = []
         for (i, c) in chunks.enumerated() {
             if c.id.lowercased() == "id3 " { continue }
-            if i == infoIdx { if fields.count > 0 { put("LIST", listData) }; continue }
-            put(c.id, c.data)
+            if i == infoIdx { if fields.count > 0 { pieces.append(.new("LIST", listData)) }; continue }
+            pieces.append(.old(c.id, c.range))
         }
-        if infoIdx == nil && fields.count > 0 { put("LIST", listData) }
-        put("id3 ", id3)
-        guard body.count < Int(UInt32.max) else { throw TagError.broken("fichier trop gros") }
-        var out = "RIFF".data(using: .ascii)!
-        out += le32Bytes(body.count)
-        out += body
-        try out.write(to: dst)
+        if infoIdx == nil && fields.count > 0 { pieces.append(.new("LIST", listData)) }
+        pieces.append(.new("id3 ", id3))
+        func len(_ p: Piece) -> Int { switch p { case .old(_, let r): return r.count; case .new(_, let x): return x.count } }
+        let total = 4 + pieces.reduce(0) { $0 + 8 + len($1) + (len($1) & 1) }
+        guard total < Int(UInt32.max) else { throw TagError.broken("fichier trop gros") }
+        try stream(dst) { put in
+            try put("RIFF".data(using: .ascii)! + le32Bytes(total) + "WAVE".data(using: .ascii)!)
+            for p in pieces {
+                switch p {
+                case .old(let id, let r): try put(id.data(using: .ascii)! + le32Bytes(r.count)); try put(d[r])
+                case .new(let id, let x): try put(id.data(using: .ascii)! + le32Bytes(x.count)); try put(x)
+                }
+                if len(p) & 1 == 1 { try put(Data([0])) }
+            }
+        }
+    }
+
+    // MARK: - Lire la pochette intégrée à un fichier
+    static func readCover(_ url: URL) -> Data? {
+        switch url.pathExtension.lowercased() {
+        case "mp3":
+            guard let h = try? FileHandle(forReadingFrom: url) else { return nil }
+            defer { try? h.close() }
+            guard let head = try? h.read(upToCount: 10), head.count == 10, head.starts(with: [0x49, 0x44, 0x33]) else { return nil }
+            let size = syncsafe(head, 6)
+            guard size < 30 << 20, let body = try? h.read(upToCount: size) else { return nil }
+            return parseID3(head + body).flatMap(apicImage)
+        case "wav", "wave":
+            guard let d = try? Data(contentsOf: url, options: .alwaysMapped), let cs = try? wavChunks(d),
+                  let c = cs.first(where: { $0.id.lowercased() == "id3 " }) else { return nil }
+            return parseID3(Data(d[c.range])).flatMap(apicImage)
+        case "m4a", "mp4", "aac":
+            let a = AVURLAsset(url: url)
+            return AVMetadataItem.metadataItems(from: a.metadata, filteredByIdentifier: .commonIdentifierArtwork).first?.dataValue
+        default: return nil
+        }
+    }
+    /// Image d'une étiquette ID3 (cadre APIC ; la pochette « avant » de préférence)
+    static func apicImage(_ tag: ID3) -> Data? {
+        let pics = tag.frames.filter { $0.id == "APIC" }.compactMap { f -> (type: UInt8, data: Data)? in
+            let p = f.payload
+            guard p.count > 4 else { return nil }
+            let enc = p[p.startIndex]
+            var i = p.startIndex + 1
+            while i < p.endIndex && p[i] != 0 { i += 1 }        // type MIME
+            i += 1
+            guard i < p.endIndex else { return nil }
+            let type = p[i]; i += 1
+            if enc == 1 || enc == 2 {                            // description en UTF-16 : fin = 00 00
+                while i + 1 < p.endIndex && !(p[i] == 0 && p[i + 1] == 0) { i += 2 }
+                i += 2
+            } else {
+                while i < p.endIndex && p[i] != 0 { i += 1 }
+                i += 1
+            }
+            guard i < p.endIndex else { return nil }
+            return (type, Data(p[i...]))
+        }
+        return (pics.first { $0.type == 3 } ?? pics.first)?.data
     }
 
     // MARK: - M4A (copie sans réencodage avec les nouvelles métadonnées iTunes)
@@ -255,8 +325,11 @@ import UniformTypeIdentifiers
 
 /// Écrit les infos de Platine dans les fichiers audio (réglage « Modifier automatiquement les métadonnées »,
 /// éteint par défaut, ou bouton « Écrire dans le fichier » de Modifier). Une écriture à la fois, en fond.
-final class Tagger {
+final class Tagger: ObservableObject {
     static let shared = Tagger()
+    /// « Écrire tout » en cours : fichiers faits / total (nil = rien en cours)
+    @Published private(set) var progress: (done: Int, total: Int, written: Int, failed: Int)?
+    private var stopAll = false
     private let queue = DispatchQueue(label: "platine.tags", qos: .utility)
     private let doneKey = "platine.native.tagged"
     /// Ce qui a déjà été écrit dans chaque fichier (pour ne pas le réécrire pour rien)
@@ -270,6 +343,30 @@ final class Tagger {
         let bpm = st.bpm ?? (t.bpmInherited ? nil : t.bpm) ?? auto ?? t.bpm
         return AudioTags(title: lib.displayTitle(t), artist: m.artist, bpm: bpm, key: m.key ?? t.key, cover: nil)
     }
+
+    /// « Écrire tout » : toute la bibliothèque, un fichier après l'autre (ceux déjà à jour sont passés)
+    func writeLibrary() {
+        guard progress == nil else { return }
+        let list = Library.shared.tracks.filter { AudioTagFile.formats.contains($0.url.pathExtension.lowercased()) }
+        guard !list.isEmpty else { return }
+        stopAll = false
+        progress = (0, list.count, 0, 0)
+        Library.shared.slog("Écrire tout : \(list.count) fichiers")
+        for t in list {
+            write(t, force: false, skip: { self.stopAll }) { _, res in
+                guard var p = self.progress else { return }
+                p.done += 1
+                if res == true { p.written += 1 }
+                if res == false { p.failed += 1 }
+                if p.done >= p.total {
+                    self.progress = nil
+                    let stopped = self.stopAll ? " (arrêté)" : ""
+                    Library.shared.slog("Écrire tout\(stopped) : \(p.written) écrits, \(p.failed) échecs, \(p.total - p.written - p.failed) déjà à jour ou passés")
+                } else { self.progress = p }
+            }
+        }
+    }
+    func stopLibrary() { stopAll = true }
 
     /// Après un changement : écrit si le réglage est allumé
     func changed(_ tracks: [Track]) {
@@ -306,7 +403,7 @@ final class Tagger {
     }
 
     /// `finish(message, résultat)` : true = écrit, false = échec, nil = déjà à jour
-    private func write(_ t: Track, force: Bool, result finish: ((String, Bool?) -> Void)?) {
+    private func write(_ t: Track, force: Bool, skip: (() -> Bool)? = nil, result finish: ((String, Bool?) -> Void)?) {
         guard AudioTagFile.formats.contains(t.url.pathExtension.lowercased()) else {
             finish?("Format .\(t.url.pathExtension) : infos non écrites (WAV, MP3 et M4A seulement)", false); return
         }
@@ -314,6 +411,7 @@ final class Tagger {
         let coverURL = Library.shared.coverURL(for: t)
         let name = t.url.lastPathComponent
         queue.async { [self] in
+            if let skip, DispatchQueue.main.sync(execute: skip) { DispatchQueue.main.async { finish?("Arrêté", nil) }; return }
             if let c = coverURL { tags.cover = Self.jpeg(c) }
             let sig = [tags.title ?? "", tags.artist ?? "", tags.bpm.map { String(Int($0.rounded())) } ?? "", tags.key ?? "",
                        tags.cover.map { String($0.count) } ?? ""].joined(separator: "|")

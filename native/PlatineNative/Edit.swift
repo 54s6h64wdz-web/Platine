@@ -65,6 +65,7 @@ struct TrackEditView: View {
     @State private var searching = false
     @State private var adjusting: UIImage?
     @State private var message: String?
+    @ObservedObject private var prefs = Prefs.shared
 
     var body: some View {
         NavigationStack {
@@ -86,7 +87,7 @@ struct TrackEditView: View {
                         }
                     }
                     if let m = message { Text(m).font(.system(size: 13)).foregroundStyle(Theme.lime) }
-                    Text("La pochette est rangée dans le dossier iCloud du projet (« \(lib.coverFileName(track)) ») et vaut pour toutes ses versions.")
+                    Text(prefs.writeTags ? "La pochette vaut pour toutes les versions du projet et s'écrit dans chacun de leurs fichiers (aucune image ajoutée dans tes dossiers)." : "La pochette vaut pour toutes les versions du projet. Pour l'écrire dans les fichiers : bouton plus bas, ou Paramètres → « Modifier automatiquement les métadonnées ».")
                         .font(.system(size: 12)).opacity(0.55)
                     Field(label: "Titre", text: $title)
                     Field(label: "Artiste", text: $artist, placeholder: "genetic")
@@ -154,10 +155,11 @@ struct TrackEditView: View {
         if let img = UIPasteboard.general.image { adjusting = img } else { message = "Aucune image dans le presse-papiers" }
     }
     private func store(_ jpeg: Data) {
-        if let u = lib.writeCover(jpeg, for: track) {
-            message = "Pochette enregistrée dans « \(u.deletingLastPathComponent().lastPathComponent) »"
+        if lib.writeCover(jpeg, for: track) != nil {
+            let n = lib.project(of: track)?.list.count ?? 1
+            message = Prefs.shared.writeTags ? "Pochette enregistrée, écriture dans \(n == 1 ? "le fichier" : "les \(n) versions")…" : "Pochette enregistrée"
             if let t = Deck.shared.track, lib.project(of: t)?.list.contains(track) ?? (t == track) { Deck.shared.reloadCover() }
-        } else { message = "Pochette non enregistrée : dossier inaccessible" }
+        } else { message = "Pochette non enregistrée" }
     }
     private func save() { apply(); dismiss() }
     /// Enregistre ce qui est tapé dans Platine (sans fermer)
@@ -450,6 +452,7 @@ struct SettingsView: View {
                 hint("Pour les sons sans BPM dans le nom (affiché « ≈ »). Corrige-le avec ÷2, ×2 ou en le tapant dans Edit → Loop.")
                 toggle("Modifier automatiquement les métadonnées", $prefs.writeTags)
                 hint("Platine écrit le titre, l'artiste, le BPM, la tonalité et la pochette dans tes fichiers (WAV, MP3, M4A) dès que tu les changes, pour les retrouver dans FL Studio, le Finder ou Musique. Le son n'est pas touché et la date du fichier est gardée.")
+                WriteAllRow()
                 toggle("Moniteur de performances", $prefs.monitor)
                 label("Downbeat par défaut")
                 Picker("", selection: $prefs.downDefault) { Text("Début du fichier").tag("start"); Text("Détection auto").tag("auto") }.pickerStyle(.segmented)
@@ -553,6 +556,41 @@ struct IconPicker: View {
                 if let e { error = "Icône non changée : \(e.localizedDescription)" }
                 else { error = nil; current = name }
             }
+        }
+    }
+}
+
+// MARK: - « Écrire tout » : les infos et pochettes de Platine dans tous les fichiers
+struct WriteAllRow: View {
+    @ObservedObject private var tagger = Tagger.shared
+    @ObservedObject private var lib = Library.shared
+    @State private var asking = false
+    private var count: Int { lib.tracks.filter { AudioTagFile.formats.contains($0.url.pathExtension.lowercased()) }.count }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let p = tagger.progress {
+                HStack {
+                    Text("Écriture : \(p.done) / \(p.total)").font(.system(size: 15, weight: .semibold))
+                    Spacer()
+                    Button("Arrêter") { tagger.stopLibrary() }.foregroundStyle(Theme.accent)
+                }
+                ProgressView(value: Double(p.done), total: Double(max(1, p.total))).tint(Theme.lime)
+                Text("\(p.written) écrits\(p.failed > 0 ? " · \(p.failed) échecs" : ""). Tu peux fermer les Paramètres, ça continue.")
+                    .font(.system(size: 12)).opacity(0.55)
+            } else {
+                Button { asking = true } label: {
+                    HStack { Text("Écrire tout"); Spacer(); Text("\(count) sons ›").foregroundStyle(Theme.accent) }
+                }
+                .disabled(count == 0)
+            }
+        }
+        .padding(16).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
+        .confirmationDialog("Écrire les infos de Platine dans les \(count) sons ?", isPresented: $asking, titleVisibility: .visible) {
+            Button("Écrire dans les \(count) sons") { tagger.writeLibrary() }
+            Button("Annuler", role: .cancel) {}
+        } message: {
+            Text("Titre, artiste, BPM, tonalité et pochette, dans chaque WAV, MP3 et M4A. Les sons déjà à jour sont passés. Ceux qui ne sont pas encore sur l'iPhone seront téléchargés d'iCloud, puis renvoyés : ça peut prendre du temps et de la place.")
         }
     }
 }

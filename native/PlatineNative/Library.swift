@@ -99,32 +99,36 @@ final class Library: ObservableObject {
     }
     func coverURL(for t: Track) -> URL? { t.coverURL ?? project(of: t)?.cover }
 
-    /// Nom de fichier de la pochette : « Nom du projet.jpg » (comme la V1)
-    func coverFileName(_ t: Track) -> String {
-        let n = project(of: t)?.name ?? Names.cleanName(Names.workTitle(displayTitle(t)))
-        let clean = n.components(separatedBy: CharacterSet(charactersIn: "\\/:*?\"<>|")).joined(separator: " ")
-            .split(separator: " ").joined(separator: " ")
-        return String((clean.isEmpty ? "Pochette" : clean).prefix(80)) + ".jpg"
-    }
-    /// Range la pochette dans le dossier iCloud du son (elle vaut pour toutes les versions)
+    // MARK: pochettes
+    // Une pochette choisie dans Platine est gardée dans l'app (plus de « Nom du projet.jpg » dans les dossiers)
+    // et, avec le réglage « Modifier automatiquement les métadonnées », écrite dans chaque version du projet.
+    // À la synchro, Platine lit aussi la pochette intégrée aux fichiers (et les anciens .jpg des dossiers).
+    static let coverDir: URL = {
+        let u = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Pochettes", isDirectory: true)
+        try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
+        return u
+    }()
+    /// son → fichier de pochette choisi dans Platine
+    private var chosen: [String: String] = UserDefaults.standard.dictionary(forKey: "platine.native.covers") as? [String: String] ?? [:]
+
+    /// Pochette choisie pour un projet (toutes ses versions)
     @discardableResult
     func writeCover(_ jpeg: Data, for t: Track) -> URL? {
-        let dir = (project(of: t)?.main ?? t).url.deletingLastPathComponent()
-        let dest = dir.appendingPathComponent(coverFileName(t))
-        var ok = false
-        var err: NSError?
-        NSFileCoordinator().coordinate(writingItemAt: dest, options: .forReplacing, error: &err) { u in
-            ok = (try? jpeg.write(to: u, options: .atomic)) != nil
+        let list = project(of: t)?.list ?? [t]
+        let name = UUID().uuidString + ".jpg"            // nouveau nom à chaque fois : les miniatures se rafraîchissent
+        let dest = Self.coverDir.appendingPathComponent(name)
+        guard (try? jpeg.write(to: dest, options: .atomic)) != nil else { return nil }
+        for u in list { chosen[u.id] = name }
+        UserDefaults.standard.set(chosen, forKey: "platine.native.covers")
+        // les anciennes pochettes plus utilisées
+        let used = Set(chosen.values)
+        for f in (try? FileManager.default.contentsOfDirectory(atPath: Self.coverDir.path)) ?? [] where !used.contains(f) {
+            try? FileManager.default.removeItem(at: Self.coverDir.appendingPathComponent(f))
         }
-        guard ok else { return nil }
-        ThumbCache.shared.forget(dest)
-        // la nouvelle pochette vaut tout de suite pour toutes les versions du projet
-        let ids = Set((project(of: t)?.list ?? [t]).map(\.id))
-        for i in raw.indices where ids.contains(raw[i].id) { raw[i].coverURL = dest }
         coverStamp += 1
         regroup()
-        Tagger.shared.changed(tracks.filter { ids.contains($0.id) })
-        slog("Pochette enregistrée : \(dest.lastPathComponent) dans « \(dir.lastPathComponent) »")
+        Tagger.shared.changed(tracks.filter { u in list.contains { $0.id == u.id } })
+        slog("Pochette choisie pour « \(project(of: t)?.name ?? displayTitle(t)) »")
         return dest
     }
     func slog(_ s: String) {
@@ -203,6 +207,7 @@ final class Library: ObservableObject {
             if let b = m.bpm { all[i].bpm = b }
             if let k = m.key { all[i].key = k }
         }
+        for i in all.indices { if let f = chosen[all[i].id] { all[i].coverURL = Self.coverDir.appendingPathComponent(f) } }
         let (P, map, withBpm) = Self.group(all, metas: metas, starred: starred)
         tracks = withBpm.sorted { $0.modified > $1.modified }
         projects = P; projectOf = map
@@ -210,10 +215,11 @@ final class Library: ObservableObject {
 
     // MARK: lecture des dossiers
     private static func scan(_ root: URL) -> [Track] {
-        let keys: [URLResourceKey] = [.isDirectoryKey, .contentModificationDateKey, .ubiquitousItemDownloadingStatusKey]
+        let keys: [URLResourceKey] = [.isDirectoryKey, .contentModificationDateKey, .ubiquitousItemDownloadingStatusKey, .fileSizeKey]
         guard let en = FileManager.default.enumerator(at: root, includingPropertiesForKeys: keys, options: [], errorHandler: { _, _ in true }) else { return [] }
         let base = root.deletingLastPathComponent().standardizedFileURL.path
         var sounds: [Track] = []
+        var sizes: [String: Int] = [:]
         var images: [(dir: String, name: String, url: URL)] = []
         for case let u as URL in en {
             var name = u.lastPathComponent
@@ -228,6 +234,7 @@ final class Library: ObservableObject {
             let stem = (name as NSString).deletingPathExtension
             let dirPath = real.deletingLastPathComponent().standardizedFileURL.path
             if audioExt.contains(ext) {
+                sizes[real.path] = vals?.fileSize ?? 0
                 let folder = String(dirPath.dropFirst(base.count)).split(separator: "/").joined(separator: " / ")
                 let m = Names.meta(stem)
                 sounds.append(Track(id: real.path, url: real, title: stem, stem: stem, folder: folder, modified: vals?.contentModificationDate ?? .distantPast,
@@ -246,7 +253,30 @@ final class Library: ObservableObject {
             }
             sounds[i].coverURL = pick(images.filter { $0.dir == dir }) ?? pick(pochettes)
         }
+        // sinon : la pochette intégrée au fichier (lue une fois, gardée en cache tant que le fichier ne change pas)
+        var known = UserDefaults.standard.dictionary(forKey: "platine.native.embedded") as? [String: String] ?? [:]
+        let cache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("PochettesIntegrees", isDirectory: true)
+        try? FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
+        for i in sounds.indices where sounds[i].coverURL == nil && !sounds[i].cloud {
+            let path = sounds[i].url.path, size = sizes[path] ?? 0
+            let file = cache.appendingPathComponent(Self.stableName(path) + "-\(size).jpg")
+            let k = known[path]
+            if k == file.lastPathComponent, FileManager.default.fileExists(atPath: file.path) { sounds[i].coverURL = file; continue }
+            if k == "-\(size)" { continue }                       // déjà regardé : pas de pochette
+            if let old = k, old.hasSuffix(".jpg") { try? FileManager.default.removeItem(at: cache.appendingPathComponent(old)) }
+            if let img = AudioTagFile.readCover(sounds[i].url), (try? img.write(to: file)) != nil {
+                known[path] = file.lastPathComponent; sounds[i].coverURL = file
+            } else { known[path] = "-\(size)" }
+        }
+        UserDefaults.standard.set(known, forKey: "platine.native.embedded")
         return sounds
+    }
+
+    /// Nom de fichier stable tiré d'un chemin (FNV-1a)
+    static func stableName(_ s: String) -> String {
+        var h: UInt64 = 0xcbf29ce484222325
+        for b in s.utf8 { h = (h ^ UInt64(b)) &* 0x100000001b3 }
+        return String(h, radix: 36)
     }
 
     /// Durée lue dans l'en-tête du fichier (rapide), mémorisée d'une fois sur l'autre
