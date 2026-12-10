@@ -310,8 +310,9 @@ Images/s : 79–110 avant, 118–120 après. Mémoire dans la bibliothèque : 10
     chaîne donnée par Mounir, puis intégration en suggestions à confirmer.
     **Intégré le 10 déc.** (« on va tenter dans le dur ») : `Families.swift` + `FamiliesView.swift`. Le code de l'app,
     passé sur le Mac avec sa bibliothèque, donne les mêmes familles que l'essai (473 sons utilisables, 8 s + 2 s au Mac).
-    Écrans vus au simulateur (vides). **Pas encore vu sur l'iPhone** (débranché ce soir-là) : durée de la première
-    analyse, chauffe, suggestions réelles. Sons pas encore téléchargés d'iCloud : sautés jusqu'à leur téléchargement.
+    Écrans vus au simulateur (vides). Sur l'iPhone (10 déc., 21 h 17) : 491 sons analysés en ~1 min 45 la première
+    fois, 473 utilisables, 235 couples au-dessus du seuil (mêmes résultats qu'au Mac), ≈ 33 suggestions entre projets
+    différents. Pas encore vu à l'écran par Mounir, chauffe non mesurée. Sons pas encore téléchargés d'iCloud : sautés jusqu'à leur téléchargement.
 
 ### Reste à faire
 
