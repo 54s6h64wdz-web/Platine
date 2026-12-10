@@ -148,6 +148,10 @@ struct PlayerView: View {
 
     // MARK: haut
     private var topBar: some View {
+        GlassGroup(spacing: 10) { topBarRow }
+            .padding(.top, 4)
+    }
+    private var topBarRow: some View {
         HStack(spacing: 10) {
             Button(action: close) { roundIcon("chevron.down") }
             Spacer()
@@ -164,14 +168,13 @@ struct PlayerView: View {
             } label: {
                 Text("Modifier").font(.system(size: 15, weight: .semibold))
                     .padding(.horizontal, 16).frame(height: 40)
-                    .background(.white.opacity(0.14), in: Capsule())
+                    .glass(Capsule(), fallback: 0.14)
             }
         }
-        .padding(.top, 4)
     }
     private func roundIcon(_ n: String) -> some View {
         Image(systemName: n).font(.system(size: 17, weight: .semibold))
-            .frame(width: 42, height: 42).background(.white.opacity(0.14), in: Circle())
+            .frame(width: 42, height: 42).glass(Circle(), fallback: 0.14)
     }
 
     private func meta(_ a: Ambiance) -> some View {

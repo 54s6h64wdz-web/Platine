@@ -355,6 +355,13 @@ Images/s : 79–110 avant, 118–120 après. Mémoire dans la bibliothèque : 10
     (`File Provider Storage` du groupe `group.com.apple.FileProvider.LocalStorage`) : glisser, étoile, lecture OK.
     Étiquette de version : « ZOOMOUT(-200) » donnait « 200) », maintenant « -200 » (banc des noms 274/274). Sons pas encore téléchargés d'iCloud : sautés jusqu'à leur téléchargement.
 
+  - **Liquid Glass** (10 déc., essai demandé par Mounir) : boutons ronds (`RoundIcon` : réglages, loupe, + teinté citron),
+    mini-lecteur, boutons du haut du lecteur (∨, platine, partager, Modifier). Modificateur `glass(_:tint:)` et `GlassGroup`
+    (Theme.swift) : verre sur iOS 26+, ancien fond sur iOS 18. Banc de mesure avant / après (+ Power Profiler) : aucune
+    différence mesurable (processeur ±0,6 point, 120 i/s, batterie identique). Attention : une 1re mesure montrait des pics
+    de 35 % dans la scène 4 qui venaient d'autre chose (absents à la 2e mesure) : toujours mesurer deux fois.
+    Pour mesurer la batterie : modèle `Power Profiler` de xctrace, table `SystemPowerLevel` (%/h du téléphone entier).
+
 ### Reste à faire
 
 1. Police Unbounded (titres) : l'ajouter à l'app (fichier de police + Info.plist) ; Inter est

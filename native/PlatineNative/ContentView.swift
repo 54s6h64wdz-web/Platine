@@ -131,10 +131,15 @@ struct ContentView: View {
                     Text("BY GENETIC").font(.system(size: 7, weight: .semibold)).kerning(1.6).foregroundStyle(Theme.limeSub.opacity(0.85))
                 }
                 Spacer()
-                Button { settings = true } label: { RoundIcon(name: "gearshape") }
-                // recherche (la synchro se lance aussi en fond) ; « Annuler » la referme
-                Button { openSearch() } label: { RoundIcon(name: "magnifyingglass") }
-                Button { picking = true } label: { RoundIcon(name: "plus", accent: true) }
+                // les trois boutons en verre partagent un seul calcul (GlassEffectContainer : moins de travail graphique)
+                GlassGroup(spacing: 8) {
+                    HStack(spacing: 8) {
+                        Button { settings = true } label: { RoundIcon(name: "gearshape") }
+                        // recherche (la synchro se lance aussi en fond) ; « Annuler » la referme
+                        Button { openSearch() } label: { RoundIcon(name: "magnifyingglass") }
+                        Button { picking = true } label: { RoundIcon(name: "plus", accent: true) }
+                    }
+                }
             }
             if lib.hasRoots {
                 Text(syncText).font(.system(size: 14)).foregroundStyle(.white.opacity(0.5))
@@ -542,8 +547,7 @@ struct MiniPlayer: View {
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 12).padding(.vertical, 10)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24))
-        .overlay(RoundedRectangle(cornerRadius: 24).stroke(.white.opacity(0.08)))
+        .glass(RoundedRectangle(cornerRadius: 24), interactive: false, fallback: 0.1)
         .padding(.horizontal, 12).padding(.bottom, 6)
         .contentShape(Rectangle())
         .onTapGesture(perform: open)

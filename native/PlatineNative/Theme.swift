@@ -91,7 +91,27 @@ struct RoundIcon: View {
         Image(systemName: name).font(.system(size: 18, weight: .semibold))
             .frame(width: 46, height: 46)
             .foregroundStyle(accent ? Theme.bg : .white)
-            .background(accent ? Theme.lime : Color.white.opacity(0.12), in: Circle())
+            // Liquid Glass (essai du 10 déc.) : verre clair, ou teinté citron pour le bouton principal
+            .glass(Circle(), tint: accent ? Theme.lime : nil)
+    }
+}
+
+// MARK: - Liquid Glass (iOS 26 et plus ; avant : l'ancien fond)
+extension View {
+    @ViewBuilder func glass<S: Shape>(_ shape: S, tint: Color? = nil, interactive: Bool = true, fallback: Double = 0.12) -> some View {
+        if #available(iOS 26.0, *) {
+            self.glassEffect(Glass.regular.tint(tint).interactive(interactive), in: shape)
+        } else {
+            self.background(tint ?? Color.white.opacity(fallback), in: shape)
+        }
+    }
+}
+/// Plusieurs boutons en verre proches : un seul calcul pour tous (moins de travail graphique)
+struct GlassGroup<Content: View>: View {
+    var spacing: CGFloat
+    @ViewBuilder var content: Content
+    var body: some View {
+        if #available(iOS 26.0, *) { GlassEffectContainer(spacing: spacing) { content } } else { content }
     }
 }
 
