@@ -68,19 +68,28 @@ final class Tilt: ObservableObject {
 
 // MARK: - Réglages de l'effet (Atelier reflets)
 struct CDParam: Identifiable {
-    let id: String, name: String, hint: String, min: Double, max: Double, def: Double, step: Double
+    let id: String, section: String, name: String, hint: String, min: Double, max: Double, def: Double, step: Double
     static let all: [CDParam] = [
-        .init(id: "spacing", name: "Finesse des sillons", hint: "Petit : cône large et un seul arc-en-ciel. Grand : arcs-en-ciel serrés et nombreux. Vrai CD : 1600.", min: 600, max: 4000, def: 1600, step: 50),
-        .init(id: "orders", name: "Arcs-en-ciel superposés", hint: "Nombre de reflets colorés (un vrai CD en montre 2 ou 3).", min: 1, max: 8, def: 3, step: 1),
-        .init(id: "eye", name: "Distance des yeux (mm)", hint: "Proche : le cône s'ouvre et se courbe. Loin : bandes plus droites.", min: 80, max: 1000, def: 320, step: 10),
-        .init(id: "lightH", name: "Hauteur de la lumière (mm)", hint: "Basse : couleurs vers les bords. Haute : vers le centre.", min: 30, max: 1500, def: 450, step: 10),
-        .init(id: "lightAng", name: "Direction de la lumière (°)", hint: "D'où vient la lumière autour du disque.", min: 0, max: 360, def: 300, step: 5),
-        .init(id: "lightDist", name: "Décalage de la lumière (mm)", hint: "0 : lampe juste au-dessus. Plus : lampe sur le côté.", min: 0, max: 800, def: 260, step: 10),
-        .init(id: "gain", name: "Sensibilité à l'inclinaison", hint: "Combien la lumière bouge quand tu penches (négatif = sens inverse).", min: -2000, max: 2000, def: 700, step: 25),
-        .init(id: "intensity", name: "Intensité des couleurs", hint: "", min: 0, max: 2, def: 0.6, step: 0.05),
-        .init(id: "spec", name: "Reflet blanc", hint: "L'éclat blanc là où la lumière revient tout droit.", min: 0, max: 1.5, def: 0.6, step: 0.05),
-        .init(id: "smooth", name: "Douceur du mouvement", hint: "0 : suit le geste instantanément. Plus : plus doux, un peu en retard.", min: 0, max: 0.95, def: 0.4, step: 0.05),
-        .init(id: "base", name: "Fond du disque", hint: "0 : argent neutre (seul le calcul fait les couleurs). 1 : l'arc-en-ciel dessiné d'avant, en plus.", min: 0, max: 1, def: 0, step: 1),
+        // valeurs de départ = celles réglées par Mounir le 10 déc.
+        .init(id: "wInt", section: "Reflets droits", name: "Intensité", hint: "Cônes arc-en-ciel aux bords droits qui partent du centre. 0 : éteints.", min: 0, max: 1.5, def: 0.55, step: 0.05),
+        .init(id: "wWidth", section: "Reflets droits", name: "Angle du cône (°)", hint: "Ouverture du cône quand le téléphone est à sa position de repos.", min: 4, max: 120, def: 30, step: 1),
+        .init(id: "wWidthGain", section: "Reflets droits", name: "Ouverture avec l'inclinaison", hint: "Pencher vers toi / vers l'avant ouvre ou referme le cône (négatif = sens inverse).", min: -8, max: 8, def: 3, step: 0.25),
+        .init(id: "wRot", section: "Reflets droits", name: "Direction du cône (°)", hint: "0 : vers la droite, 90 : vers le bas, 270 : vers le haut.", min: 0, max: 360, def: 330, step: 5),
+        .init(id: "wRotGain", section: "Reflets droits", name: "Rotation avec l'inclinaison (°)", hint: "Pencher à gauche / à droite fait tourner les cônes autour du centre.", min: -300, max: 300, def: 90, step: 5),
+        .init(id: "wCount", section: "Reflets droits", name: "Nombre de cônes", hint: "2 : face à face, comme sur un vrai CD.", min: 1, max: 4, def: 2, step: 1),
+        .init(id: "intensity", section: "Reflets arrondis (calcul réaliste)", name: "Intensité des couleurs", hint: "0 : éteints, il ne reste que les reflets droits.", min: 0, max: 2, def: 0.55, step: 0.05),
+        .init(id: "spacing", section: "Reflets arrondis (calcul réaliste)", name: "Finesse des sillons", hint: "Petit : cône large et un seul arc-en-ciel. Grand : arcs-en-ciel serrés et nombreux. Vrai CD : 1600.", min: 600, max: 4000, def: 750, step: 50),
+        .init(id: "orders", section: "Reflets arrondis (calcul réaliste)", name: "Arcs-en-ciel superposés", hint: "Nombre de reflets colorés (un vrai CD en montre 2 ou 3).", min: 1, max: 8, def: 1, step: 1),
+        .init(id: "spec", section: "Reflets arrondis (calcul réaliste)", name: "Reflet blanc", hint: "L'éclat blanc là où la lumière revient tout droit.", min: 0, max: 1.5, def: 0.55, step: 0.05),
+        .init(id: "gloss", section: "Autocollant (pochette)", name: "Brillance", hint: "Reflet de la même lampe sur l'autocollant imprimé, comme un papier brillant. 0 : mat.", min: 0, max: 1.5, def: 0.5, step: 0.05),
+        .init(id: "shine", section: "Autocollant (pochette)", name: "Netteté du reflet", hint: "Petit : papier satiné, reflet large et doux. Grand : vernis, petit éclat net.", min: 5, max: 600, def: 60, step: 5),
+        .init(id: "eye", section: "Lumière (pour tous les reflets)", name: "Distance des yeux (mm)", hint: "Proche : reflets qui s'ouvrent et se courbent. Loin : plus droits.", min: 80, max: 1000, def: 900, step: 10),
+        .init(id: "lightH", section: "Lumière (pour tous les reflets)", name: "Hauteur de la lumière (mm)", hint: "Basse : reflets vers les bords. Haute : vers le centre.", min: 30, max: 1500, def: 930, step: 10),
+        .init(id: "lightAng", section: "Lumière (pour tous les reflets)", name: "Direction de la lumière (°)", hint: "D'où vient la lumière autour du disque.", min: 0, max: 360, def: 300, step: 5),
+        .init(id: "lightDist", section: "Lumière (pour tous les reflets)", name: "Décalage de la lumière (mm)", hint: "0 : lampe juste au-dessus. Plus : lampe sur le côté.", min: 0, max: 800, def: 250, step: 10),
+        .init(id: "gain", section: "Lumière (pour tous les reflets)", name: "Sensibilité à l'inclinaison", hint: "Combien la lumière bouge quand tu penches (négatif = sens inverse).", min: -2000, max: 2000, def: -625, step: 25),
+        .init(id: "smooth", section: "Mouvement et fond", name: "Douceur du mouvement", hint: "0 : suit le geste instantanément. Plus : plus doux, un peu en retard.", min: 0, max: 0.95, def: 0.4, step: 0.05),
+        .init(id: "base", section: "Mouvement et fond", name: "Fond du disque", hint: "0 : argent neutre (seuls les reflets font les couleurs). 1 : l'arc-en-ciel dessiné d'avant, en plus.", min: 0, max: 1, def: 0, step: 1),
     ]
     static func byId(_ k: String) -> CDParam? { all.first { $0.id == k } }
 }
@@ -97,8 +106,32 @@ struct CDLight: View {
                 .float2(d, d), .float2(tilt.v.x, tilt.v.y),
                 .float(c("spacing")), .float(c("orders")), .float(c("eye")), .float(c("lightH")),
                 .float(c("lightAng") * .pi / 180), .float(c("lightDist")), .float(c("gain")),
-                .float(c("intensity")), .float(c("spec")), .float(0.102)))
+                .float(c("intensity")), .float(c("spec")), .float(0.102),
+                .float(c("wInt")), .float(c("wWidth")), .float(c("wWidthGain")), .float(c("wRot")), .float(c("wRotGain")), .float(c("wCount"))))
             .allowsHitTesting(false)
+    }
+}
+
+/// L'impression du CD (qui tourne) ; avec une pochette et le mode expérimental, l'autocollant brille sous la lampe
+struct PrintLayer: View {
+    let image: UIImage
+    let d: CGFloat
+    let angle: Double
+    let sticker: Bool
+    @ObservedObject private var tilt = Tilt.shared
+    @ObservedObject private var prefs = Prefs.shared
+    var force = false                                   // Atelier : même si le réglage est éteint
+    var body: some View {
+        let img = Image(uiImage: image).resizable().interpolation(.high).frame(width: d, height: d).rotationEffect(.degrees(angle))
+        if sticker && (prefs.tilt || force) && prefs.cd("gloss") > 0.001 {
+            let c = prefs.cd
+            img.layerEffect(ShaderLibrary.stickerGloss(
+                .float2(d, d), .float2(tilt.v.x, tilt.v.y), .float(c("eye")), .float(c("lightH")),
+                .float(c("lightAng") * .pi / 180), .float(c("lightDist")), .float(c("gain")),
+                .float(c("gloss")), .float(c("shine"))), maxSampleOffset: .zero)
+        } else {
+            img
+        }
     }
 }
 
@@ -141,7 +174,7 @@ struct CDLab: View {
                 let d: CGFloat = 270
                 Image(uiImage: DiscArt.shadow(d)).resizable().frame(width: d + 2 * DiscArt.shadowPad, height: d + 2 * DiscArt.shadowPad)
                 CDSurface(d: d)
-                if withPrint, let p = print { Image(uiImage: p).resizable().interpolation(.high).frame(width: d, height: d) }
+                if withPrint, let p = print { PrintLayer(image: p, d: d, angle: 0, sticker: Deck.shared.cover != nil, force: true) }
                 Image(uiImage: DiscArt.sheen(d)).resizable().frame(width: d, height: d)
             }
             .frame(width: 300, height: 300)
@@ -151,7 +184,12 @@ struct CDLab: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     Toggle("Avec l'impression du son en cours", isOn: $withPrint).tint(Theme.lime)
-                    ForEach(CDParam.all) { p in slider(p) }
+                    ForEach(Array(CDParam.all.enumerated()), id: \.1.id) { i, p in
+                        if i == 0 || CDParam.all[i - 1].section != p.section {
+                            Text(p.section.uppercased()).font(.system(size: 12, weight: .bold)).kerning(1).foregroundStyle(Theme.lime.opacity(0.8)).padding(.top, 10)
+                        }
+                        slider(p)
+                    }
                     HStack {
                         Button("Valeurs de départ") { prefs.cdVals = [:] }.foregroundStyle(Theme.accent)
                         Spacer()

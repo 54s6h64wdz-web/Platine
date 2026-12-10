@@ -1,7 +1,9 @@
-// Arc-en-ciel d'un CD : diffraction de la lumière par les sillons (pas de 1,6 µm sur un vrai CD).
-// Modèle de Jos Stam (« Diffraction Shaders », SIGGRAPH 1999 ; GPU Gems, chap. 8), spectre d'Alan Zucconi.
-// Pour chaque point : d'où vient la lumière, d'où on regarde → quelle longueur d'onde est renvoyée.
-// Les sillons sont des cercles : la décomposition se fait le long du rayon, ce qui donne le « cône » qui part du centre.
+// Reflets du CD (mode expérimental, réglés dans l'Atelier reflets).
+// 1. Reflets « arrondis » : diffraction de la lumière par les sillons (modèle de Jos Stam, « Diffraction Shaders »,
+//    SIGGRAPH 1999 ; GPU Gems, chap. 8 ; spectre d'Alan Zucconi). Lumière + regard → longueur d'onde renvoyée.
+// 2. Reflets « droits » : cônes arc-en-ciel qui partent du centre, bords bien droits ; l'inclinaison ouvre ou
+//    referme leur angle et les fait tourner (demande de Mounir : plus satisfaisant que le rendu réaliste).
+// 3. Autocollant (pochette) : papier imprimé brillant, éclairé par la même lumière (reflet blanc doux, sans arc-en-ciel).
 #include <metal_stdlib>
 #include <SwiftUI/SwiftUI_Metal.h>
 using namespace metal;
@@ -23,31 +25,75 @@ static float3 spectral(float w) {
     return bump3y(c1 * (x - x1), y1) + bump3y(c2 * (x - x2), y2);
 }
 
+/// Position de la lampe (mm, repère du disque) : direction + décalage, déplacée par l'inclinaison
+static float3 lampAt(float2 tilt, float lightH, float lightAng, float lightDist, float gain) {
+    return float3(cos(lightAng) * lightDist + tilt.x * gain, sin(lightAng) * lightDist + tilt.y * gain, lightH);
+}
+
 /// size : taille du disque (pt) ; tilt : inclinaison du téléphone ; le reste vient de l'Atelier reflets
 [[ stitchable ]] half4 cdLight(float2 pos, half4 color, float2 size, float2 tilt,
                               float spacing, float orders, float eye, float lightH, float lightAng,
-                              float lightDist, float gain, float intensity, float spec, float hole) {
+                              float lightDist, float gain, float intensity, float spec, float hole,
+                              float wInt, float wWidth, float wWidthGain, float wRot, float wRotGain, float wCount) {
     if (color.a < 0.01) return half4(0.0);
     float R = min(size.x, size.y) * 0.5;
     float2 p = (pos - size * 0.5) / R * 60.0;            // en mm : un CD fait 12 cm
     float r = length(p);
     if (r > 60.0 || r < hole * 60.0) return half4(0.0);
     float2 N = p / max(r, 0.001);                          // perpendiculaire aux sillons
-    float3 P = float3(p, 0.0);
-    float3 lightPos = float3(cos(lightAng) * lightDist + tilt.x * gain,
-                             sin(lightAng) * lightDist + tilt.y * gain, lightH);
-    float3 L = normalize(lightPos - P);
-    float3 V = normalize(float3(0.0, 0.0, eye) - P);
-    float u = abs(dot(L.xy + V.xy, N));
+
+    // 1. reflets arrondis (diffraction)
     float3 col = float3(0.0);
-    for (int n = 1; n <= 8; n++) {
-        if (float(n) > orders) break;
-        col += spectral(u * spacing / float(n));
+    if (intensity > 0.001 || spec > 0.001) {
+        float3 P = float3(p, 0.0);
+        float3 L = normalize(lampAt(tilt, lightH, lightAng, lightDist, gain) - P);
+        float3 V = normalize(float3(0.0, 0.0, eye) - P);
+        float u = abs(dot(L.xy + V.xy, N));
+        float3 d = float3(0.0);
+        for (int n = 1; n <= 8; n++) {
+            if (float(n) > orders) break;
+            d += spectral(u * spacing / float(n));
+        }
+        col += d * intensity;
+        col += exp(-pow(u / 0.035, 2.0)) * spec;           // reflet blanc (lumière renvoyée tout droit)
     }
-    col *= intensity;
-    col += exp(-pow(u / 0.035, 2.0)) * spec;               // reflet blanc (lumière renvoyée tout droit)
+
+    // 2. reflets droits : cônes depuis le centre (la couleur ne dépend que de l'angle)
+    if (wInt > 0.001) {
+        float phi = atan2(p.y, p.x) * 57.29578;            // degrés, 0 = à droite, sens des aiguilles d'une montre
+        float w = max(2.0, wWidth * (1.0 + wWidthGain * tilt.y));
+        float rot = wRot + wRotGain * tilt.x;
+        int count = int(clamp(wCount, 1.0, 4.0));
+        for (int k = 0; k < 4; k++) {
+            if (k >= count) break;
+            float c = rot + float(k) * 360.0 / float(count);
+            float dphi = fmod(phi - c + 540.0, 360.0) - 180.0; // écart à l'axe du cône, de -180 à 180
+            float t = dphi / w;                              // -1 … 1 dans le cône
+            if (abs(t) < 1.0) col += spectral(400.0 + (t + 1.0) * 150.0) * wInt;
+        }
+    }
+
     col = saturate(col);
     // couleur posée par-dessus l'argent : opaque là où la lumière est forte, transparente ailleurs
     float a = max(col.r, max(col.g, col.b)) * float(color.a);
     return half4(half3(col * float(color.a)), half(a));
+}
+
+/// Autocollant imprimé (pochette) : reflet brillant de la même lampe, sur ce qui est imprimé seulement
+[[ stitchable ]] half4 stickerGloss(float2 pos, SwiftUI::Layer layer, float2 size, float2 tilt,
+                                   float eye, float lightH, float lightAng, float lightDist, float gain,
+                                   float gloss, float shine) {
+    half4 c = layer.sample(pos);
+    if (c.a < 0.01 || gloss < 0.001) return c;
+    float R = min(size.x, size.y) * 0.5;
+    float2 p = (pos - size * 0.5) / R * 60.0;
+    float3 P = float3(p, 0.0);
+    float3 L = normalize(lampAt(tilt, lightH, lightAng, lightDist, gain) - P);
+    float3 V = normalize(float3(0.0, 0.0, eye) - P);
+    float ndh = max(normalize(L + V).z, 0.0);                // papier plat : la normale regarde vers soi
+    float s = pow(ndh, shine) + 0.25 * pow(ndh, shine * 0.1); // éclat net + halo satiné autour
+    float fres = pow(1.0 - max(V.z, 0.0), 3.0) * 0.3;          // un peu plus brillant vers les bords
+    float g = (s + fres) * gloss;
+    half3 rgb = min(c.rgb + half3(g) * c.a, c.a);              // couleurs prémultipliées
+    return half4(rgb, c.a);
 }

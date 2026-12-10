@@ -239,9 +239,7 @@ struct PlayerView: View {
                 DiscBaseLayer(d: d)
                 // seule l'impression tourne (120 images/s), et seulement quand le disque bouge
                 TimelineView(.animation(paused: !deck.animating)) { _ in
-                    Image(uiImage: img).resizable().interpolation(.high)
-                        .frame(width: d, height: d)
-                        .rotationEffect(.degrees(currentAngle()))
+                    PrintLayer(image: img, d: d, angle: currentAngle(), sticker: deck.cover != nil)
                 }
                 Image(uiImage: DiscArt.sheen(d)).resizable().frame(width: d, height: d).allowsHitTesting(false)
             }

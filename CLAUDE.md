@@ -83,8 +83,8 @@ Pour lire le code de la V1 sans le dépôt : `curl` de https://54s6h64wdz-web.gi
 | `Prefs.swift` | Paramètres de l'app et de la platine. |
 | `Monitor.swift` | Moniteur : images/s, processeur, mémoire. |
 | `VideoExport.swift` | Export vidéo 9:16 (1080 × 1920, 30 i/s, H.264 + AAC) : `VideoJob` (le son : loop en passages entiers, ou la durée voulue à travers la loop, ou le morceau entier), `VideoFrames` (une image : fond « Marée » — 4 nappes de couleur de l'ambiance, très floues, deux montent du bas avec les basses, deux descendent du haut avec le niveau du son —, grain très marqué tiré au hasard à chaque image, disque qui fait des tours entiers, forme d'onde qui défile, « powered by PLATINE », titre masqué par défaut, grain), `VideoExporter` (fichier), `VideoExportView` (écran). |
-| `Tilt.swift` | **Expérimental** (Paramètres → Expérimental, éteint par défaut, `Prefs.tilt`). `Tilt` : inclinaison (CoreMotion 60 Hz, lecteur ou atelier ouvert seulement, coupé en Économie d'énergie / arrière-plan, position de repos qui se recale en ~8 s). `CDLight` : couche arc-en-ciel calculée par le shader `cdLight` sur le disque argent `DiscArt.plainBase` (`CDSurface`, `DiscBaseLayer` au lecteur). `CDParam` : les 11 réglages, valeurs dans `Prefs.cdVals` (dictionnaire, vide = départ). `CDLab` : écran « Atelier reflets » (curseurs en direct, « Copier les valeurs »). |
-| `CDLight.metal` | Shader de diffraction du CD (modèle de Jos Stam, spectre d'Alan Zucconi) : pour chaque point, lumière + regard → longueur d'onde renvoyée le long du rayon (sillons circulaires) ; couleur posée en alpha sur l'argent. Compiler un `.metal` demande la « Metal Toolchain » de Xcode (téléchargée le 10 déc., 839 Mo). |
+| `Tilt.swift` | **Expérimental** (Paramètres → Expérimental, éteint par défaut, `Prefs.tilt`). `Tilt` : inclinaison (CoreMotion 60 Hz, lecteur ou atelier ouvert seulement, coupé en Économie d'énergie / arrière-plan, position de repos qui se recale en ~8 s). `CDLight` : couche arc-en-ciel calculée par le shader `cdLight` sur le disque argent `DiscArt.plainBase` (`CDSurface`, `DiscBaseLayer` au lecteur). `PrintLayer` : impression qui tourne + reflet de l'autocollant (shader `stickerGloss`) quand il y a une pochette. `CDParam` : les 19 réglages en 5 groupes, valeurs dans `Prefs.cdVals` (dictionnaire, vide = départ). `CDLab` : écran « Atelier reflets » (curseurs en direct, « Copier les valeurs »). |
+| `CDLight.metal` | `cdLight` : (1) reflets arrondis = diffraction (modèle de Jos Stam, spectre d'Alan Zucconi), (2) reflets droits = cônes arc-en-ciel depuis le centre dont l'angle s'ouvre/se ferme (inclinaison avant/arrière) et tourne (gauche/droite) ; couleur posée en alpha sur l'argent. `stickerGloss` : reflet de la même lampe sur l'autocollant imprimé (éclat net + halo satiné, Blinn-Phong). Compiler un `.metal` demande la « Metal Toolchain » de Xcode (téléchargée le 10 déc., 839 Mo). |
 | `Bench.swift` | Banc de mesure, seulement avec l'argument `-PlatineBench` : 5 scènes de 24 s (bibliothèque, lecteur en pause, lecture, mini-lecteur…), son coupé, résultats dans `Documents/bench-<nom>.json` de l'app. |
 
 Code de référence de la V1 dans `index.html` : `analyzeLoop`, `buildLoopBuffer`, `detectTempo`,
@@ -243,6 +243,11 @@ Images/s : 79–110 avant, 118–120 après. Mémoire dans la bibliothèque : 10
     **Fait le 10 déc.** : shader `cdLight` + Atelier reflets (Paramètres → Expérimental → Atelier reflets). Vu au
     simulateur (vrais tourbillons de CD, couleurs franches ; intensité de départ baissée à 0,6). Pas encore vu
     en main ni mesuré (le banc ne l'allume pas). Mounir va régler les curseurs et envoyer « Copier les valeurs ».
+    Retour de Mounir : n'aime pas les reflets « arrondis » (réalistes mais moins satisfaisants que des reflets droits).
+    Ses valeurs devenues celles de départ : spacing 750, orders 1, eye 900, lightH 930, lightAng 300, lightDist 250,
+    gain -625, intensity 0,55, spec 0,55, smooth 0,4, base 0. Ajoutés : **reflets droits** (cônes, réglages
+    wInt/wWidth/wWidthGain/wRot/wRotGain/wCount, vus au simulateur) et **reflet de l'autocollant** quand il y a une
+    pochette (gloss/shine, même lampe ; pas vu : le simulateur n'a pas de son).
 
   - Pochette dans les fichiers : le bouton de Modifier devient « Écrire les infos dans les N versions » et écrit
     chaque version du projet (son titre et son BPM, la même pochette pour toutes) ; changer la pochette avec le
