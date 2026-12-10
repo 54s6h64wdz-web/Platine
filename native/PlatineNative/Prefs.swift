@@ -22,6 +22,8 @@ final class Prefs: ObservableObject {
     /// Réglages de l'Atelier reflets (vide = valeurs de départ)
     @Published var cdVals: [String: Double] { didSet { ud.set(cdVals, forKey: "p.cdVals") } }
     func cd(_ k: String) -> Double { cdVals[k] ?? CDParam.byId(k)?.def ?? 0 }
+    /// Familles de sons : retrouver les sons qui viennent de la même loop (empreintes calculées en fond)
+    @Published var families: Bool { didSet { ud.set(families, forKey: "p.families"); if families { Families.shared.update(Library.shared.tracks) } } }
     /// Catégories affichées dans la bibliothèque
     @Published var tabs: [String: Bool] { didSet { ud.set(tabs, forKey: "p.tabs") } }
     @Published var disc: DiscConfig {
@@ -41,6 +43,7 @@ final class Prefs: ObservableObject {
         writeTags = b("p.writeTags", false)
         tilt = b("p.tilt", false)                 // expérimental : éteint par défaut
         cdVals = ud.dictionary(forKey: "p.cdVals") as? [String: Double] ?? [:]
+        families = b("p.families", true)
         tabs = ud.dictionary(forKey: "p.tabs") as? [String: Bool] ?? [:]
         if let d = ud.data(forKey: "p.disc"), let v = try? JSONDecoder().decode(DiscConfig.self, from: d) { disc = v } else { disc = DiscConfig() }
     }

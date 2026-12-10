@@ -85,6 +85,8 @@ Pour lire le code de la V1 sans le dépôt : `curl` de https://54s6h64wdz-web.gi
 | `VideoExport.swift` | Export vidéo 9:16 (1080 × 1920, 30 i/s, H.264 + AAC) : `VideoJob` (le son : loop en passages entiers, ou la durée voulue à travers la loop, ou le morceau entier), `VideoFrames` (une image : fond « Marée » — 4 nappes de couleur de l'ambiance, très floues, deux montent du bas avec les basses, deux descendent du haut avec le niveau du son —, grain très marqué tiré au hasard à chaque image, disque qui fait des tours entiers, forme d'onde qui défile, « powered by PLATINE », titre masqué par défaut, grain), `VideoExporter` (fichier), `VideoExportView` (écran). |
 | `Tilt.swift` | **Expérimental** (Paramètres → Expérimental, éteint par défaut, `Prefs.tilt`). `Tilt` : inclinaison (CoreMotion 60 Hz, lecteur ou atelier ouvert seulement, coupé en Économie d'énergie / arrière-plan, position de repos qui se recale en ~8 s). `CDLight` : couche arc-en-ciel calculée par le shader `cdLight` sur le disque argent `DiscArt.plainBase` (`CDSurface`, `DiscBaseLayer` au lecteur). `PrintLayer` : impression qui tourne + reflet de l'autocollant (shader `stickerGloss`) quand il y a une pochette. `CDParam` : les 19 réglages en 5 groupes, valeurs dans `Prefs.cdVals` (dictionnaire, vide = départ). `CDLab` : écran « Atelier reflets » (curseurs en direct, « Copier les valeurs »). |
 | `CDLight.metal` | `cdLight` : (1) reflets arrondis = diffraction (modèle de Jos Stam, spectre d'Alan Zucconi), (2) reflets droits = cônes arc-en-ciel depuis le centre dont l'angle s'ouvre/se ferme (inclinaison avant/arrière) et tourne (gauche/droite) ; couleur posée en alpha sur l'argent. `stickerGloss` : reflet de la même lampe sur l'autocollant imprimé (éclat net + halo satiné, Blinn-Phong). Compiler un `.metal` demande la « Metal Toolchain » de Xcode (téléchargée le 10 déc., 839 Mo). |
+| `Families.swift` | **Familles de sons** : `SoundPrint` (empreinte d'un son : lecture mono 11 kHz par morceaux, séparation notes/batterie, 12 notes par temps, bouts de 2 mesures, ≈ 15 Ko en cache `Caches/Empreintes`), `Families` (analyse en fond après chaque synchro, 2 sons à la fois, coupée en arrière-plan et en Économie d'énergie ; comparaison refaite seulement si l'ensemble des empreintes change ; couples au-dessus de 3 écarts-types ; liens confirmés `platine.native.links` qui fusionnent les projets dans `Library.group` ; refus `platine.native.linksNo`). |
+| `FamiliesView.swift` | Bandeau « N familles de sons trouvées » en haut des Projets, écran des suggestions (écouter, Relier, Pas lié, Séparer), ligne des Paramètres (`Prefs.families`, allumé par défaut). |
 | `Bench.swift` | Banc de mesure, seulement avec l'argument `-PlatineBench` : 5 scènes de 24 s (bibliothèque, lecteur en pause, lecture, mini-lecteur…), son coupé, résultats dans `Documents/bench-<nom>.json` de l'app. |
 
 Code de référence de la V1 dans `index.html` : `analyzeLoop`, `buildLoopBuffer`, `detectTempo`,
@@ -306,6 +308,10 @@ Images/s : 79–110 avant, 118–120 après. Mémoire dans la bibliothèque : 10
     alertes : surtout entre pistes séparées d'un seul instrument (lead, bell, voix, piano seul) avec une transposition.
     Pistes séparées d'un même projet (kick vs lead) : impossibles à relier par l'harmonie (normal). En attente : une vraie
     chaîne donnée par Mounir, puis intégration en suggestions à confirmer.
+    **Intégré le 10 déc.** (« on va tenter dans le dur ») : `Families.swift` + `FamiliesView.swift`. Le code de l'app,
+    passé sur le Mac avec sa bibliothèque, donne les mêmes familles que l'essai (473 sons utilisables, 8 s + 2 s au Mac).
+    Écrans vus au simulateur (vides). **Pas encore vu sur l'iPhone** (débranché ce soir-là) : durée de la première
+    analyse, chauffe, suggestions réelles. Sons pas encore téléchargés d'iCloud : sautés jusqu'à leur téléchargement.
 
 ### Reste à faire
 

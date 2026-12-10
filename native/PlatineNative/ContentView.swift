@@ -305,6 +305,7 @@ struct ContentView: View {
     private var projectsView: some View {
         let list = sortedProjects
         return LazyVStack(spacing: 2) {
+            FamiliesBanner()
             ForEach(list) { p in projectRow(p, in: list) }
         }
     }

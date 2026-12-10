@@ -454,6 +454,7 @@ struct SettingsView: View {
                 toggle("Modifier automatiquement les métadonnées", $prefs.writeTags)
                 hint("Platine écrit le titre, l'artiste, le BPM, la tonalité et la pochette dans tes fichiers (WAV, MP3, M4A) dès que tu les changes, pour les retrouver dans FL Studio, le Finder ou Musique. Le son n'est pas touché et la date du fichier est gardée.")
                 WriteAllRow()
+                FamiliesSettingsRow()
                 toggle("Moniteur de performances", $prefs.monitor)
                 label("Downbeat par défaut")
                 Picker("", selection: $prefs.downDefault) { Text("Début du fichier").tag("start"); Text("Détection auto").tag("auto") }.pickerStyle(.segmented)

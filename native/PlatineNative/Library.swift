@@ -190,6 +190,7 @@ final class Library: ObservableObject {
                 self.raw = all
                 self.regroup()
                 self.scanning = false; self.lastSync = Date()
+                Families.shared.update(self.tracks)
                 if !before.isEmpty && (added > 0 || removed > 0) { self.slog("Synchro : \(added) ajouté\(added > 1 ? "s" : ""), \(removed) retiré\(removed > 1 ? "s" : "")") }
                 else if before.isEmpty { self.slog("Synchro : \(all.count) sons trouvés") }
             }
@@ -208,7 +209,7 @@ final class Library: ObservableObject {
             if let k = m.key { all[i].key = k }
         }
         for i in all.indices { if let f = chosen[all[i].id] { all[i].coverURL = Self.coverDir.appendingPathComponent(f) } }
-        let (P, map, withBpm) = Self.group(all, metas: metas, starred: starred)
+        let (P, map, withBpm) = Self.group(all, metas: metas, starred: starred, links: Families.shared.links)
         tracks = withBpm.sorted { $0.modified > $1.modified }
         projects = P; projectOf = map
     }
@@ -295,7 +296,7 @@ final class Library: ObservableObject {
     }
 
     // MARK: projets
-    private static func group(_ tracks: [Track], metas: [String: TrackMeta], starred: Set<String>) -> ([Project], [String: Int], [Track]) {
+    private static func group(_ tracks: [Track], metas: [String: TrackMeta], starred: Set<String>, links: [[String]] = []) -> ([Project], [String: Int], [Track]) {
         let n = tracks.count
         // « Projet » choisi à la main dans Modifier : il décide du regroupement
         let keys = tracks.map { t -> String in
@@ -311,6 +312,14 @@ final class Library: ObservableObject {
             for a in 0..<idx.count { for b in (a + 1)..<idx.count where keys[idx[a]] == keys[idx[b]] || (!keys[idx[a]].hasPrefix("§") && !keys[idx[b]].hasPrefix("§") && Names.sameWork(keys[idx[a]], keys[idx[b]])) {
                 let ra = find(idx[a]), rb = find(idx[b]); if ra != rb { parent[ra] = rb }
             } }
+        }
+        // familles de sons confirmées (même loop, noms différents)
+        if !links.isEmpty {
+            let at = Dictionary(tracks.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
+            for l in links where l.count == 2 {
+                guard let a = at[l[0]], let b = at[l[1]] else { continue }
+                let ra = find(a), rb = find(b); if ra != rb { parent[ra] = rb }
+            }
         }
         var groups: [Int: [Int]] = [:]
         for i in 0..<n { groups[find(i), default: []].append(i) }
