@@ -367,6 +367,12 @@ Images/s : 79–110 avant, 118–120 après. Mémoire dans la bibliothèque : 10
     (≈ +4 points), le reste inchangé, 120 i/s ; batterie ≈ +1,6 %/h pendant la lecture. Pas dû à un bouton précis ni aux
     `GlassGroup` (retirés autour du temps et du transport, sans effet) : chaque verre sur le fond animé ajoute un peu.
     Si Mounir veut alléger : retirer le verre des boutons les moins utiles (retour arrière, playlist).
+  - **Comparaison avec les concurrents** (10 déc., 23 h, iPhone Air, luminosité auto 19–24 %, écran du lecteur ouvert, en lecture,
+    batterie du téléphone entier) : Platine (tout le verre) 13,6 %/h, Untitled 12,9 %/h (concurrent n° 1 selon Mounir),
+    Spotify 10,2 %/h, écran d'accueil 4,5 %/h. Une mesure chacun (bruit ≈ ±1 %/h). Platine lit des fichiers locaux, les deux
+    autres en streaming. Piste si besoin : limiter l'affichage à 60 i/s pendant la lecture (Platine force 120 i/s).
+    Méthode : `xctrace record --template 'Power Profiler' --launch -- com.genetic.PlatineNative` (`--all-processes` et
+    `--attach` refusés), Mounir change d'app à la minute ; la 1re minute ne donne aucune valeur (0) : la jeter.
 
 ### Reste à faire
 
