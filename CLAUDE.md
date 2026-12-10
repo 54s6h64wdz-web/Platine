@@ -248,6 +248,10 @@ Images/s : 79–110 avant, 118–120 après. Mémoire dans la bibliothèque : 10
     gain -625, intensity 0,55, spec 0,55, smooth 0,4, base 0. Ajoutés : **reflets droits** (cônes, réglages
     wInt/wWidth/wWidthGain/wRot/wRotGain/wCount, vus au simulateur) et **reflet de l'autocollant** quand il y a une
     pochette (gloss/shine, même lampe ; pas vu : le simulateur n'a pas de son).
+    2e réglage de Mounir (« c'est beaucoup mieux »), devenu le départ : wInt 0,45, wWidth 30, wWidthGain -0,75,
+    wRot 135, wRotGain 60, wCount 2, intensity 0,55, spacing 750, orders 1, spec 0,55, gloss 0,10, shine 30, eye 840,
+    lightH 830, lightAng 300, lightDist 250, gain -625, smooth 0,4, base 0. Bouton OK de l'atelier réparé (l'ombre
+    du disque, plus grande que son cadre, passait par-dessus et captait le toucher : `allowsHitTesting(false)`).
 
   - Pochette dans les fichiers : le bouton de Modifier devient « Écrire les infos dans les N versions » et écrit
     chaque version du projet (son titre et son BPM, la même pochette pour toutes) ; changer la pochette avec le

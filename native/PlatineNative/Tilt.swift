@@ -70,21 +70,21 @@ final class Tilt: ObservableObject {
 struct CDParam: Identifiable {
     let id: String, section: String, name: String, hint: String, min: Double, max: Double, def: Double, step: Double
     static let all: [CDParam] = [
-        // valeurs de départ = celles réglées par Mounir le 10 déc.
-        .init(id: "wInt", section: "Reflets droits", name: "Intensité", hint: "Cônes arc-en-ciel aux bords droits qui partent du centre. 0 : éteints.", min: 0, max: 1.5, def: 0.55, step: 0.05),
+        // valeurs de départ = celles retenues par Mounir le 10 déc. (« c'est beaucoup mieux »)
+        .init(id: "wInt", section: "Reflets droits", name: "Intensité", hint: "Cônes arc-en-ciel aux bords droits qui partent du centre. 0 : éteints.", min: 0, max: 1.5, def: 0.45, step: 0.05),
         .init(id: "wWidth", section: "Reflets droits", name: "Angle du cône (°)", hint: "Ouverture du cône quand le téléphone est à sa position de repos.", min: 4, max: 120, def: 30, step: 1),
-        .init(id: "wWidthGain", section: "Reflets droits", name: "Ouverture avec l'inclinaison", hint: "Pencher vers toi / vers l'avant ouvre ou referme le cône (négatif = sens inverse).", min: -8, max: 8, def: 3, step: 0.25),
-        .init(id: "wRot", section: "Reflets droits", name: "Direction du cône (°)", hint: "0 : vers la droite, 90 : vers le bas, 270 : vers le haut.", min: 0, max: 360, def: 330, step: 5),
-        .init(id: "wRotGain", section: "Reflets droits", name: "Rotation avec l'inclinaison (°)", hint: "Pencher à gauche / à droite fait tourner les cônes autour du centre.", min: -300, max: 300, def: 90, step: 5),
+        .init(id: "wWidthGain", section: "Reflets droits", name: "Ouverture avec l'inclinaison", hint: "Pencher vers toi / vers l'avant ouvre ou referme le cône (négatif = sens inverse).", min: -8, max: 8, def: -0.75, step: 0.25),
+        .init(id: "wRot", section: "Reflets droits", name: "Direction du cône (°)", hint: "0 : vers la droite, 90 : vers le bas, 270 : vers le haut.", min: 0, max: 360, def: 135, step: 5),
+        .init(id: "wRotGain", section: "Reflets droits", name: "Rotation avec l'inclinaison (°)", hint: "Pencher à gauche / à droite fait tourner les cônes autour du centre.", min: -300, max: 300, def: 60, step: 5),
         .init(id: "wCount", section: "Reflets droits", name: "Nombre de cônes", hint: "2 : face à face, comme sur un vrai CD.", min: 1, max: 4, def: 2, step: 1),
         .init(id: "intensity", section: "Reflets arrondis (calcul réaliste)", name: "Intensité des couleurs", hint: "0 : éteints, il ne reste que les reflets droits.", min: 0, max: 2, def: 0.55, step: 0.05),
         .init(id: "spacing", section: "Reflets arrondis (calcul réaliste)", name: "Finesse des sillons", hint: "Petit : cône large et un seul arc-en-ciel. Grand : arcs-en-ciel serrés et nombreux. Vrai CD : 1600.", min: 600, max: 4000, def: 750, step: 50),
         .init(id: "orders", section: "Reflets arrondis (calcul réaliste)", name: "Arcs-en-ciel superposés", hint: "Nombre de reflets colorés (un vrai CD en montre 2 ou 3).", min: 1, max: 8, def: 1, step: 1),
         .init(id: "spec", section: "Reflets arrondis (calcul réaliste)", name: "Reflet blanc", hint: "L'éclat blanc là où la lumière revient tout droit.", min: 0, max: 1.5, def: 0.55, step: 0.05),
-        .init(id: "gloss", section: "Autocollant (pochette)", name: "Brillance", hint: "Reflet de la même lampe sur l'autocollant imprimé, comme un papier brillant. 0 : mat.", min: 0, max: 1.5, def: 0.5, step: 0.05),
-        .init(id: "shine", section: "Autocollant (pochette)", name: "Netteté du reflet", hint: "Petit : papier satiné, reflet large et doux. Grand : vernis, petit éclat net.", min: 5, max: 600, def: 60, step: 5),
-        .init(id: "eye", section: "Lumière (pour tous les reflets)", name: "Distance des yeux (mm)", hint: "Proche : reflets qui s'ouvrent et se courbent. Loin : plus droits.", min: 80, max: 1000, def: 900, step: 10),
-        .init(id: "lightH", section: "Lumière (pour tous les reflets)", name: "Hauteur de la lumière (mm)", hint: "Basse : reflets vers les bords. Haute : vers le centre.", min: 30, max: 1500, def: 930, step: 10),
+        .init(id: "gloss", section: "Autocollant (pochette)", name: "Brillance", hint: "Reflet de la même lampe sur l'autocollant imprimé, comme un papier brillant. 0 : mat.", min: 0, max: 1.5, def: 0.1, step: 0.05),
+        .init(id: "shine", section: "Autocollant (pochette)", name: "Netteté du reflet", hint: "Petit : papier satiné, reflet large et doux. Grand : vernis, petit éclat net.", min: 5, max: 600, def: 30, step: 5),
+        .init(id: "eye", section: "Lumière (pour tous les reflets)", name: "Distance des yeux (mm)", hint: "Proche : reflets qui s'ouvrent et se courbent. Loin : plus droits.", min: 80, max: 1000, def: 840, step: 10),
+        .init(id: "lightH", section: "Lumière (pour tous les reflets)", name: "Hauteur de la lumière (mm)", hint: "Basse : reflets vers les bords. Haute : vers le centre.", min: 30, max: 1500, def: 830, step: 10),
         .init(id: "lightAng", section: "Lumière (pour tous les reflets)", name: "Direction de la lumière (°)", hint: "D'où vient la lumière autour du disque.", min: 0, max: 360, def: 300, step: 5),
         .init(id: "lightDist", section: "Lumière (pour tous les reflets)", name: "Décalage de la lumière (mm)", hint: "0 : lampe juste au-dessus. Plus : lampe sur le côté.", min: 0, max: 800, def: 250, step: 10),
         .init(id: "gain", section: "Lumière (pour tous les reflets)", name: "Sensibilité à l'inclinaison", hint: "Combien la lumière bouge quand tu penches (négatif = sens inverse).", min: -2000, max: 2000, def: -625, step: 25),
@@ -169,6 +169,7 @@ struct CDLab: View {
         VStack(spacing: 0) {
             SheetHead(title: "Atelier reflets", left: nil, onRight: { dismiss() })
                 .padding(.horizontal, 20).padding(.top, 20)
+                .zIndex(1)
             // disque en grand, toujours visible pendant qu'on règle
             ZStack {
                 let d: CGFloat = 270
@@ -178,6 +179,7 @@ struct CDLab: View {
                 Image(uiImage: DiscArt.sheen(d)).resizable().frame(width: d, height: d)
             }
             .frame(width: 300, height: 300)
+            .allowsHitTesting(false)                        // l'ombre déborde du cadre : elle ne doit pas cacher le bouton OK
             .frame(maxWidth: .infinity)
             .padding(.vertical, 6)
             Text(String(format: "Inclinaison  %+.2f · %+.2f", tilt.v.x, tilt.v.y)).font(.system(size: 11, design: .monospaced)).opacity(0.45)
