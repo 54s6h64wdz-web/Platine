@@ -361,6 +361,12 @@ Images/s : 79–110 avant, 118–120 après. Mémoire dans la bibliothèque : 10
     différence mesurable (processeur ±0,6 point, 120 i/s, batterie identique). Attention : une 1re mesure montrait des pics
     de 35 % dans la scène 4 qui venaient d'autre chose (absents à la 2e mesure) : toujours mesurer deux fois.
     Pour mesurer la batterie : modèle `Power Profiler` de xctrace, table `SystemPowerLevel` (%/h du téléphone entier).
+    2e demande (« quasi tout sauf play/pause et suivant/précédent ») : A, B, Downbeat, retour arrière, loop orange, playlist,
+    mute, Edit en verre (teinte orange / citron / rev quand allumé). **Bouton « répéter » du bas retiré** (doublon de la loop ;
+    `Deck.repeatMode` reste à `.off`). Coût mesuré (7 passages du banc, chauffe 0) : lecture au lecteur 22–25 % → 27–30 %
+    (≈ +4 points), le reste inchangé, 120 i/s ; batterie ≈ +1,6 %/h pendant la lecture. Pas dû à un bouton précis ni aux
+    `GlassGroup` (retirés autour du temps et du transport, sans effet) : chaque verre sur le fond animé ajoute un peu.
+    Si Mounir veut alléger : retirer le verre des boutons les moins utiles (retour arrière, playlist).
 
 ### Reste à faire
 

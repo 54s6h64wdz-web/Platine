@@ -475,13 +475,14 @@ struct PlayerView: View {
 
     // MARK: A · Downbeat · temps · B
     private func timesRow(_ a: Ambiance) -> some View {
+        // pas de GlassGroup ici : le temps change 10 fois/s et ferait recalculer toute la rangée (mesuré : +3 points de processeur)
         HStack(spacing: 8) {
             abButton("A", on: deck.loopRange != nil) { deck.mark("a", at: viewDrag?.cur) }
             Button { deck.downbeatButton() } label: {
                 Text(deck.dbCand != nil ? "OK" : "Downbeat").font(.system(size: 14, weight: .semibold))
                     .padding(.horizontal, 14).frame(height: 40)
                     .foregroundStyle(deck.dbCand != nil ? Theme.bg : .white)
-                    .background(deck.dbCand != nil ? Theme.lime : .white.opacity(0.14), in: Capsule())
+                    .glass(Capsule(), tint: deck.dbCand != nil ? Theme.lime : nil, fallback: 0.14)
             }
             Spacer()
             TimelineView(.animation(minimumInterval: 0.1, paused: !deck.animating)) { _ in
@@ -501,19 +502,19 @@ struct PlayerView: View {
             Text(s).font(.system(size: 16, weight: .bold))
                 .frame(width: 42, height: 42)
                 .foregroundStyle(on ? .white : Theme.accent)
-                .background(on ? Theme.accent : .clear, in: Circle())
-                .overlay(Circle().stroke(Theme.accent, lineWidth: 1.6))
+                .glass(Circle(), tint: on ? Theme.accent : nil, fallback: 0.06)
+                .overlay(Circle().stroke(Theme.accent.opacity(on ? 0 : 0.9), lineWidth: 1.6))
         }
     }
 
     // MARK: transport
     private func transport(_ a: Ambiance) -> some View {
-        HStack {
+        HStack {        // pas de GlassGroup : le bouton play change à chaque toucher
             Button { deck.s.reverse.toggle() } label: {
                 Image(systemName: "backward.fill").font(.system(size: 17, weight: .bold))
                     .frame(width: 46, height: 46)
                     .foregroundStyle(deck.s.reverse ? .white : .white.opacity(0.8))
-                    .background(deck.s.reverse ? Theme.rev : .white.opacity(0.12), in: Circle())
+                    .glass(Circle(), tint: deck.s.reverse ? Theme.rev : nil)
             }
             Spacer()
             Button { deck.prev() } label: { Image(systemName: "backward.end.fill").font(.system(size: 28)) }
@@ -536,38 +537,29 @@ struct PlayerView: View {
                 Image(systemName: "repeat").font(.system(size: 17, weight: .bold))
                     .frame(width: 46, height: 46)
                     .foregroundStyle(deck.loopRange != nil ? .white : .white.opacity(0.8))
-                    .background(deck.loopRange != nil ? Theme.accent : .white.opacity(0.12), in: Circle())
+                    .glass(Circle(), tint: deck.loopRange != nil ? Theme.accent : nil)
             }
         }
     }
 
     @State private var addingToPlaylist = false
     private var bottomRow: some View {
-        HStack(spacing: 10) {
+        GlassGroup(spacing: 10) { HStack(spacing: 10) {
             Button { addingToPlaylist = true } label: {
                 Image(systemName: "text.badge.plus").font(.system(size: 17, weight: .semibold))
                     .frame(width: 44, height: 44).foregroundStyle(.white.opacity(0.8))
-                    .background(.white.opacity(0.1), in: Circle())
+                    .glass(Circle(), fallback: 0.1)
             }
-            Button {
-                deck.repeatMode = deck.repeatMode == .off ? .all : deck.repeatMode == .all ? .one : .off
-                deck.say(["off": "Répétition désactivée", "all": "Répéter tous les sons", "one": "Répéter ce son"][deck.repeatMode.rawValue] ?? "")
-            } label: {
-                Image(systemName: deck.repeatMode == .one ? "repeat.1" : "repeat")
-                    .font(.system(size: 17, weight: .semibold))
-                    .frame(width: 44, height: 44)
-                    .foregroundStyle(deck.repeatMode == .off ? .white.opacity(0.6) : Theme.lime)
-                    .background(.white.opacity(0.1), in: Circle())
-            }
+            // (bouton « répéter » retiré le 10 déc. : la loop orange fait déjà ce travail)
             Button { deck.muteTap() } label: { MuteButton(deck: deck) }
             Spacer()
             Button { editing = true } label: {
                 HStack(spacing: 8) { Image(systemName: "slider.horizontal.3"); Text("Edit") }
                     .font(.system(size: 16, weight: .semibold))
                     .padding(.horizontal, 18).frame(height: 44)
-                    .background(.white.opacity(0.14), in: Capsule())
+                    .glass(Capsule(), fallback: 0.14)
             }
-        }
+        } }
         .sheet(isPresented: $addingToPlaylist) { if let t = deck.track { AddToPlaylistView(tracks: [t]) } }
     }
 }
@@ -579,7 +571,6 @@ struct MuteButton: View {
     var body: some View {
         let held = deck.muteHeld
         ZStack {
-            Circle().fill(held ? Theme.accent : .white.opacity(0.1))
             if case .timed = deck.mute {
                 Circle().fill(Theme.accent.opacity(0.18))
                 TimelineView(.animation) { _ in
@@ -595,6 +586,7 @@ struct MuteButton: View {
                 .foregroundStyle(held ? Theme.bg : deck.mute == .off ? .white.opacity(0.8) : Theme.accent)
         }
         .frame(width: 44, height: 44)
+        .glass(Circle(), tint: held ? Theme.accent : nil, fallback: 0.1)
         .animation(.easeOut(duration: 0.15), value: deck.mute)
     }
 }
