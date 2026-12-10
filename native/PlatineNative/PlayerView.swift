@@ -235,14 +235,15 @@ struct PlayerView: View {
                 Image(uiImage: DiscArt.shadow(d)).resizable()
                     .frame(width: d + 2 * DiscArt.shadowPad, height: d + 2 * DiscArt.shadowPad)
                     .allowsHitTesting(false)
-                Image(uiImage: DiscArt.base(d)).resizable().frame(width: d, height: d)
+                // arc-en-ciel : tourne avec l'inclinaison du téléphone (sillons et trou sont ronds, rien d'autre ne bouge)
+                TiltImage(image: DiscArt.base(d), d: d)
                 // seule l'impression tourne (120 images/s), et seulement quand le disque bouge
                 TimelineView(.animation(paused: !deck.animating)) { _ in
                     Image(uiImage: img).resizable().interpolation(.high)
                         .frame(width: d, height: d)
                         .rotationEffect(.degrees(currentAngle()))
                 }
-                Image(uiImage: DiscArt.sheen(d)).resizable().frame(width: d, height: d).allowsHitTesting(false)
+                TiltImage(image: DiscArt.sheen(d), d: d, factor: 0.55)   // la lumière en diagonale glisse un peu moins
             }
             .frame(width: g.size.width, height: g.size.height)
             .contentShape(Circle())
@@ -254,6 +255,8 @@ struct PlayerView: View {
         }
         .aspectRatio(1, contentMode: .fit)
         .frame(maxWidth: discMax)
+        .onAppear { Tilt.shared.start() }
+        .onDisappear { Tilt.shared.stop() }
     }
     private func currentAngle() -> Double {
         let t = deck.time

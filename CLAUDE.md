@@ -83,6 +83,7 @@ Pour lire le code de la V1 sans le dépôt : `curl` de https://54s6h64wdz-web.gi
 | `Prefs.swift` | Paramètres de l'app et de la platine. |
 | `Monitor.swift` | Moniteur : images/s, processeur, mémoire. |
 | `VideoExport.swift` | Export vidéo 9:16 (1080 × 1920, 30 i/s, H.264 + AAC) : `VideoJob` (le son : loop en passages entiers, ou la durée voulue à travers la loop, ou le morceau entier), `VideoFrames` (une image : fond « Marée » — 4 nappes de couleur de l'ambiance, très floues, deux montent du bas avec les basses, deux descendent du haut avec le niveau du son —, grain très marqué tiré au hasard à chaque image, disque qui fait des tours entiers, forme d'onde qui défile, « powered by PLATINE », titre masqué par défaut, grain), `VideoExporter` (fichier), `VideoExportView` (écran). |
+| `Tilt.swift` | Reflets du CD qui suivent l'inclinaison (CoreMotion 30 Hz, seulement lecteur ouvert, coupé en Économie d'énergie / arrière-plan, zone morte 0,6°, position de repos qui se recale en ~8 s). `TiltImage` : seule l'image tourne (arc-en-ciel `DiscArt.base` ×1, lumière `DiscArt.sheen` ×0,55). Réglage `Prefs.tilt` (allumé par défaut). |
 | `Bench.swift` | Banc de mesure, seulement avec l'argument `-PlatineBench` : 5 scènes de 24 s (bibliothèque, lecteur en pause, lecture, mini-lecteur…), son coupé, résultats dans `Documents/bench-<nom>.json` de l'app. |
 
 Code de référence de la V1 dans `index.html` : `analyzeLoop`, `buildLoopBuffer`, `detectTempo`,
@@ -229,6 +230,9 @@ Images/s : 79–110 avant, 118–120 après. Mémoire dans la bibliothèque : 10
   - **10 déc. : Mounir n'aime pas la recherche en tirant vers le bas** → retirée. Tirer vers le bas = de nouveau
     « tirer pour rafraîchir » (`.refreshable`, la roue tourne jusqu'à la fin du scan). La recherche s'ouvre
     seulement avec la loupe (qui ne lance plus la synchro).
+  - **Reflets qui suivent l'inclinaison** (10 déc., demande de Mounir) : pencher le téléphone fait tourner l'arc-en-ciel
+    du CD au lecteur. Banc de mesure, téléphone posé : lecteur en pause 9,2 → 10 % (capteurs), le reste inchangé.
+    Pas mesuré en bougeant le téléphone (seules deux images tournent : coût attendu faible). À essayer en main.
 
   - Pochette dans les fichiers : le bouton de Modifier devient « Écrire les infos dans les N versions » et écrit
     chaque version du projet (son titre et son BPM, la même pochette pour toutes) ; changer la pochette avec le
