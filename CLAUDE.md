@@ -295,6 +295,18 @@ Images/s : 79–110 avant, 118–120 après. Mémoire dans la bibliothèque : 10
     Choix « La vidéo commence au » : « Début du son » / « Début de la loop » (grisé sans loop ; par défaut la loop
     s'il y en a une). Plus de départ « là où j'en suis ». Caché quand « Morceau entier » est allumé.
 
+  - **Essai « familles de sons »** (10 déc., idée de Mounir : relier loop → loop modifiée → instru → morceau avec voix,
+    même avec des noms différents). Prototype Mac : `Tests/similarite.sh <dossier>` (compile `Tests/similarite/main.swift`
+    avec `Names.swift`). Méthode : séparation notes/batterie (filtres médians), chroma 12 notes calé sur les temps (BPM du
+    nom ou estimé, replié 85–170), morceaux de 2 mesures, 12 transpositions, « contenu dans » (chaque morceau du plus court
+    cherché dans l'autre), score relatif (écarts-types par rapport aux autres sons de chacun). Variables : `TONAL` (0,08 :
+    met de côté kick/snare/clap/charley seuls), `MUTUEL`. Sur sa bibliothèque (487 sons) : 9 s d'empreintes + 2 s de
+    comparaisons au Mac. Retrouve de vraies familles aux noms différents (itscold → GUY2BEZBAR - Parisienne Blues,
+    Zone → BOOBA WZ, Itsbeen → FINAL CUT 27, Forces → ORELSAN ALPHA, KingBell → projethella record yaourt…). Fausses
+    alertes : surtout entre pistes séparées d'un seul instrument (lead, bell, voix, piano seul) avec une transposition.
+    Pistes séparées d'un même projet (kick vs lead) : impossibles à relier par l'harmonie (normal). En attente : une vraie
+    chaîne donnée par Mounir, puis intégration en suggestions à confirmer.
+
 ### Reste à faire
 
 1. Police Unbounded (titres) : l'ajouter à l'app (fichier de police + Info.plist) ; Inter est
