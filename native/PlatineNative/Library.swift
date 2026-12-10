@@ -16,6 +16,7 @@ struct Track: Identifiable, Hashable {
     var duration: Double?
     var cloud = false       // pas encore téléchargé d'iCloud
     var bpmInherited = false // BPM pris aux autres versions (pas dans son nom) : la détection auto passe avant
+    var size = 0            // octets (pour garder la meilleure qualité parmi des doublons)
     static func == (a: Track, b: Track) -> Bool { a.id == b.id }
     func hash(into h: inout Hasher) { h.combine(id) }
 }
@@ -209,7 +210,7 @@ final class Library: ObservableObject {
             if let k = m.key { all[i].key = k }
         }
         for i in all.indices { if let f = chosen[all[i].id] { all[i].coverURL = Self.coverDir.appendingPathComponent(f) } }
-        let (P, map, withBpm) = Self.group(all, metas: metas, starred: starred, links: Families.shared.links)
+        let (P, map, withBpm) = Self.group(all, metas: metas, starred: starred, links: Families.shared.links, dupes: Families.shared.dupes)
         tracks = withBpm.sorted { $0.modified > $1.modified }
         projects = P; projectOf = map
     }
@@ -239,7 +240,7 @@ final class Library: ObservableObject {
                 let folder = String(dirPath.dropFirst(base.count)).split(separator: "/").joined(separator: " / ")
                 let m = Names.meta(stem)
                 sounds.append(Track(id: real.path, url: real, title: stem, stem: stem, folder: folder, modified: vals?.contentModificationDate ?? .distantPast,
-                                    coverURL: nil, bpm: m.bpm, key: m.key, duration: nil, cloud: cloud))
+                                    coverURL: nil, bpm: m.bpm, key: m.key, duration: nil, cloud: cloud, size: vals?.fileSize ?? 0))
             } else if imgExt.contains(ext) {
                 images.append((dirPath, norm(stem.replacingOccurrences(of: "pochette", with: "", options: .caseInsensitive)), real))
             }
@@ -280,6 +281,14 @@ final class Library: ObservableObject {
         return String(h, radix: 36)
     }
 
+    /// Qualité d'un son parmi des doublons : étoile, puis sans perte (WAV, AIFF, FLAC) > AAC > MP3, puis débit, puis le plus récent
+    static func quality(_ t: Track, _ starred: Set<String>) -> (Int, Int, Int, Double) {
+        let ext = t.url.pathExtension.lowercased()
+        let kind = ["wav", "wave", "aif", "aiff", "flac", "caf"].contains(ext) ? 3 : ["m4a", "aac"].contains(ext) ? 2 : 1
+        let rate = t.duration.map { $0 > 0 ? Int(Double(t.size) / $0) : 0 } ?? 0
+        return (starred.contains(t.id) ? 1 : 0, kind, rate, t.modified.timeIntervalSince1970)
+    }
+
     /// Durée lue dans l'en-tête du fichier (rapide), mémorisée d'une fois sur l'autre
     private static func fillDurations(_ all: inout [Track]) {
         var cache = UserDefaults.standard.dictionary(forKey: "platine.native.durations") as? [String: Double] ?? [:]
@@ -296,7 +305,7 @@ final class Library: ObservableObject {
     }
 
     // MARK: projets
-    private static func group(_ tracks: [Track], metas: [String: TrackMeta], starred: Set<String>, links: [[String]] = []) -> ([Project], [String: Int], [Track]) {
+    private static func group(_ tracks: [Track], metas: [String: TrackMeta], starred: Set<String>, links: [[String]] = [], dupes: [[String]] = []) -> ([Project], [String: Int], [Track]) {
         let n = tracks.count
         // « Projet » choisi à la main dans Modifier : il décide du regroupement
         let keys = tracks.map { t -> String in
@@ -313,12 +322,28 @@ final class Library: ObservableObject {
                 let ra = find(idx[a]), rb = find(idx[b]); if ra != rb { parent[ra] = rb }
             } }
         }
-        // familles de sons confirmées (même loop, noms différents)
-        if !links.isEmpty {
-            let at = Dictionary(tracks.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
-            for l in links where l.count == 2 {
+        // familles de sons confirmées (même loop, noms différents) et doublons (même audio)
+        let at = Dictionary(tracks.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
+        for l in links + dupes where l.count == 2 {
+            guard let a = at[l[0]], let b = at[l[1]] else { continue }
+            let ra = find(a), rb = find(b); if ra != rb { parent[ra] = rb }
+        }
+        // doublons : on ne garde que le meilleur de chaque groupe (les autres restent dans Dossiers et Tous)
+        var hidden = Set<String>()
+        if !dupes.isEmpty {
+            var dp = Array(0..<n)
+            func df(_ x: Int) -> Int { var x = x; while dp[x] != x { dp[x] = dp[dp[x]]; x = dp[x] }; return x }
+            for l in dupes where l.count == 2 {
                 guard let a = at[l[0]], let b = at[l[1]] else { continue }
-                let ra = find(a), rb = find(b); if ra != rb { parent[ra] = rb }
+                let ra = df(a), rb = df(b); if ra != rb { dp[ra] = rb }
+            }
+            var sets: [Int: [Int]] = [:]
+            for l in dupes { for id in l { if let i = at[id] { sets[df(i), default: []].append(i) } } }
+            for (_, g) in sets {
+                let ids = Array(Set(g)).map { tracks[$0] }
+                guard ids.count > 1 else { continue }
+                let best = ids.max { Self.quality($0, starred) < Self.quality($1, starred) }!
+                for t in ids where t.id != best.id { hidden.insert(t.id) }
             }
         }
         var groups: [Int: [Int]] = [:]
@@ -327,7 +352,8 @@ final class Library: ObservableObject {
         var projects: [Project] = []
         var map: [String: Int] = [:]
         for (_, idx) in groups {
-            var list = idx.map { out[$0] }.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+            let shown = idx.filter { !hidden.contains(out[$0].id) }
+            var list = (shown.isEmpty ? idx : shown).map { out[$0] }.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
             // BPM des versions sans BPM : le plus fréquent des autres versions
             var cnt: [Double: Int] = [:]
             for t in list { if let b = t.bpm { cnt[b, default: 0] += 1 } }
@@ -361,6 +387,8 @@ final class Library: ObservableObject {
         }
         projects.sort { $0.date > $1.date }
         for (i, p) in projects.enumerated() { for t in p.list { map[t.id] = i } }
+        // un doublon masqué appartient au projet de celui qu'on garde
+        for (_, idx) in groups { if let i = idx.lazy.compactMap({ map[out[$0].id] }).first { for k in idx where map[out[k].id] == nil { map[out[k].id] = i } } }
         return (projects, map, out)
     }
 }

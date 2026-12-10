@@ -319,7 +319,14 @@ Images/s : 79–110 avant, 118–120 après. Mémoire dans la bibliothèque : 10
     (2) un couple trouvé avec un pitch différent demande un score ≥ 4 (`shiftedZ` ; 8 refusés sur 11 étaient transposés,
     1 seul relié, à 4,6). Sur la bibliothèque : 59 rapprochements entre noms différents, tous plausibles. `Families.version`
     (« v2 ») force le recalcul. Pour régler encore : récupérer `Library/Preferences/com.genetic.PlatineNative.plist`
-    (clés `platine.native.links`, `platine.native.linksNo`, `platine.native.pairs`). Sons pas encore téléchargés d'iCloud : sautés jusqu'à leur téléchargement.
+    (clés `platine.native.links`, `platine.native.linksNo`, `platine.native.pairs`).
+    **Doublons** (10 déc., demande de Mounir) : même audio avec un autre nom ou une autre qualité (WAV / MP3 / AAC) → un seul
+    affiché dans les versions du projet, le meilleur (`Library.quality` : étoile, puis WAV/AIFF/FLAC > AAC > MP3, puis débit,
+    puis le plus récent). Les autres restent dans Dossiers et Tous. Les doublons se regroupent tout seuls dans un même projet,
+    sans confirmation. Méthode (`SoundPrint.gap`) : énergie de 6 bandes (30 Hz–5,4 kHz) ≈ 10,8 fois/s, gardée dans l'empreinte
+    (`.fp2`, ≈ 35 Ko) ; écart moyen en dB au meilleur décalage (±0,3 s) et au meilleur gain par bande ; doublon si ≤ 0,25 dB
+    (`Families.dupGap`). Mesuré : copie 0, AAC 256k 0,03, 128k 0,08, 64k 0,3 ; autre mix / sans basse / filtré ≥ 0,36.
+    Sur la bibliothèque : 36 couples de doublons, aucun faux. Prototype : scratchpad `dupcheck/`. Clé `platine.native.dupes`. Sons pas encore téléchargés d'iCloud : sautés jusqu'à leur téléchargement.
 
 ### Reste à faire
 
