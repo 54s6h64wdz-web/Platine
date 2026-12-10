@@ -1,5 +1,5 @@
 // Reflets du CD qui suivent l'inclinaison du téléphone, comme un vrai disque qu'on tient dans la main.
-// Léger : capteurs à 30 Hz, seulement quand le lecteur est ouvert, coupé en mode Économie d'énergie
+// Mode expérimental (Paramètres). Léger : capteurs à 60 Hz, seulement quand le lecteur est ouvert, coupé en mode Économie d'énergie
 // et en arrière-plan. Une zone morte évite que les tremblements de la main réveillent l'écran :
 // seules les deux images de reflets tournent, le reste du disque ne bouge pas.
 import SwiftUI
@@ -37,7 +37,7 @@ final class Tilt: ObservableObject {
         guard allowed else { pause(); return }
         guard !mm.isDeviceMotionActive else { return }
         fresh = true
-        mm.deviceMotionUpdateInterval = 1 / 30
+        mm.deviceMotionUpdateInterval = 1 / 60         // latence réduite : un relevé toutes les 17 ms
         mm.startDeviceMotionUpdates(to: .main) { [weak self] m, _ in
             guard let self, let g = m?.gravity else { return }
             self.update(g.x, g.y)
@@ -51,11 +51,11 @@ final class Tilt: ObservableObject {
 
     private func update(_ x: Double, _ y: Double) {
         if fresh { gx = x; gy = y; rx = x; ry = y; fresh = false }
-        gx += (x - gx) * 0.25; gy += (y - gy) * 0.25
+        gx += (x - gx) * 0.6; gy += (y - gy) * 0.6           // lissage léger : suit le geste presque tout de suite
         rx += (gx - rx) * 0.004; ry += (gy - ry) * 0.004        // la position de repos se recale en ~8 s
         // incliner à gauche / à droite fait tourner l'arc-en-ciel, pencher vers soi / vers l'avant aussi (moins)
         let a = max(-70, min(70, (gx - rx) * 110 + (gy - ry) * 70))
-        if abs(a - angle) > 0.6 { angle = a }                     // zone morte : pas de redessin pour un tremblement
+        if abs(a - angle) > 0.3 { angle = a }                     // zone morte : pas de redessin pour un tremblement
     }
 }
 

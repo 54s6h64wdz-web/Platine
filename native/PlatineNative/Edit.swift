@@ -453,8 +453,6 @@ struct SettingsView: View {
                 toggle("Modifier automatiquement les métadonnées", $prefs.writeTags)
                 hint("Platine écrit le titre, l'artiste, le BPM, la tonalité et la pochette dans tes fichiers (WAV, MP3, M4A) dès que tu les changes, pour les retrouver dans FL Studio, le Finder ou Musique. Le son n'est pas touché et la date du fichier est gardée.")
                 WriteAllRow()
-                toggle("Reflets qui suivent l'inclinaison", $prefs.tilt)
-                hint("Penche le téléphone : l'arc-en-ciel du CD bouge comme un vrai disque dans la main. Seulement quand le lecteur est ouvert, coupé en mode Économie d'énergie.")
                 toggle("Moniteur de performances", $prefs.monitor)
                 label("Downbeat par défaut")
                 Picker("", selection: $prefs.downDefault) { Text("Début du fichier").tag("start"); Text("Détection auto").tag("auto") }.pickerStyle(.segmented)
@@ -468,6 +466,9 @@ struct SettingsView: View {
                     HStack { Text("Inertie, tape stop, vitesse max…"); Spacer(); Text("Régler ›").foregroundStyle(Theme.accent) }
                         .padding(16).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
                 }
+                label("Expérimental")
+                toggle("Reflets du CD qui suivent l'inclinaison", $prefs.tilt)
+                hint("En test : penche le téléphone, l'arc-en-ciel du CD bouge. Seulement quand le lecteur est ouvert, coupé en mode Économie d'énergie.")
                 label("Catégories affichées")
                 ForEach([("projets", "Projets", "une ligne par prod"), ("dossiers", "Dossiers", "comme dans iCloud"), ("tous", "Tous", "tous les sons"), ("playlists", "Playlists", "tes sélections")], id: \.0) { k, n, s in
                     Toggle(isOn: Binding(get: { prefs.tabOn(k) }, set: { v in

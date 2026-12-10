@@ -36,7 +36,7 @@ final class Prefs: ObservableObject {
         coverAuto = b("p.coverAuto", true)
         monitor = b("p.monitor", false)
         writeTags = b("p.writeTags", false)
-        tilt = b("p.tilt", true)
+        tilt = b("p.tilt", false)                 // expérimental : éteint par défaut
         tabs = ud.dictionary(forKey: "p.tabs") as? [String: Bool] ?? [:]
         if let d = ud.data(forKey: "p.disc"), let v = try? JSONDecoder().decode(DiscConfig.self, from: d) { disc = v } else { disc = DiscConfig() }
     }
