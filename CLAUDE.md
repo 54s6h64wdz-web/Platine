@@ -100,6 +100,7 @@ Pour lire le code de la V1 sans le dépôt : `curl` de https://54s6h64wdz-web.gi
 | `Families.swift` | **Familles de sons** : `SoundPrint` (empreinte d'un son : lecture mono 11 kHz par morceaux, séparation notes/batterie, 12 notes par temps, bouts de 2 mesures, ≈ 15 Ko en cache `Caches/Empreintes`), `Families` (analyse en fond après chaque synchro, 2 sons à la fois, coupée en arrière-plan et en Économie d'énergie ; comparaison refaite seulement si l'ensemble des empreintes change ; couples au-dessus de 3 écarts-types ; liens confirmés `platine.native.links` qui fusionnent les projets dans `Library.group` ; refus `platine.native.linksNo`). |
 | `FamiliesView.swift` | Bandeau « N familles de sons trouvées » en haut des Projets, écran des suggestions (écouter, Relier, Pas lié, Séparer), ligne des Paramètres (`Prefs.families`, allumé par défaut). |
 | `PlatineFile.swift` | Fichier `Platine.json` à la racine du dossier de sons, partagé entre l'iPhone et le Mac (voir session 4). |
+| `KeyPiano.swift` | Bulle de la tonalité au lecteur : `RootNote.of` (tonalité → root note FL Studio pour jouer sur les blanches, C5 = 60), `KeyChip` (popover iOS, en verre sur iOS 26), `KeyBubble` (piano d'une octave, root allumée en citron). |
 | `Bench.swift` | Banc de mesure, seulement avec l'argument `-PlatineBench` : 5 scènes de 24 s (bibliothèque, lecteur en pause, lecture, mini-lecteur…), son coupé, résultats dans `Documents/bench-<nom>.json` de l'app. |
 
 Code de référence de la V1 dans `index.html` : `analyzeLoop`, `buildLoopBuffer`, `detectTempo`,
@@ -406,6 +407,12 @@ Images/s : 79–110 avant, 118–120 après. Mémoire dans la bibliothèque : 10
     dans l'app. Une clé jamais réglée sur l'appareil n'écrase pas celle du fichier. Fichier illisible = rien n'est écrasé.
     Vérifié au simulateur (écriture, reprise d'un titre et d'une ambiance « venus du Mac », réglage changé → fichier à jour en 3 s)
     et sur l'iPhone (fichier arrivé sur le Mac par iCloud, 41 Ko). **La version Mac native devra lire/écrire ce même format.**
+
+  - **Bulle de la tonalité** (11 déc.) : toucher la tonalité au lecteur → petite bulle en verre (popover iOS) avec un piano d'une
+    octave, la root note en citron, « Root note FL Studio : B4 », « La mineur / Do majeur sur les touches blanches ». Calcul : on joue
+    La mineur (ou Do majeur) sur les blanches ; décalage = tonique − La (ou Do), ramené à −5…+6 ; root = C5 − décalage (ex. Bb min →
+    B4, F# min → D#5, E min → F5). Maquettes : https://claude.ai/artifact/WBo4fq5wdY5fujotBugLqR (Mounir a choisi le look 1,
+    Liquid Glass). Vu au simulateur. Le geste exact dans FL Studio (clic droit sur une touche du clavier de la chaîne) n'est pas vérifié.
 
 ### Reste à faire
 

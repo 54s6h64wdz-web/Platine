@@ -184,7 +184,7 @@ struct PlayerView: View {
             HStack(spacing: 6) {
                 Text(deck.track.flatMap { lib.meta($0).artist } ?? "genetic").font(.system(size: 14, weight: .medium)).foregroundStyle(a.sub)
                 if let b = fmtBpm(deck.bpm) { Chip(text: b) }
-                if let k = deck.track.flatMap({ lib.meta($0).key ?? $0.key ?? Families.shared.keys[$0.id] }) { Chip(text: k) }
+                if let k = deck.track.flatMap({ lib.meta($0).key ?? $0.key ?? Families.shared.keys[$0.id] }) { KeyChip(key: k) }
                 if deck.loading || deck.analyzing { ProgressView().tint(.white).scaleEffect(0.8) }
             }
             if let p = project, p.list.count > 1 {
