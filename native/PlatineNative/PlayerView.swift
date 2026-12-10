@@ -27,6 +27,7 @@ struct PlayerView: View {
     @State private var pinchBase: Double?
     @State private var editing = false
     @State private var editingTrack = false
+    @State private var editingProject = false
     @State private var discSettings = false
     @State private var exportingVideo = false
     @State private var dragDown: CGFloat = 0
@@ -114,6 +115,9 @@ struct PlayerView: View {
                 .presentationDetents([.medium, .large])
                 .presentationBackground { ZStack { Rectangle().fill(.ultraThinMaterial); Color(red: 16 / 255, green: 16 / 255, blue: 22 / 255).opacity(0.6) } }
         }
+        .sheet(isPresented: $editingProject) {
+            if let t = deck.track { ProjectEditView(anchor: t) }
+        }
         .sheet(isPresented: $editingTrack) {
             if let t = deck.track { TrackEditView(track: t) }
         }
@@ -154,7 +158,10 @@ struct PlayerView: View {
                     ShareLink(item: u) { Label("Partager le fichier audio", systemImage: "waveform") }
                 } label: { roundIcon("square.and.arrow.up") }
             }
-            Button { editingTrack = true } label: {
+            Menu {
+                Button { editingTrack = true } label: { Label("Ce son", systemImage: "waveform") }
+                Button { editingProject = true } label: { Label("Le projet (nom, pochette, versions)", systemImage: "square.stack") }
+            } label: {
                 Text("Modifier").font(.system(size: 15, weight: .semibold))
                     .padding(.horizontal, 16).frame(height: 40)
                     .background(.white.opacity(0.14), in: Capsule())
@@ -205,6 +212,16 @@ struct PlayerView: View {
                                             Label("Version favorite (se lance par défaut)", systemImage: "star")
                                         }
                                     }
+                                    Button { lib.setHidden(t, true); deck.say("« \(p.label(t)) » masquée (Modifier le projet pour la remettre)") } label: {
+                                        Label("Masquer cette version", systemImage: "eye.slash")
+                                    }
+                                    Button(role: .destructive) {
+                                        let label = p.label(t)
+                                        if lib.detach(t) != nil { deck.say("« \(label) » sorti du projet") }
+                                    } label: {
+                                        Label("Sortir du projet (erreur)", systemImage: "arrow.up.forward.square")
+                                    }
+                                    Button { editingProject = true } label: { Label("Modifier le projet", systemImage: "square.stack") }
                                 }
                             }
                         }

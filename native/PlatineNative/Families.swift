@@ -294,6 +294,22 @@ final class Families: ObservableObject {
     func refuse(_ p: Pair) {
         refused.insert(p.key); ud.set(Array(refused), forKey: "platine.native.linksNo")
     }
+    /// Sortir des sons d'un projet : défait leurs liens avec les autres et refuse les couples trouvés entre eux
+    func separate(_ ids: [String], from others: [String]) -> ([[String]], [String]) {
+        let a = Set(ids), b = Set(others)
+        let cut = links.filter { $0.count == 2 && ((a.contains($0[0]) && b.contains($0[1])) || (a.contains($0[1]) && b.contains($0[0]))) }
+        links.removeAll { cut.contains($0) }
+        var added: [String] = []
+        for p in pairs where (a.contains(p.a) && b.contains(p.b)) || (a.contains(p.b) && b.contains(p.a)) {
+            if !refused.contains(p.key) { refused.insert(p.key); added.append(p.key) }
+        }
+        ud.set(links, forKey: "platine.native.links"); ud.set(Array(refused), forKey: "platine.native.linksNo")
+        return (cut, added)
+    }
+    func restore(_ l: [[String]], _ r: [String]) {
+        links += l; for k in r { refused.remove(k) }
+        ud.set(links, forKey: "platine.native.links"); ud.set(Array(refused), forKey: "platine.native.linksNo")
+    }
     func unlink(_ l: [String]) {
         links.removeAll { $0 == l }; ud.set(links, forKey: "platine.native.links")
         Library.shared.regroup()

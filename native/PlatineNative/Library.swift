@@ -30,6 +30,8 @@ struct Project: Identifiable {
     let main: Track
     let date: Date
     let bpm: Double?
+    var hiddenList: [Track] = []   // versions masquées à la main (Modifier le projet / appui long)
+    var dupeCount = 0              // doublons (même audio) rangés avec leur version, non montrés
     var cover: URL? { main.coverURL ?? list.first { $0.coverURL != nil }?.coverURL }
     func label(_ t: Track) -> String { list.count > 1 ? Names.versionLabel(t.title, base: base) : "Original" }
 }
@@ -73,6 +75,9 @@ final class Library: ObservableObject {
     @Published private(set) var coverStamp = 0          // change quand une pochette est réécrite
     @Published var syncLog: [String] = []
     private var projectOf: [String: Int] = [:]
+    @Published private(set) var hiddenV: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "platine.native.hiddenVersions") ?? [])
+    /// sons sortis d'un projet à la main : son → jeton (le son et ses doublons gardent le même, ils restent ensemble)
+    private var detached: [String: String] = UserDefaults.standard.dictionary(forKey: "platine.native.detached") as? [String: String] ?? [:]
     private var raw: [Track] = []                          // sons tels que lus dans les dossiers
 
     init() {
@@ -99,6 +104,83 @@ final class Library: ObservableObject {
         regroup()
     }
     func coverURL(for t: Track) -> URL? { t.coverURL ?? project(of: t)?.cover }
+
+    // MARK: modifier un projet
+    /// Tous les sons rangés dans le projet (versions montrées, masquées, doublons)
+    func members(of p: Project) -> [Track] {
+        guard let i = projectOf[p.main.id] else { return p.list }
+        return tracks.filter { projectOf[$0.id] == i }
+    }
+    /// Nom du projet : écrit dans le champ « Projet » de chaque son (vide = nom automatique tiré des fichiers)
+    func renameProject(_ p: Project, _ name: String) {
+        let n = name.trimmingCharacters(in: .whitespaces)
+        for t in members(of: p) {
+            var m = metas[t.id] ?? TrackMeta()
+            m.project = n.isEmpty ? nil : n
+            metas[t.id] = m.isEmpty ? nil : m
+        }
+        if let d = try? JSONEncoder().encode(metas) { UserDefaults.standard.set(d, forKey: "platine.native.meta") }
+        regroup()
+        slog(n.isEmpty ? "Projet « \(p.name) » : nom automatique" : "Projet renommé « \(n) »")
+    }
+    /// Masquer une version : elle n'apparaît plus dans le projet (toujours dans Dossiers et Tous)
+    func setHidden(_ t: Track, _ on: Bool) {
+        if on { hiddenV.insert(t.id) } else { hiddenV.remove(t.id) }
+        UserDefaults.standard.set(Array(hiddenV), forKey: "platine.native.hiddenVersions")
+        regroup()
+    }
+    /// Ce qu'il faut pour annuler une sortie de projet
+    struct Detach: Identifiable {
+        let id = UUID()
+        let track: Track
+        let ids: [String]
+        let links: [[String]]
+        let refusals: [String]
+        let projects: [String: String]
+        let from: String
+    }
+    /// Sortir un son d'un projet (rangé là par erreur) : il devient un projet à part, avec ses doublons.
+    /// Les liens de familles avec ce projet sont défaits et ne seront plus proposés.
+    @discardableResult
+    func detach(_ t: Track) -> Detach? {
+        guard let p = project(of: t) else { return nil }
+        var ids: Set<String> = [t.id]
+        var grew = true
+        while grew {
+            grew = false
+            for l in Families.shared.dupes where l.count == 2 && ids.contains(l[0]) != ids.contains(l[1]) { ids.formUnion(l); grew = true }
+        }
+        let others = members(of: p).map(\.id).filter { !ids.contains($0) }
+        guard !others.isEmpty else { return nil }
+        let (links, refusals) = Families.shared.separate(Array(ids), from: others)
+        var old: [String: String] = [:]
+        for id in ids {
+            if var m = metas[id], let pr = m.project { old[id] = pr; m.project = nil; metas[id] = m.isEmpty ? nil : m }
+            detached[id] = t.id
+            hiddenV.remove(id)
+        }
+        saveEdits()
+        regroup()
+        slog("« \(displayTitle(t)) » sorti du projet « \(p.name) »")
+        return Detach(track: t, ids: Array(ids), links: links, refusals: refusals, projects: old, from: p.name)
+    }
+    /// Annuler une sortie de projet
+    func reattach(_ d: Detach) {
+        for id in d.ids {
+            detached[id] = nil
+            if let pr = d.projects[id] { var m = metas[id] ?? TrackMeta(); m.project = pr; metas[id] = m }
+        }
+        Families.shared.restore(d.links, d.refusals)
+        saveEdits()
+        regroup()
+        slog("« \(displayTitle(d.track)) » remis dans « \(d.from) »")
+    }
+    private func saveEdits() {
+        let ud = UserDefaults.standard
+        if let d = try? JSONEncoder().encode(metas) { ud.set(d, forKey: "platine.native.meta") }
+        ud.set(detached, forKey: "platine.native.detached")
+        ud.set(Array(hiddenV), forKey: "platine.native.hiddenVersions")
+    }
 
     // MARK: pochettes
     // Une pochette choisie dans Platine est gardée dans l'app (plus de « Nom du projet.jpg » dans les dossiers)
@@ -210,7 +292,8 @@ final class Library: ObservableObject {
             if let k = m.key { all[i].key = k }
         }
         for i in all.indices { if let f = chosen[all[i].id] { all[i].coverURL = Self.coverDir.appendingPathComponent(f) } }
-        let (P, map, withBpm) = Self.group(all, metas: metas, starred: starred, links: Families.shared.links, dupes: Families.shared.dupes)
+        let (P, map, withBpm) = Self.group(all, metas: metas, starred: starred, links: Families.shared.links, dupes: Families.shared.dupes,
+                                            hiddenV: hiddenV, detached: detached)
         tracks = withBpm.sorted { $0.modified > $1.modified }
         projects = P; projectOf = map
     }
@@ -305,13 +388,17 @@ final class Library: ObservableObject {
     }
 
     // MARK: projets
-    private static func group(_ tracks: [Track], metas: [String: TrackMeta], starred: Set<String>, links: [[String]] = [], dupes: [[String]] = []) -> ([Project], [String: Int], [Track]) {
+    private static func group(_ tracks: [Track], metas: [String: TrackMeta], starred: Set<String>, links: [[String]] = [], dupes: [[String]] = [],
+                              hiddenV: Set<String> = [], detached: [String: String] = [:]) -> ([Project], [String: Int], [Track]) {
         let n = tracks.count
         // « Projet » choisi à la main dans Modifier : il décide du regroupement
         let keys = tracks.map { t -> String in
             if let p = metas[t.id]?.project, !p.trimmingCharacters(in: .whitespaces).isEmpty { return "§" + Names.words(p) }
+            if let d = detached[t.id] { return "§\u{1}" + d }        // sorti d'un projet à la main : seul (avec ses doublons)
             return Names.vKey(t.title)
         }
+        // un son sorti à la main ne suit plus les liens de familles ni les doublons (sauf « Projet » tapé dans Modifier)
+        func free(_ id: String) -> Bool { detached[id] == nil || !(metas[id]?.project ?? "").trimmingCharacters(in: .whitespaces).isEmpty }
         var parent = Array(0..<n)
         func find(_ x: Int) -> Int { var x = x; while parent[x] != x { parent[x] = parent[parent[x]]; x = parent[x] }; return x }
         // regroupement rapide : par premier mot de la clé, puis comparaison fine
@@ -324,7 +411,7 @@ final class Library: ObservableObject {
         }
         // familles de sons confirmées (même loop, noms différents) et doublons (même audio)
         let at = Dictionary(tracks.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
-        for l in links + dupes where l.count == 2 {
+        for l in links + dupes where l.count == 2 && free(l[0]) && free(l[1]) {
             guard let a = at[l[0]], let b = at[l[1]] else { continue }
             let ra = find(a), rb = find(b); if ra != rb { parent[ra] = rb }
         }
@@ -352,37 +439,44 @@ final class Library: ObservableObject {
         var projects: [Project] = []
         var map: [String: Int] = [:]
         for (_, idx) in groups {
-            let shown = idx.filter { !hidden.contains(out[$0].id) }
-            var list = (shown.isEmpty ? idx : shown).map { out[$0] }.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
-            // BPM des versions sans BPM : le plus fréquent des autres versions
+            let visible = idx.filter { !hidden.contains(out[$0].id) }.nonEmpty ?? idx
+            let shown = visible.filter { !hiddenV.contains(out[$0].id) }.nonEmpty ?? visible     // jamais toutes masquées
+            let masked = visible.filter { !shown.contains($0) }.map { out[$0] }.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+            var list = shown.map { out[$0] }.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+            // nom, BPM dominant et identité du projet : sur toutes ses versions, même masquées (sinon masquer changerait le nom et l'ambiance)
+            let every = list + masked
             var cnt: [Double: Int] = [:]
-            for t in list { if let b = t.bpm { cnt[b, default: 0] += 1 } }
+            for t in every { if let b = t.bpm { cnt[b, default: 0] += 1 } }
             let dom = cnt.max { $0.value < $1.value || ($0.value == $1.value && abs($0.key - 120) > abs($1.key - 120)) }?.key
             // version principale : étoile (favorite), sinon BPM dominant et nom le plus court
-            let natural = list.sorted {
-                let a = ($0.bpm != nil && $0.bpm == dom) ? 1 : 0, b = ($1.bpm != nil && $1.bpm == dom) ? 1 : 0
-                return a != b ? a > b : $0.title.count < $1.title.count
-            }[0]
-            let main = list.first(where: { starred.contains($0.id) }) ?? natural
+            func pick(_ l: [Track]) -> Track {
+                l.sorted {
+                    let a = ($0.bpm != nil && $0.bpm == dom) ? 1 : 0, b = ($1.bpm != nil && $1.bpm == dom) ? 1 : 0
+                    return a != b ? a > b : $0.title.count < $1.title.count
+                }[0]
+            }
+            let natural = pick(every)
+            let main = list.first(where: { starred.contains($0.id) }) ?? (list.contains(natural) ? natural : pick(list))
             if let d = dom { for j in list.indices where list[j].bpm == nil { list[j].bpm = d; list[j].bpmInherited = true } }
             for t in list { if let i = idx.first(where: { out[$0].id == t.id }) { out[i].bpm = t.bpm; out[i].bpmInherited = t.bpmInherited } }
-            let base = list.map { Names.vKey($0.title) }.filter { !$0.isEmpty }.min { $0.count < $1.count } ?? ""
+            let base = every.map { Names.vKey($0.title) }.filter { !$0.isEmpty }.min { $0.count < $1.count } ?? ""
             var name = ""
-            if let pn = list.compactMap({ metas[$0.id]?.project }).first(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) {
+            if let pn = every.compactMap({ metas[$0.id]?.project }).first(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) {
                 name = pn.trimmingCharacters(in: .whitespaces)
-            } else if list.count > 1 {
-                for u in list {
+            } else if every.count > 1 {
+                for u in every {
                     if let a = Names.splitArtist(u.title) { if Names.words(a.core) == base { name = a.core; break }; continue }
                     let first = u.title.components(separatedBy: CharacterSet.alphanumerics.inverted).first { !$0.isEmpty } ?? ""
                     if Names.deaccent(first) == base { name = first; break }
                 }
                 if name.isEmpty { name = base.split(separator: " ").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ") }
             } else {
-                name = Names.cleanName(Names.workTitle(main.title))
+                name = Names.cleanName(Names.workTitle(natural.title))
             }
             let mainT = list.first { $0.id == main.id } ?? main
             let p = Project(id: natural.id, name: name, base: base, list: list, main: mainT,
-                            date: list.map(\.modified).max() ?? .distantPast, bpm: mainT.bpm)
+                            date: list.map(\.modified).max() ?? .distantPast, bpm: mainT.bpm,
+                            hiddenList: masked, dupeCount: idx.count - visible.count)
             projects.append(p)
         }
         projects.sort { $0.date > $1.date }
@@ -393,6 +487,8 @@ final class Library: ObservableObject {
     }
 }
 
+
+extension Array { var nonEmpty: Self? { isEmpty ? nil : self } }
 
 /// Infos d'un son modifiées à la main (« Modifier »)
 struct TrackMeta: Codable, Equatable {

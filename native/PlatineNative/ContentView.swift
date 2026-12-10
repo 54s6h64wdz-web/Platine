@@ -28,6 +28,7 @@ struct ContentView: View {
     @State private var settings = false
     @State private var openList: Playlist?
     @State private var editTrack: Track?
+    @State private var editProject: Track?
     @State private var plTracks: [Track]?
     @State private var newPlaylist = false
     @State private var newName = ""
@@ -45,6 +46,7 @@ struct ContentView: View {
         .fullScreenCover(isPresented: $showPlayer) { PlayerView(deck: deck) { showPlayer = false }.presentationBackground(.clear) }
         .sheet(isPresented: $settings) { SettingsView() }
         .sheet(item: $editTrack) { t in TrackEditView(track: t) }
+        .sheet(item: $editProject) { t in ProjectEditView(anchor: t) }
         .sheet(isPresented: Binding(get: { plTracks != nil }, set: { if !$0 { plTracks = nil } })) { if let l = plTracks { AddToPlaylistView(tracks: l) } }
         .sheet(isPresented: $smart) { SmartPlaylistView() }
         .alert("Nouvelle playlist", isPresented: $newPlaylist) {
@@ -252,8 +254,9 @@ struct ContentView: View {
         case .bpm: return l.sorted { ($0.bpm ?? 999, $0.title) < ($1.bpm ?? 999, $1.title) }
         }
     }
-    private func menu(_ t: Track) -> RowMenu {
-        RowMenu(track: t, open: { play(t, in: [t]) }, addTo: { plTracks = [t] }, edit: { editTrack = t })
+    private func menu(_ t: Track, project: Bool = false) -> RowMenu {
+        RowMenu(track: t, open: { play(t, in: [t]) }, addTo: { plTracks = [t] }, edit: { editTrack = t },
+                editProject: project ? { editProject = t } : nil)
     }
 
     // MARK: Playlists
@@ -310,7 +313,7 @@ struct ContentView: View {
         }
     }
     private func projectRow(_ p: Project, in list: [Project]) -> some View {
-        ProjectRow(p: p, current: deck.track.map { t in p.list.contains(t) } ?? false, playing: deck.isPlaying, menu: menu(p.main)) {
+        ProjectRow(p: p, current: deck.track.map { t in p.list.contains(t) } ?? false, playing: deck.isPlaying, menu: menu(p.main, project: true)) {
             let queue = list.map(\.main)
             if let t = deck.track, p.list.contains(t) { showPlayer = true; return }
             deck.load(p.main, in: queue, autoplay: true); showPlayer = true
@@ -553,11 +556,13 @@ struct RowMenu: View {
     var open: () -> Void
     var addTo: () -> Void
     var edit: () -> Void
+    var editProject: (() -> Void)? = nil
     var body: some View {
         Button(action: open) { Label("Ouvrir dans la platine", systemImage: "play.fill") }
         Button(action: addTo) { Label("Ajouter à une playlist", systemImage: "text.badge.plus") }
         ShareLink(item: track.url) { Label("Partager", systemImage: "square.and.arrow.up") }
-        Button(action: edit) { Label("Modifier", systemImage: "pencil") }
+        if let ep = editProject { Button(action: ep) { Label("Modifier le projet", systemImage: "square.stack") } }
+        Button(action: edit) { Label(editProject == nil ? "Modifier" : "Modifier ce son", systemImage: "pencil") }
     }
 }
 extension View {

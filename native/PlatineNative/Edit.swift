@@ -60,11 +60,8 @@ struct TrackEditView: View {
     @State private var key = ""
     @State private var project = ""
     @State private var notes = ""
-    @State private var photo: PhotosPickerItem?
-    @State private var importing = false
-    @State private var searching = false
-    @State private var adjusting: UIImage?
     @State private var message: String?
+    @State private var outDone: Library.Detach?
     @ObservedObject private var prefs = Prefs.shared
 
     var body: some View {
@@ -72,20 +69,7 @@ struct TrackEditView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     SheetHead(title: "Modifier", onLeft: { dismiss() }, onRight: save)
-                    HStack(spacing: 16) {
-                        CDThumb(cover: lib.coverURL(for: track), size: 96).id(lib.coverStamp)
-                        VStack(alignment: .leading, spacing: 8) {
-                            PhotosPicker(selection: $photo, matching: .images) {
-                                Text("Choisir une pochette").font(.system(size: 15, weight: .semibold)).padding(.horizontal, 14).frame(height: 38)
-                                    .foregroundStyle(Theme.bg).background(Theme.lime, in: Capsule())
-                            }
-                            HStack(spacing: 6) {
-                                pillButton("Chercher une image") { searching = true }
-                                pillButton("Coller") { paste() }
-                            }
-                            pillButton("Fichiers…") { importing = true }
-                        }
-                    }
+                    CoverChooser(track: track, title: lib.project(of: track)?.name ?? title, message: $message)
                     if let m = message { Text(m).font(.system(size: 13)).foregroundStyle(Theme.lime) }
                     Text(prefs.writeTags ? "La pochette vaut pour toutes les versions du projet et s'écrit dans chacun de leurs fichiers (aucune image ajoutée dans tes dossiers)." : "La pochette vaut pour toutes les versions du projet. Pour l'écrire dans les fichiers : bouton plus bas, ou Paramètres → « Modifier automatiquement les métadonnées ».")
                         .font(.system(size: 12)).opacity(0.55)
@@ -106,6 +90,16 @@ struct TrackEditView: View {
                     if let p = lib.project(of: track), p.list.count > 1, p.main != track {
                         pillButton("★ En faire la version principale") { lib.setMain(track); message = "Version principale du projet" }
                     }
+                    if let p = lib.project(of: track), lib.members(of: p).count > 1 {
+                        pillButton("Sortir de ce projet") {
+                            apply()
+                            outDone = lib.detach(track)
+                            if outDone != nil { project = "" }      // sinon « OK » le remettrait dans le projet
+                            if let d = outDone { message = "Sorti de « \(d.from) » : c'est maintenant un projet à part" }
+                        }
+                    } else if let d = outDone {
+                        pillButton("Remettre dans « \(d.from) »") { lib.reattach(d); project = d.projects[track.id] ?? ""; outDone = nil; message = "Remis dans « \(d.from) »" }
+                    }
                     let versions = lib.project(of: track)?.list.count ?? 1
                     pillButton(versions > 1 ? "Écrire les infos dans les \(versions) versions" : "Écrire les infos dans le fichier") {
                         apply()
@@ -119,9 +113,6 @@ struct TrackEditView: View {
             }
             .foregroundStyle(.white)
             .background(Theme.bg.ignoresSafeArea())
-            .navigationDestination(isPresented: $searching) {
-                ImageSearchView(query: lib.project(of: track)?.name ?? "") { img in searching = false; adjusting = img }
-            }
         }
         .preferredColorScheme(.dark)
         .edgeBack { dismiss() }
@@ -130,37 +121,8 @@ struct TrackEditView: View {
             title = m.title ?? track.title; artist = m.artist ?? ""; bpm = (m.bpm ?? track.bpm).map { fmtBpmPlain($0) } ?? ""
             key = m.key ?? track.key ?? ""; project = m.project ?? ""; notes = m.notes ?? ""
         }
-        .onChange(of: photo) { _, item in
-            guard let item else { return }
-            Task {
-                if let d = try? await item.loadTransferable(type: Data.self), let img = UIImage(data: d) { adjusting = img }
-                photo = nil
-            }
-        }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.image]) { r in
-            guard case .success(let u) = r else { return }
-            let ok = u.startAccessingSecurityScopedResource()
-            defer { if ok { u.stopAccessingSecurityScopedResource() } }
-            if let d = try? Data(contentsOf: u), let img = UIImage(data: d) { adjusting = img }
-        }
-        .fullScreenCover(item: Binding(get: { adjusting.map { IdentImage(img: $0) } }, set: { adjusting = $0?.img })) { it in
-            CoverAdjustView(image: it.img, title: lib.project(of: track)?.name ?? title) { jpeg in
-                adjusting = nil
-                if let jpeg { store(jpeg) }
-            }
-        }
     }
 
-    private func paste() {
-        if let img = UIPasteboard.general.image { adjusting = img } else { message = "Aucune image dans le presse-papiers" }
-    }
-    private func store(_ jpeg: Data) {
-        if lib.writeCover(jpeg, for: track) != nil {
-            let n = lib.project(of: track)?.list.count ?? 1
-            message = Prefs.shared.writeTags ? "Pochette enregistrée, écriture dans \(n == 1 ? "le fichier" : "les \(n) versions")…" : "Pochette enregistrée"
-            if let t = Deck.shared.track, lib.project(of: t)?.list.contains(track) ?? (t == track) { Deck.shared.reloadCover() }
-        } else { message = "Pochette non enregistrée" }
-    }
     private func save() { apply(); dismiss() }
     /// Enregistre ce qui est tapé dans Platine (sans fermer)
     private func apply() {
