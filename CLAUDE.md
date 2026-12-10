@@ -43,6 +43,14 @@ Pour lire le code de la V1 sans le dépôt : `curl` de https://54s6h64wdz-web.gi
   qui disent ce qui change pour Mounir.
 - **Après chaque série de changements qui compile : installer et lancer l'app sur l'iPhone** sans
   attendre qu'il le demande (demande de Mounir), si l'iPhone est connecté.
+- **Documentation Notion à tenir à jour à chaque fonction ajoutée ou modifiée** (demande de Mounir, 10 déc.) :
+  page « Documentation de Platine » (id `4320c1ea-99ce-81aa-957e-e96535317ab9`, sous « Platine — vers l'app native »).
+  Sous-pages : 1. Le problème et l'idée (`4320c1ea-99ce-8112-9e0c-ecb6ee313a21`, récit à compléter avec le .txt de
+  Mounir), 2. Cahier des charges (`4320c1ea-99ce-81e6-9992-f364ee6f4716`, ✅ fait / 🧪 à tester / ⏳ prévu),
+  3. Fonctionnement (`4320c1ea-99ce-81e3-a9de-dda31c0e417c`), 4. Structure (`4320c1ea-99ce-81ab-875f-dbf5929ea0ac`),
+  5. Journal (`4320c1ea-99ce-81a1-8259-db5b0e803e66`, le plus récent en haut), 6. Méthode (`4320c1ea-99ce-81e1-841a-c154a0a2eef0`).
+  À chaque changement : Fonctionnement + une ligne datée au Journal (+ Cahier des charges si besoin) + date de mise à jour.
+  Feuille de route Notion : `42c0c1ea-99ce-81c0-8b47-d4e807b503ae`.
 
 ## Platine N : installer sur l'iPhone
 
