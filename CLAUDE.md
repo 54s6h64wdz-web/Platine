@@ -29,8 +29,11 @@ et où on en est (9 décembre 2026, 3e session). Mets-le à jour à la fin de ch
 Dépôt GitHub : `54s6h64wdz-web/Platine`. On pousse directement sur `main`.
 Copie locale du dépôt : `~/iOS App Dev/Platine-GitHub` (créée le 8 déc., session 2). Pour sauvegarder :
 `git pull`, recopier `PlatineNative/*.swift` dans `native/PlatineNative/` et `CLAUDE.md` à la racine,
-commit, push. **Le push ne passe pas depuis Claude Code** (pas d'identifiants GitHub sur le Mac,
-`gh` absent) : voir avec Mounir. (`~/iOS App Dev/Platine` est le projet Xcode hybride, pas le dépôt.)
+commit. **Sauvegarde auto depuis le 10 déc.** : un crochet `.git/hooks/post-commit` (pas dans le dépôt) envoie chaque
+commit sur GitHub en fond ; la clé GitHub de Mounir (jeton « Platine Mac », accès au seul dépôt Platine, Contents en
+lecture/écriture) est dans le trousseau du Mac. Plus besoin de « Push origin ». Vérifier avec `git status -sb`
+(pas de « ahead »). Si le jeton expire ou est refusé : Mounir en régénère un et relance `git push` dans le Terminal.
+(`~/iOS App Dev/Platine` est le projet Xcode hybride, pas le dépôt.)
 Pour lire le code de la V1 sans le dépôt : `curl` de https://54s6h64wdz-web.github.io/Platine/index.html.
 
 ### Règles de publication
@@ -39,7 +42,7 @@ Pour lire le code de la V1 sans le dépôt : `curl` de https://54s6h64wdz-web.gi
   et `version.json` (même numéro de build).
 - **App Mac** : version dans `mac/preload.js` et `mac/package.json`.
 - **Platine N** : le vrai projet est `~/iOS App Dev/PlatineNative`. Après chaque série de changements,
-  recopier les sources dans `native/` du dépôt, puis commit et push. Messages de commit en français,
+  recopier les sources dans `native/` du dépôt, puis commit (l'envoi sur GitHub est automatique). Messages de commit en français,
   qui disent ce qui change pour Mounir.
 - **Après chaque série de changements qui compile : installer et lancer l'app sur l'iPhone** sans
   attendre qu'il le demande (demande de Mounir), si l'iPhone est connecté.
