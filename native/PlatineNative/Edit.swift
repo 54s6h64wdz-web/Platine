@@ -439,6 +439,7 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var disc = false
     @State private var addingFolder = false
+    @State private var lab = false
 
     var body: some View {
         ScrollView {
@@ -468,7 +469,12 @@ struct SettingsView: View {
                 }
                 label("Expérimental")
                 toggle("Reflets du CD qui suivent l'inclinaison", $prefs.tilt)
-                hint("En test : penche le téléphone, l'arc-en-ciel du CD bouge. Seulement quand le lecteur est ouvert, coupé en mode Économie d'énergie.")
+                hint("En test : l'arc-en-ciel du CD est calculé comme sur un vrai disque et bouge quand tu penches le téléphone. Seulement quand le lecteur est ouvert, coupé en mode Économie d'énergie.")
+                Button { lab = true } label: {
+                    HStack { Text("Atelier reflets"); Spacer(); Text("Régler ›").foregroundStyle(Theme.accent) }
+                        .padding(16).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
+                }
+                .sheet(isPresented: $lab) { CDLab() }
                 label("Catégories affichées")
                 ForEach([("projets", "Projets", "une ligne par prod"), ("dossiers", "Dossiers", "comme dans iCloud"), ("tous", "Tous", "tous les sons"), ("playlists", "Playlists", "tes sélections")], id: \.0) { k, n, s in
                     Toggle(isOn: Binding(get: { prefs.tabOn(k) }, set: { v in

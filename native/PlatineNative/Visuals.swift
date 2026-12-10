@@ -206,6 +206,8 @@ struct Grain: View {
 
 // MARK: - CD : partie fixe (la lumière ne tourne pas avec le disque)
 struct DiscBase: View {
+    /// argent neutre, sans arc-en-ciel dessiné (l'effet expérimental le calcule)
+    var plain = false
     var body: some View {
         Canvas { ctx, size in
             let r = min(size.width, size.height) / 2
@@ -218,6 +220,11 @@ struct DiscBase: View {
                                              (0xc9cdd5, 180), (0xc9a8ff, 196), (0x7fe3ff, 208), (0x9cf5a0, 218), (0xfff08a, 228), (0xff9ccc, 240), (0xcdd0d8, 258), (0xeceef2, 308), (0xc9cdd5, 360)]
             let g = Gradient(stops: stops.map { .init(color: hex($0.0), location: $0.1 / 360) })
             // « from 25deg » en CSS = 25° depuis le haut ; en SwiftUI l'angle 0 est à droite
+            if plain {
+                let silver: [(UInt32, Double)] = [(0xd4d7de, 0), (0xb9bdc6, 40), (0xe9ebef, 95), (0xc7cad2, 150), (0xd4d7de, 180), (0xb9bdc6, 220), (0xe9ebef, 275), (0xc7cad2, 330), (0xd4d7de, 360)]
+                let gs = Gradient(stops: silver.map { .init(color: hex($0.0), location: $0.1 / 360) })
+                ctx.fill(disc, with: .conicGradient(gs, center: c, angle: .degrees(25 - 90)), style: FillStyle(eoFill: true))
+            } else {
             ctx.fill(disc, with: .conicGradient(g, center: c, angle: .degrees(25 - 90)), style: FillStyle(eoFill: true))
             let band = Gradient(stops: [
                 .init(color: .white.opacity(0), location: 0.10), .init(color: Color(red: 1, green: 0.47, blue: 0.86).opacity(0.3), location: 0.13),
@@ -227,6 +234,7 @@ struct DiscBase: View {
                 .init(color: Color(red: 1, green: 0.94, blue: 0.55).opacity(0.24), location: 0.69), .init(color: .white.opacity(0), location: 0.73),
             ])
             ctx.fill(disc, with: .conicGradient(band, center: c, angle: .degrees(115 - 90)), style: FillStyle(eoFill: true))
+            }
             // sillons : 1 pt clair / 1 pt sombre, comme le repeating-radial-gradient du prototype
             var light = Path(), dark = Path()
             var rr = hole + 0.5
@@ -273,6 +281,7 @@ struct DiscSheen: View {
 @MainActor enum DiscArt {
     private static var cache: [String: UIImage] = [:]
     static func base(_ d: CGFloat) -> UIImage { render("b\(Int(d))") { DiscBase().frame(width: d, height: d) } }
+    static func plainBase(_ d: CGFloat) -> UIImage { render("p\(Int(d))") { DiscBase(plain: true).frame(width: d, height: d) } }
     static func sheen(_ d: CGFloat) -> UIImage { render("s\(Int(d))") { DiscSheen().frame(width: d, height: d) } }
     /// Ombre portée sous le disque (sans remplir le trou central)
     static let shadowPad: CGFloat = 100

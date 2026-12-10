@@ -235,15 +235,15 @@ struct PlayerView: View {
                 Image(uiImage: DiscArt.shadow(d)).resizable()
                     .frame(width: d + 2 * DiscArt.shadowPad, height: d + 2 * DiscArt.shadowPad)
                     .allowsHitTesting(false)
-                // arc-en-ciel : tourne avec l'inclinaison du téléphone (sillons et trou sont ronds, rien d'autre ne bouge)
-                TiltImage(image: DiscArt.base(d), d: d)
+                // expérimental : arc-en-ciel calculé comme un vrai CD, qui suit l'inclinaison
+                DiscBaseLayer(d: d)
                 // seule l'impression tourne (120 images/s), et seulement quand le disque bouge
                 TimelineView(.animation(paused: !deck.animating)) { _ in
                     Image(uiImage: img).resizable().interpolation(.high)
                         .frame(width: d, height: d)
                         .rotationEffect(.degrees(currentAngle()))
                 }
-                TiltImage(image: DiscArt.sheen(d), d: d, factor: 0.55)   // la lumière en diagonale glisse un peu moins
+                Image(uiImage: DiscArt.sheen(d)).resizable().frame(width: d, height: d).allowsHitTesting(false)
             }
             .frame(width: g.size.width, height: g.size.height)
             .contentShape(Circle())
