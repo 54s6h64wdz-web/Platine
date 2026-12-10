@@ -204,6 +204,10 @@ final class Families: ObservableObject {
     }
 
     static let threshold: Float = 3.0
+    // Réglé avec les choix de Mounir (10 déc. : 21 « Relier », 11 « Pas lié », tous retrouvés par ces deux règles) :
+    static let minPairTonal: Float = 0.2      // un son presque sans notes (plucks courts, voix, coups) donne une empreinte peu fiable
+    static let shiftedZ: Float = 4.0          // avec un pitch différent, 12 essais = plus de chances de hasard : il faut plus sûr
+    static let version = "v2"                 // changer ce nom refait la comparaison chez tout le monde
     @Published private(set) var pairs: [Pair] = []
     @Published private(set) var links: [[String]] = []          // liens confirmés (couples de sons)
     @Published private(set) var refused: Set<String> = []       // « pas lié »
@@ -305,7 +309,7 @@ final class Families: ObservableObject {
             if stopped { DispatchQueue.main.async { self.running = false }; return }
             // comparaison, seulement si l'ensemble des empreintes a changé
             let names = list.map { file($0).lastPathComponent }.sorted()
-            let sig = Library.stableName(names.joined(separator: "|"))
+            let sig = Self.version + Library.stableName(names.joined(separator: "|"))
             if sig == UserDefaults.standard.string(forKey: "platine.native.pairsSig") {
                 DispatchQueue.main.async { self.finish() }
                 return
@@ -376,6 +380,8 @@ final class Families: ObservableObject {
         for i in 0..<N { for j in (i + 1)..<N {
             let m = M[i * N + j]
             let z = min((m - mu[i]) / sd[i], (m - mu[j]) / sd[j])
+            let shift = Int(T[i * N + j])
+            if z < threshold || min(P[i].tonal, P[j].tonal) < minPairTonal || (shift != 0 && z < shiftedZ) { continue }
             if z >= threshold { out.append(Pair(a: ids[i], b: ids[j], z: z, shift: Int(T[i * N + j]))) }
         } }
         return out.sorted { $0.z > $1.z }

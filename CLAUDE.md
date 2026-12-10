@@ -312,7 +312,14 @@ Images/s : 79–110 avant, 118–120 après. Mémoire dans la bibliothèque : 10
     passé sur le Mac avec sa bibliothèque, donne les mêmes familles que l'essai (473 sons utilisables, 8 s + 2 s au Mac).
     Écrans vus au simulateur (vides). Sur l'iPhone (10 déc., 21 h 17) : 491 sons analysés en ~1 min 45 la première
     fois, 473 utilisables, 235 couples au-dessus du seuil (mêmes résultats qu'au Mac), ≈ 33 suggestions entre projets
-    différents. Pas encore vu à l'écran par Mounir, chauffe non mesurée. Sons pas encore téléchargés d'iCloud : sautés jusqu'à leur téléchargement.
+    différents. Chauffe non mesurée.
+    **Réglé avec ses choix** (21 « Relier », 11 « Pas lié », lus dans les préférences de l'app sur l'iPhone) : deux règles
+    dans `Families.compare` qui gardent les 21 et écartent les 11 : (1) les deux sons doivent avoir au moins 20 % d'énergie
+    « notes » (`minPairTonal`, les refusés avaient des plucks courts, voix, coups à 0,09–0,19 ; les reliés ≥ 0,25) ;
+    (2) un couple trouvé avec un pitch différent demande un score ≥ 4 (`shiftedZ` ; 8 refusés sur 11 étaient transposés,
+    1 seul relié, à 4,6). Sur la bibliothèque : 59 rapprochements entre noms différents, tous plausibles. `Families.version`
+    (« v2 ») force le recalcul. Pour régler encore : récupérer `Library/Preferences/com.genetic.PlatineNative.plist`
+    (clés `platine.native.links`, `platine.native.linksNo`, `platine.native.pairs`). Sons pas encore téléchargés d'iCloud : sautés jusqu'à leur téléchargement.
 
 ### Reste à faire
 
