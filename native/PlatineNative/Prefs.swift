@@ -49,4 +49,21 @@ final class Prefs: ObservableObject {
     }
 
     func tabOn(_ k: String) -> Bool { tabs[k] ?? true }
+
+    /// Paramètres repris de Platine.json (seulement ceux qui ont changé)
+    func reload() {
+        let n = Prefs()
+        if autoNorm != n.autoNorm { autoNorm = n.autoNorm }
+        if loopDefault != n.loopDefault { loopDefault = n.loopDefault }
+        if autoBpm != n.autoBpm { autoBpm = n.autoBpm }
+        if downDefault != n.downDefault { downDefault = n.downDefault }
+        if amb != n.amb { amb = n.amb }
+        if coverAuto != n.coverAuto { coverAuto = n.coverAuto }
+        if writeTags != n.writeTags { writeTags = n.writeTags }
+        if tilt != n.tilt { tilt = n.tilt }
+        if cdVals != n.cdVals { cdVals = n.cdVals }
+        if families != n.families { families = n.families }
+        if tabs != n.tabs { tabs = n.tabs }
+        if disc != n.disc { disc = n.disc }
+    }
 }

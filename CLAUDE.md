@@ -99,6 +99,7 @@ Pour lire le code de la V1 sans le dépôt : `curl` de https://54s6h64wdz-web.gi
 | `ProjectEdit.swift` | **Modifier le projet** (`ProjectEditView`) : nom (écrit dans le champ « Projet » de chaque son, vide = nom automatique), pochette (`CoverChooser`, commun avec Modifier un son), liste des versions avec Masquer (œil) et Sortir, « Remettre » tant que la feuille est ouverte. Pas de BPM (il change d'une version à l'autre). |
 | `Families.swift` | **Familles de sons** : `SoundPrint` (empreinte d'un son : lecture mono 11 kHz par morceaux, séparation notes/batterie, 12 notes par temps, bouts de 2 mesures, ≈ 15 Ko en cache `Caches/Empreintes`), `Families` (analyse en fond après chaque synchro, 2 sons à la fois, coupée en arrière-plan et en Économie d'énergie ; comparaison refaite seulement si l'ensemble des empreintes change ; couples au-dessus de 3 écarts-types ; liens confirmés `platine.native.links` qui fusionnent les projets dans `Library.group` ; refus `platine.native.linksNo`). |
 | `FamiliesView.swift` | Bandeau « N familles de sons trouvées » en haut des Projets, écran des suggestions (écouter, Relier, Pas lié, Séparer), ligne des Paramètres (`Prefs.families`, allumé par défaut). |
+| `PlatineFile.swift` | Fichier `Platine.json` à la racine du dossier de sons, partagé entre l'iPhone et le Mac (voir session 4). |
 | `Bench.swift` | Banc de mesure, seulement avec l'argument `-PlatineBench` : 5 scènes de 24 s (bibliothèque, lecteur en pause, lecture, mini-lecteur…), son coupé, résultats dans `Documents/bench-<nom>.json` de l'app. |
 
 Code de référence de la V1 dans `index.html` : `analyzeLoop`, `buildLoopBuffer`, `detectTempo`,
@@ -394,9 +395,17 @@ Images/s : 79–110 avant, 118–120 après. Mémoire dans la bibliothèque : 10
   - La **liste des fonctions de la V1 est close** (« la version native est significativement meilleure, objectif accompli »).
     La V1 (PWA / app Mac Electron) reste : Mounir l'utilise sur le Mac.
   - **Prochaine étape (12 déc.) : version Mac native** en parallèle.
-  - **Fichier Platine dans iCloud** à faire pour que les versions (iPhone, Mac) partagent les mêmes infos : en attente du choix
-    de Mounir sur l'emplacement. Compte gratuit = pas de conteneur iCloud ni de clé-valeur iCloud : le fichier doit vivre dans
-    son dossier de sons.
+  - **Fichier « Platine.json »** (11 déc., choix de Mounir : un seul fichier à la racine d'AUDIO) : `PlatineFile.swift`. Compte
+    gratuit = pas de conteneur ni de clé-valeur iCloud, d'où un fichier visible. Contient les préférences partagées (liste `fixed` :
+    infos modifiées, étoiles, playlists, liens et refus de familles, versions masquées, sorties, ordre, paramètres, Atelier reflets,
+    réglages de la platine) + les réglages de chaque son (`platine.native.s.<chemin>`). Pas les caches, empreintes, tonalités
+    détectées, dossiers choisis, pochettes choisies (fichiers image dans l'app : à voir avec le Mac). Format : `{ format: 1, by,
+    updated, sections: { clé: { t, v } } }`, chemins écrits `{iCloud}/com~apple~CloudDocs/AUDIO/…` (chaque appareil remet son
+    préfixe « …/Mobile Documents/ »), données JSON rangées `{ "$json": … }`. Fusion clé par clé, la plus récente gagne
+    (`platine.native.syncStamps` / `syncHashes`). Quand : 3 s après un changement des préférences, après chaque synchro, au retour
+    dans l'app. Une clé jamais réglée sur l'appareil n'écrase pas celle du fichier. Fichier illisible = rien n'est écrasé.
+    Vérifié au simulateur (écriture, reprise d'un titre et d'une ambiance « venus du Mac », réglage changé → fichier à jour en 3 s)
+    et sur l'iPhone (fichier arrivé sur le Mac par iCloud, 41 Ko). **La version Mac native devra lire/écrire ce même format.**
 
 ### Reste à faire
 
@@ -405,7 +414,7 @@ Images/s : 79–110 avant, 118–120 après. Mémoire dans la bibliothèque : 10
 2. Bandeau d'attente pendant la synchro (comme la V1).
 3. Vérifier la fluidité : le moniteur doit afficher ~120 i/s pendant la lecture ; sinon
    alléger l'ambiance animée (`AuraBackground`, 60 i/s en `drawingGroup`).
-4. Fichier Platine dans iCloud (voir session 4) : à faire avant ou avec la version Mac native.
+4. Fichier Platine.json : fait (session 4). Reste : pochettes choisies dans l'app (à partager avec le Mac).
 5. Plus tard : version Mac native, disques et ambiances en plus, dons et achats cosmétiques
    (compte développeur payant), faire tester à des beatmakers (Richie Beats).
 

@@ -360,6 +360,11 @@ final class Families: ObservableObject {
     }
 
     static func key(_ a: String, _ b: String) -> String { a < b ? a + "\n" + b : b + "\n" + a }
+    /// Liens repris de Platine.json
+    func reloadShared() {
+        links = ud.array(forKey: "platine.native.links") as? [[String]] ?? []
+        refused = Set(ud.stringArray(forKey: "platine.native.linksNo") ?? [])
+    }
 
     // MARK: liens
     func link(_ p: Pair) {

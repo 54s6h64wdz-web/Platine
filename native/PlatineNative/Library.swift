@@ -271,6 +271,18 @@ final class Library: ObservableObject {
     func addRoot(_ u: URL) { Roots.shared.add(u); rescan() }
     func project(of t: Track) -> Project? { projectOf[t.id].map { projects[$0] } }
 
+    /// Infos reprises de Platine.json (écrit par un autre appareil) : relire puis regrouper
+    func reloadShared() {
+        let ud = UserDefaults.standard
+        metas = (ud.data(forKey: "platine.native.meta").flatMap { try? JSONDecoder().decode([String: TrackMeta].self, from: $0) }) ?? [:]
+        starred = Set(ud.stringArray(forKey: "platine.native.star") ?? [])
+        playlists = (ud.data(forKey: "platine.native.playlists").flatMap { try? JSONDecoder().decode([Playlist].self, from: $0) }) ?? []
+        order = ud.dictionary(forKey: "platine.native.order") as? [String: Int] ?? [:]
+        hiddenV = Set(ud.stringArray(forKey: "platine.native.hiddenVersions") ?? [])
+        detached = ud.dictionary(forKey: "platine.native.detached") as? [String: String] ?? [:]
+        regroup()
+    }
+
     func rescan() {
         let roots = Roots.shared.urls
         rootNames = roots.map { $0.lastPathComponent }
@@ -288,6 +300,7 @@ final class Library: ObservableObject {
                 self.regroup()
                 self.scanning = false; self.lastSync = Date()
                 Families.shared.update(self.tracks)
+                PlatineFile.shared.sync()
                 if !before.isEmpty && (added > 0 || removed > 0) { self.slog("Synchro : \(added) ajouté\(added > 1 ? "s" : ""), \(removed) retiré\(removed > 1 ? "s" : "")") }
                 else if before.isEmpty { self.slog("Synchro : \(all.count) sons trouvés") }
             }
