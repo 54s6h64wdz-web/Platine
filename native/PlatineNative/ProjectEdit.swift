@@ -74,6 +74,10 @@ struct ProjectEditView: View {
     @State private var startName = ""
     @State private var message: String?
     @State private var undo: [Library.Detach] = []
+    @ObservedObject private var deck = Deck.shared
+    struct Drag { var id: String; var ids: [String]; var acc: CGFloat }
+    @State private var drag: Drag?
+    @State private var dragOff: CGFloat = 0
 
     private var p: Project? { lib.project(of: anchor) }
 
@@ -99,52 +103,116 @@ struct ProjectEditView: View {
             .background(Theme.bg.ignoresSafeArea())
         }
         .preferredColorScheme(.dark)
+        .interactiveDismissDisabled(drag != nil)
         .edgeBack { dismiss() }
         .onAppear { name = p?.name ?? ""; startName = name }
     }
 
+    private static let rowH: CGFloat = 62
     private func versions(_ p: Project) -> some View {
-        let all = (p.list + p.hiddenList).sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
-        return VStack(alignment: .leading, spacing: 10) {
-            Text(all.count > 1 ? "\(all.count) VERSIONS" : "1 VERSION").font(.system(size: 13, weight: .bold)).opacity(0.6).padding(.top, 8)
-            ForEach(all) { t in row(t, p) }
-            if p.dupeCount > 0 {
-                Text("\(p.dupeCount) doublon\(p.dupeCount > 1 ? "s" : "") (même audio, autre nom ou autre qualité) rangé\(p.dupeCount > 1 ? "s" : "") avec leur version : seul le meilleur fichier est montré.")
-                    .font(.system(size: 12)).opacity(0.55)
+        let all = (p.list + p.hiddenList).sorted { lib.rank($0, $1) }
+        let byId = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let ids = drag?.ids ?? all.map(\.id)
+        return VStack(alignment: .leading, spacing: 0) {
+            Text(all.count > 1 ? "\(all.count) VERSIONS" : "1 VERSION").font(.system(size: 13, weight: .bold)).opacity(0.6)
+                .padding(.top, 8).padding(.bottom, 6)
+            ForEach(ids.compactMap { byId[$0] }) { t in
+                let moving = drag?.id == t.id
+                row(t, p, ids: ids)
+                    .frame(height: Self.rowH)
+                    .background(moving ? Color.white.opacity(0.1) : .clear, in: RoundedRectangle(cornerRadius: 14))
+                    .offset(y: moving ? dragOff : 0)
+                    .zIndex(moving ? 1 : 0)
+                    .transaction { if moving { $0.animation = nil } }
             }
-            Text("Masquer : la version n'apparaît plus dans le projet, elle reste dans Dossiers et Tous.\nSortir : le son a été rangé ici par erreur, il redevient un projet à part et Platine ne le reproposera plus ici.")
-                .font(.system(size: 12)).opacity(0.55)
+            VStack(alignment: .leading, spacing: 8) {
+                if p.dupeCount > 0 {
+                    Text("\(p.dupeCount) doublon\(p.dupeCount > 1 ? "s" : "") (même audio, autre nom ou autre qualité) rangé\(p.dupeCount > 1 ? "s" : "") avec leur version : seul le meilleur fichier est montré.")
+                }
+                Text("▶ écouter (même mesure que la version en cours) · ≡ glisser pour changer l'ordre · ★ favorite (se lance par défaut) · œil : masquer (reste dans Dossiers et Tous) · Sortir : rangé ici par erreur, redevient un projet à part.")
+            }
+            .font(.system(size: 12)).opacity(0.55).padding(.top, 10)
         }
     }
-    private func row(_ t: Track, _ p: Project) -> some View {
+    private func row(_ t: Track, _ p: Project, ids: [String]) -> some View {
         let hidden = lib.hiddenV.contains(t.id)
         let lastShown = !hidden && p.list.count == 1
-        return HStack(spacing: 10) {
+        let many = p.list.count + p.hiddenList.count > 1
+        let cur = deck.track == t
+        let fav = t == p.main
+        return HStack(spacing: 8) {
+            if many { handle(t, ids: ids) }
+            Button { listen(t, p) } label: {
+                Image(systemName: cur && deck.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 14, weight: .bold))
+                    .frame(width: 38, height: 38)
+                    .foregroundStyle(cur ? Theme.bg : .white)
+                    .background(cur ? Theme.lime : .white.opacity(0.1), in: Circle())
+                    .contentTransition(.identity)
+            }
+            .buttonStyle(Snap())
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
-                    if t == p.main { Image(systemName: "star.fill").font(.system(size: 12)).foregroundStyle(Theme.lime) }
-                    Text(p.list.count + p.hiddenList.count > 1 ? Names.versionLabel(t.title, base: p.base) : lib.displayTitle(t))
+                    Text(many ? Names.versionLabel(t.title, base: p.base) : lib.displayTitle(t))
                         .font(.system(size: 15, weight: .semibold)).lineLimit(1)
                     if hidden { Text("masquée").font(.system(size: 12, weight: .semibold)).foregroundStyle(.orange) }
                 }
                 Text("\(t.stem).\(t.url.pathExtension) · \(t.folder)").font(.system(size: 12)).opacity(0.45).lineLimit(1)
             }
             .opacity(hidden ? 0.5 : 1)
-            Spacer(minLength: 4)
-            Button { lib.setHidden(t, !hidden) } label: {
-                Image(systemName: hidden ? "eye" : "eye.slash").font(.system(size: 15, weight: .semibold))
-                    .frame(width: 40, height: 36).background(.white.opacity(0.1), in: Capsule())
+            Spacer(minLength: 2)
+            if many {
+                Button { if !fav { lib.setMain(t); message = "« \(Names.versionLabel(t.title, base: p.base)) » se lance par défaut" } } label: {
+                    Image(systemName: fav ? "star.fill" : "star").font(.system(size: 15, weight: .semibold))
+                        .frame(width: 34, height: 36).foregroundStyle(fav ? Theme.lime : .white.opacity(0.75))
+                }
+                .accessibilityLabel(fav ? "Version favorite" : "En faire la version favorite")
             }
-            .disabled(lastShown).opacity(lastShown ? 0.3 : 1)
+            Button { lib.setHidden(t, !hidden) } label: {
+                Image(systemName: hidden ? "eye" : "eye.slash").font(.system(size: 14, weight: .semibold))
+                    .frame(width: 36, height: 34).background(.white.opacity(0.1), in: Capsule())
+            }
+            .disabled(lastShown || fav).opacity(lastShown || fav ? 0.3 : 1)
             .accessibilityLabel(hidden ? "Afficher cette version" : "Masquer cette version")
-            if p.list.count + p.hiddenList.count > 1 {
+            if many {
                 Button { out(t, p) } label: {
-                    Text("Sortir").font(.system(size: 14, weight: .semibold)).padding(.horizontal, 12).frame(height: 36)
+                    Text("Sortir").font(.system(size: 13, weight: .semibold)).padding(.horizontal, 10).frame(height: 34)
                         .background(.white.opacity(0.1), in: Capsule())
                 }
             }
         }
-        .padding(.vertical, 4)
+        .padding(.horizontal, 4)
+    }
+    /// Poignée : on glisse la ligne, elle échange sa place avec la voisine à mi-hauteur
+    private func handle(_ t: Track, ids: [String]) -> some View {
+        Image(systemName: "line.3.horizontal").font(.system(size: 16, weight: .semibold)).opacity(0.6)
+            .frame(width: 28, height: Self.rowH).contentShape(Rectangle())
+            .highPriorityGesture(DragGesture(minimumDistance: 0, coordinateSpace: .global)
+                .onChanged { v in
+                    var d = drag ?? Drag(id: t.id, ids: ids, acc: 0)
+                    guard var i = d.ids.firstIndex(of: t.id) else { return }
+                    var off = v.translation.height - d.acc
+                    var moved = false
+                    while off > Self.rowH / 2 && i < d.ids.count - 1 { d.ids.swapAt(i, i + 1); i += 1; d.acc += Self.rowH; off -= Self.rowH; moved = true }
+                    while off < -Self.rowH / 2 && i > 0 { d.ids.swapAt(i, i - 1); i -= 1; d.acc -= Self.rowH; off += Self.rowH; moved = true }
+                    if moved { UISelectionFeedbackGenerator().selectionChanged() }
+                    dragOff = off
+                    withAnimation(.easeOut(duration: 0.15)) { drag = d }
+                }
+                .onEnded { _ in
+                    if let d = drag { lib.setOrder(d.ids) }
+                    drag = nil; dragOff = 0
+                })
+            .accessibilityLabel("Glisser pour changer l'ordre")
+    }
+    /// Écouter une version : à la même mesure si une version du projet joue déjà, sinon depuis le début
+    private func listen(_ t: Track, _ p: Project) {
+        if deck.track == t { deck.toggle(); return }
+        if let cur = deck.track, lib.members(of: p).contains(cur) {
+            if !deck.isPlaying { deck.play() }
+            deck.switchVersion(t)
+        } else {
+            deck.load(t, in: p.list, autoplay: true)
+        }
     }
     /// Sons sortis pendant que la feuille est ouverte : on peut les remettre
     private var taken: some View {

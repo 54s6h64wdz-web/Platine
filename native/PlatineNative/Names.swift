@@ -185,7 +185,9 @@ enum Names {
         } else {
             let low = deaccent(title)
             r = !base.isEmpty && low.hasPrefix(base) ? String(title.dropFirst(base.count)) : title
-            r = r.replacingOccurrences(of: #"^[^A-Za-z0-9]+"#, with: "", options: .regularExpression).replacingOccurrences(of: "_", with: " ")
+            // « ZOOMOUT(-200) » → « -200 » : parenthèses retirées, un signe collé à un nombre gardé
+            r = r.replacingOccurrences(of: #"[()\[\]]"#, with: " ", options: .regularExpression)
+            r = r.replacingOccurrences(of: #"^(?:[^A-Za-z0-9+\-]|[+\-](?![0-9]))+"#, with: "", options: .regularExpression).replacingOccurrences(of: "_", with: " ")
         }
         r = squash(stripTags(r))
         return r.isEmpty ? "Original" : String(r.prefix(22))

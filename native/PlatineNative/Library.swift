@@ -75,6 +75,8 @@ final class Library: ObservableObject {
     @Published private(set) var coverStamp = 0          // change quand une pochette est réécrite
     @Published var syncLog: [String] = []
     private var projectOf: [String: Int] = [:]
+    /// ordre des versions choisi à la main (poignée dans Modifier le projet) : son → rang
+    @Published private(set) var order: [String: Int] = UserDefaults.standard.dictionary(forKey: "platine.native.order") as? [String: Int] ?? [:]
     @Published private(set) var hiddenV: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "platine.native.hiddenVersions") ?? [])
     /// sons sortis d'un projet à la main : son → jeton (le son et ses doublons gardent le même, ils restent ensemble)
     private var detached: [String: String] = UserDefaults.standard.dictionary(forKey: "platine.native.detached") as? [String: String] ?? [:]
@@ -98,8 +100,9 @@ final class Library: ObservableObject {
     }
     /// Étoile : choisir la version principale d'un projet
     func setMain(_ t: Track) {
-        if let p = project(of: t) { for u in p.list { starred.remove(u.id) } }
+        if let p = project(of: t) { for u in members(of: p) { starred.remove(u.id) } }
         starred.insert(t.id)
+        if hiddenV.remove(t.id) != nil { UserDefaults.standard.set(Array(hiddenV), forKey: "platine.native.hiddenVersions") }
         UserDefaults.standard.set(Array(starred), forKey: "platine.native.star")
         regroup()
     }
@@ -122,6 +125,17 @@ final class Library: ObservableObject {
         if let d = try? JSONEncoder().encode(metas) { UserDefaults.standard.set(d, forKey: "platine.native.meta") }
         regroup()
         slog(n.isEmpty ? "Projet « \(p.name) » : nom automatique" : "Projet renommé « \(n) »")
+    }
+    /// Ordre des versions d'un projet (du haut vers le bas)
+    func setOrder(_ ids: [String]) {
+        for (i, id) in ids.enumerated() { order[id] = i }
+        UserDefaults.standard.set(order, forKey: "platine.native.order")
+        regroup()
+    }
+    func rank(_ a: Track, _ b: Track) -> Bool { Self.before(a, b, order) }
+    static func before(_ a: Track, _ b: Track, _ order: [String: Int]) -> Bool {
+        let ra = order[a.id] ?? Int.max, rb = order[b.id] ?? Int.max
+        return ra != rb ? ra < rb : a.title.localizedStandardCompare(b.title) == .orderedAscending
     }
     /// Masquer une version : elle n'apparaît plus dans le projet (toujours dans Dossiers et Tous)
     func setHidden(_ t: Track, _ on: Bool) {
@@ -293,7 +307,7 @@ final class Library: ObservableObject {
         }
         for i in all.indices { if let f = chosen[all[i].id] { all[i].coverURL = Self.coverDir.appendingPathComponent(f) } }
         let (P, map, withBpm) = Self.group(all, metas: metas, starred: starred, links: Families.shared.links, dupes: Families.shared.dupes,
-                                            hiddenV: hiddenV, detached: detached)
+                                            hiddenV: hiddenV, detached: detached, order: order)
         tracks = withBpm.sorted { $0.modified > $1.modified }
         projects = P; projectOf = map
     }
@@ -389,7 +403,7 @@ final class Library: ObservableObject {
 
     // MARK: projets
     private static func group(_ tracks: [Track], metas: [String: TrackMeta], starred: Set<String>, links: [[String]] = [], dupes: [[String]] = [],
-                              hiddenV: Set<String> = [], detached: [String: String] = [:]) -> ([Project], [String: Int], [Track]) {
+                              hiddenV: Set<String> = [], detached: [String: String] = [:], order: [String: Int] = [:]) -> ([Project], [String: Int], [Track]) {
         let n = tracks.count
         // « Projet » choisi à la main dans Modifier : il décide du regroupement
         let keys = tracks.map { t -> String in
@@ -441,8 +455,8 @@ final class Library: ObservableObject {
         for (_, idx) in groups {
             let visible = idx.filter { !hidden.contains(out[$0].id) }.nonEmpty ?? idx
             let shown = visible.filter { !hiddenV.contains(out[$0].id) }.nonEmpty ?? visible     // jamais toutes masquées
-            let masked = visible.filter { !shown.contains($0) }.map { out[$0] }.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
-            var list = shown.map { out[$0] }.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+            let masked = visible.filter { !shown.contains($0) }.map { out[$0] }.sorted { before($0, $1, order) }
+            var list = shown.map { out[$0] }.sorted { before($0, $1, order) }
             // nom, BPM dominant et identité du projet : sur toutes ses versions, même masquées (sinon masquer changerait le nom et l'ambiance)
             let every = list + masked
             var cnt: [Double: Int] = [:]

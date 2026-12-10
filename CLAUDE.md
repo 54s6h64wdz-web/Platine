@@ -336,8 +336,13 @@ Images/s : 79–110 avant, 118–120 après. Mémoire dans la bibliothèque : 10
     ni le nom ni l'ambiance). Sortir (`Library.detach`, clé `platine.native.detached` son → jeton) : le son et ses doublons
     deviennent un projet à part, ne suivent plus les liens de familles ni les doublons ; les liens avec l'ancien projet sont
     défaits et les couples trouvés refusés (`Families.separate`) ; taper un « Projet » dans Modifier le range à nouveau.
-    Testé au Mac sur la bibliothèque (masquer, tout masquer, sortir, renommer, sortir avec doublon) ; écrans pas encore vus
-    (bibliothèque vide au simulateur). Sons pas encore téléchargés d'iCloud : sautés jusqu'à leur téléchargement.
+    Testé au Mac sur la bibliothèque (masquer, tout masquer, sortir, renommer, sortir avec doublon).
+    2e demande : dans la liste des versions, ▶ pour écouter (à la même mesure via `switchVersion` si une version du projet
+    est chargée, sinon depuis le début), poignée ≡ pour l'ordre (glisser manuel, échange à mi-hauteur de ligne, `Library.order`,
+    clé `platine.native.order`, ordre gardé partout : lecteur, lignes de projet), ★ pour la favorite (la démasque si besoin ;
+    une favorite ne peut pas être masquée). Vu au simulateur avec 3 sons copiés dans « Sur mon iPhone › AUDIO TEST »
+    (`File Provider Storage` du groupe `group.com.apple.FileProvider.LocalStorage`) : glisser, étoile, lecture OK.
+    Étiquette de version : « ZOOMOUT(-200) » donnait « 200) », maintenant « -200 » (banc des noms 274/274). Sons pas encore téléchargés d'iCloud : sautés jusqu'à leur téléchargement.
 
 ### Reste à faire
 
