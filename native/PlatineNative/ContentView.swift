@@ -15,8 +15,7 @@ struct ContentView: View {
     @State private var showPlayer = false
     @State private var picking = false
     @State private var search = ""
-    @State private var searching = false               // barre de recherche ouverte (tirer l'écran vers le bas)
-    @State private var pulled = false
+    @State private var searching = false               // barre de recherche ouverte (bouton loupe)
     @State private var scrollPos = ScrollPosition()
     @State private var listH: CGFloat = 800
     @FocusState private var searchFocus: Bool
@@ -90,15 +89,14 @@ struct ContentView: View {
             .scrollIndicators(.hidden)
             .scrollPosition($scrollPos)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listH = $0 }
-            // tirer vers le bas en haut de la liste : la recherche s'ouvre, et la synchro se lance en fond
-            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, y in
-                if y < -64 && !pulled { pulled = true; openSearch() }
-                if y >= -4 { pulled = false }
+            // tirer vers le bas : synchro des dossiers (la roue tourne jusqu'à la fin du scan)
+            .refreshable {
+                lib.rescan()
+                for _ in 0..<300 where lib.scanning { try? await Task.sleep(nanoseconds: 100_000_000) }
             }
             // parcourir les résultats : le clavier se range dès que le doigt fait défiler la liste
-            // (sauf pendant le geste qui vient d'ouvrir la recherche)
             .onScrollPhaseChange { _, phase in
-                if phase == .interacting && searchFocus && !pulled { searchFocus = false }
+                if phase == .interacting && searchFocus { searchFocus = false }
             }
             // balayer à gauche / à droite : onglet suivant / précédent ; depuis le bord gauche : retour
             .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { v in
@@ -178,10 +176,9 @@ struct ContentView: View {
         .foregroundStyle(.white)
     }
 
-    // MARK: recherche (tirer l'écran vers le bas)
+    // MARK: recherche (bouton loupe)
     private func openSearch() {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        if !lib.scanning && lib.hasRoots { lib.rescan() }
         withAnimation(.easeOut(duration: 0.2)) { scrollPos.scrollTo(edge: .top) }
         guard !searching else { searchFocus = true; return }
         withAnimation(.spring(duration: 0.3)) { searching = true }

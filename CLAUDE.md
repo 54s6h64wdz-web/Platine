@@ -226,6 +226,9 @@ Images/s : 79–110 avant, 118–120 après. Mémoire dans la bibliothèque : 10
   - Accueil : le bouton synchro (flèches qui tournent) est remplacé par une loupe : elle remonte en haut et
     ouvre la recherche (la synchro se lance en fond, comme en tirant vers le bas). « Synchro… » reste écrit
     sous le titre. Vérifié au simulateur.
+  - **10 déc. : Mounir n'aime pas la recherche en tirant vers le bas** → retirée. Tirer vers le bas = de nouveau
+    « tirer pour rafraîchir » (`.refreshable`, la roue tourne jusqu'à la fin du scan). La recherche s'ouvre
+    seulement avec la loupe (qui ne lance plus la synchro).
 
   - Pochette dans les fichiers : le bouton de Modifier devient « Écrire les infos dans les N versions » et écrit
     chaque version du projet (son titre et son BPM, la même pochette pour toutes) ; changer la pochette avec le
