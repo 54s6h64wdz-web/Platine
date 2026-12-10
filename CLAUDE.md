@@ -374,6 +374,30 @@ Images/s : 79–110 avant, 118–120 après. Mémoire dans la bibliothèque : 10
     Méthode : `xctrace record --template 'Power Profiler' --launch -- com.genetic.PlatineNative` (`--all-processes` et
     `--attach` refusés), Mounir change d'app à la minute ; la 1re minute ne donne aucune valeur (0) : la jeter.
 
+- Session 4 (11 déc.) — à tester sur l'iPhone :
+  - L'app s'appelle **« Platine »** sur l'écran d'accueil (plus « Platine N » ; demande de Mounir). Dans ces notes, « Platine N »
+    désigne toujours la version iPhone native.
+  - **Mute à l'appui long** (`MutePad`, PlayerView.swift) : coupé tant que le doigt reste posé (après 0,3 s, petite vibration),
+    puis le son revient à la mesure suivante (`Deck.muteHoldBegin` / `muteHoldEnd`). Toucher et double toucher inchangés.
+    Vu au simulateur (toucher et appui long ; le double toucher ne se teste pas avec l'outil).
+  - Feuille Edit : plus de retour par le bord gauche, seulement le geste de haut en bas.
+  - BPM détecté affiché sans « ≈ ».
+  - Reflets à l'inclinaison **validés** : allumés par défaut (nouvelle clé `p.tilt2`), réglage dans Paramètres (plus « Expérimental »).
+  - **Tonalité détectée** (`SoundPrint.key`, Families.swift) : l'empreinte garde 36 nombres en plus (12 notes sur tout le son, 12 à la
+    basse 35–260 Hz, 12 sur la 1re mesure jouée) ; profils de Krumhansl ; si la tonalité « jumelle » (La min / Do maj) est proche,
+    la basse et l'accord de départ décident, égalité → mineur. Affichée seulement si nette (`Families.keyMargin` 0,05) :
+    ≈ 2 sons sur 3. Tests : accords générés 22/24 ; sur la bibliothèque, 90 % des paires de sons aux mêmes accords d'accord
+    (70 % sans filtre). Aucun nom de fichier de Mounir n'a de tonalité : pas de vérité terrain, à confirmer à l'oreille.
+    Tonalité du nom ou tapée > détectée. Affichée à côté du BPM (lecteur, lignes), pré-remplie dans Modifier, écrite dans les
+    fichiers. Clés `platine.native.keys` / `keysSig` ; empreintes `.fp3` (160 octets d'en-tête), `Families.version` v4 (tout est
+    réanalysé une fois, ~2 min sur l'iPhone). Banc : scratchpad `keycheck/` (copie `enum SoundPrint` de Families.swift).
+  - La **liste des fonctions de la V1 est close** (« la version native est significativement meilleure, objectif accompli »).
+    La V1 (PWA / app Mac Electron) reste : Mounir l'utilise sur le Mac.
+  - **Prochaine étape (12 déc.) : version Mac native** en parallèle.
+  - **Fichier Platine dans iCloud** à faire pour que les versions (iPhone, Mac) partagent les mêmes infos : en attente du choix
+    de Mounir sur l'emplacement. Compte gratuit = pas de conteneur iCloud ni de clé-valeur iCloud : le fichier doit vivre dans
+    son dossier de sons.
+
 ### Reste à faire
 
 1. Police Unbounded (titres) : l'ajouter à l'app (fichier de police + Info.plist) ; Inter est
@@ -381,8 +405,7 @@ Images/s : 79–110 avant, 118–120 après. Mémoire dans la bibliothèque : 10
 2. Bandeau d'attente pendant la synchro (comme la V1).
 3. Vérifier la fluidité : le moniteur doit afficher ~120 i/s pendant la lecture ; sinon
    alléger l'ambiance animée (`AuraBackground`, 60 i/s en `drawingGroup`).
-4. Réglages de Platine dans iCloud (fichier dans le dossier AUDIO), pour les retrouver sur un autre appareil
-   (Mounir intéressé).
+4. Fichier Platine dans iCloud (voir session 4) : à faire avant ou avec la version Mac native.
 5. Plus tard : version Mac native, disques et ambiances en plus, dons et achats cosmétiques
    (compte développeur payant), faire tester à des beatmakers (Richie Beats).
 

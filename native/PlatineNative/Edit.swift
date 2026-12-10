@@ -119,7 +119,7 @@ struct TrackEditView: View {
         .onAppear {
             let m = lib.meta(track)
             title = m.title ?? track.title; artist = m.artist ?? ""; bpm = (m.bpm ?? track.bpm).map { fmtBpmPlain($0) } ?? ""
-            key = m.key ?? track.key ?? ""; project = m.project ?? ""; notes = m.notes ?? ""
+            key = m.key ?? track.key ?? Families.shared.keys[track.id] ?? ""; project = m.project ?? ""; notes = m.notes ?? ""
         }
     }
 
@@ -134,7 +134,7 @@ struct TrackEditView: View {
         let nameBpm = Names.meta(track.stem).bpm
         m.bpm = (b != nil && b! >= 40 && b! <= 250 && b != nameBpm) ? b : nil
         let k = key.trimmingCharacters(in: .whitespaces)
-        m.key = k.isEmpty || k == Names.meta(track.stem).key ? nil : k
+        m.key = k.isEmpty || k == Names.meta(track.stem).key || k == Families.shared.keys[track.id] ? nil : k
         m.project = project.trimmingCharacters(in: .whitespaces).isEmpty ? nil : project.trimmingCharacters(in: .whitespaces)
         m.notes = notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : notes
         if m != lib.meta(track) { lib.setMeta(track, m) }
@@ -412,7 +412,7 @@ struct SettingsView: View {
                 toggle("Loop activée par défaut", $prefs.loopDefault)
                 hint("Sur tous les sons dont le BPM est connu : dans le nom, d'après les autres versions, ou détecté. Si tu coupes la Loop sur un son, elle reste coupée.")
                 toggle("Détecter le BPM automatiquement", $prefs.autoBpm)
-                hint("Pour les sons sans BPM dans le nom (affiché « ≈ »). Corrige-le avec ÷2, ×2 ou en le tapant dans Edit → Loop.")
+                hint("Pour les sons sans BPM dans le nom. Corrige-le avec ÷2, ×2 ou en le tapant dans Edit → Loop.")
                 toggle("Modifier automatiquement les métadonnées", $prefs.writeTags)
                 hint("Platine écrit le titre, l'artiste, le BPM, la tonalité et la pochette dans tes fichiers (WAV, MP3, M4A) dès que tu les changes, pour les retrouver dans FL Studio, le Finder ou Musique. Le son n'est pas touché et la date du fichier est gardée.")
                 WriteAllRow()
@@ -430,9 +430,8 @@ struct SettingsView: View {
                     HStack { Text("Inertie, tape stop, vitesse max…"); Spacer(); Text("Régler ›").foregroundStyle(Theme.accent) }
                         .padding(16).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
                 }
-                label("Expérimental")
                 toggle("Reflets du CD qui suivent l'inclinaison", $prefs.tilt)
-                hint("En test : l'arc-en-ciel du CD est calculé comme sur un vrai disque et bouge quand tu penches le téléphone. Seulement quand le lecteur est ouvert, coupé en mode Économie d'énergie.")
+                hint("L'arc-en-ciel du CD bouge quand tu penches le téléphone. Seulement quand le lecteur est ouvert, coupé en mode Économie d'énergie.")
                 Button { lab = true } label: {
                     HStack { Text("Atelier reflets"); Spacer(); Text("Régler ›").foregroundStyle(Theme.accent) }
                         .padding(16).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
@@ -468,7 +467,7 @@ struct SettingsView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(12).background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))
                 label("Application")
-                hint("Platine N \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") — app native, installée depuis Xcode")
+                hint("Platine \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") — app native, installée depuis Xcode")
             }
             .padding(20)
         }

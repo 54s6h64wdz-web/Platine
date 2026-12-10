@@ -341,7 +341,7 @@ final class Tagger: ObservableObject {
         let st = Deck.stored(t)
         let auto = Prefs.shared.autoBpm ? st.bpmAuto.flatMap { $0 >= 40 && $0 <= 250 ? $0 : nil } : nil
         let bpm = st.bpm ?? (t.bpmInherited ? nil : t.bpm) ?? auto ?? t.bpm
-        return AudioTags(title: lib.displayTitle(t), artist: m.artist, bpm: bpm, key: m.key ?? t.key, cover: nil)
+        return AudioTags(title: lib.displayTitle(t), artist: m.artist, bpm: bpm, key: m.key ?? t.key ?? Families.shared.keys[t.id], cover: nil)
     }
 
     /// « Écrire tout » : toute la bibliothèque, un fichier après l'autre (ceux déjà à jour sont passés)

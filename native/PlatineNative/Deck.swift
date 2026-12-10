@@ -509,17 +509,31 @@ final class Deck: ObservableObject {
         case .held, .timed:
             mute = .off; c.mute(0)
         case .off:
-            let t = time, fwd = signedSpeed >= 0
-            var target: Double
-            if let g = grid {
-                let k = (t - g.start) / g.bar
-                target = g.start + (fwd ? floor(k + 1e-6) + 1 : ceil(k - 1e-6) - 1) * g.bar
-                if abs(target - t) < 0.05 { target += fwd ? g.bar : -g.bar }
-            } else { target = t + (fwd ? 2 : -2) }
-            mute = .timed(from: t, to: target)
-            wake()
-            c.mute(1, until: target * c.sr)
+            muteUntilNextBar(c)
         }
+    }
+    /// Coupé jusqu'à la prochaine mesure (dans le sens de lecture)
+    private func muteUntilNextBar(_ c: DeckCore) {
+        let t = time, fwd = signedSpeed >= 0
+        var target: Double
+        if let g = grid {
+            let k = (t - g.start) / g.bar
+            target = g.start + (fwd ? floor(k + 1e-6) + 1 : ceil(k - 1e-6) - 1) * g.bar
+            if abs(target - t) < 0.05 { target += fwd ? g.bar : -g.bar }
+        } else { target = t + (fwd ? 2 : -2) }
+        mute = .timed(from: t, to: target)
+        wake()
+        c.mute(1, until: target * c.sr)
+    }
+    /// Appui long : coupé tant que le doigt reste posé…
+    func muteHoldBegin() {
+        guard let c = core else { return }
+        mute = .held(from: time); wake(); c.mute(2)
+    }
+    /// … et au lever du doigt, le son revient à la mesure suivante
+    func muteHoldEnd() {
+        guard let c = core else { return }
+        muteUntilNextBar(c)
     }
     /// Avancement du mute minuté (0 → 1), nil quand il est fini
     var muteProgress: Double? {

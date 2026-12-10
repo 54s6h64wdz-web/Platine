@@ -22,15 +22,18 @@ enum SoundPrint {
         let bpm: Float, tonal: Float, n: Int
         let sh: [Float]                                // n × 96, chaque bout centré et normé
         var bands: [Float] = []                        // doublons : énergie (dB) de 6 bandes, ≈ 10,8 fois par seconde
+        var prof: [Float] = []                         // tonalité : 36 nombres = 12 notes sur tout le son, 12 à la basse, 12 sur la 1re mesure
         var frames: Int { bands.count / 6 }
     }
     static let empty = Print(bpm: 0, tonal: 0, n: 0, sh: [])
 
-    // ---- stockage : en-tête (4 nombres), bouts en octets signés, bandes en centièmes de dB (≈ 35 Ko par son)
+    // ---- stockage : en-tête (4 nombres), 12 notes, bouts en octets signés, bandes en centièmes de dB (≈ 35 Ko par son)
     static func encode(_ p: Print) -> Data {
         var d = Data()
         var h: [Float] = [p.bpm, p.tonal, Float(p.n), Float(p.frames)]
         d.append(Data(bytes: &h, count: 16))
+        var pr = p.prof.count == 36 ? p.prof : [Float](repeating: 0, count: 36)
+        d.append(Data(bytes: &pr, count: 144))
         d.append(contentsOf: p.sh.map { UInt8(bitPattern: Int8(max(-127, min(127, ($0 * 127).rounded())))) })
         var b = p.bands.map { Int16(max(-32000, min(32000, ($0 * 100).rounded()))) }
         d.append(Data(bytes: &b, count: b.count * 2))
@@ -40,11 +43,53 @@ enum SoundPrint {
         guard d.count >= 16 else { return nil }
         let h = d.prefix(16).withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
         let n = Int(h[2]), nb = Int(h[3])
-        guard n >= 0, nb >= 0, d.count == 16 + n * DIM + nb * 12 else { return nil }
-        let sh = d.subdata(in: 16..<(16 + n * DIM)).map { Float(Int8(bitPattern: $0)) / 127 }
-        let bands = d.subdata(in: (16 + n * DIM)..<d.count).withUnsafeBytes { $0.bindMemory(to: Int16.self).map { Float($0) / 100 } }
-        return Print(bpm: h[0], tonal: h[1], n: n, sh: sh, bands: bands)
+        let o = 160
+        guard n >= 0, nb >= 0, d.count == o + n * DIM + nb * 12 else { return nil }
+        let prof = d.subdata(in: 16..<o).withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
+        let sh = d.subdata(in: o..<(o + n * DIM)).map { Float(Int8(bitPattern: $0)) / 127 }
+        let bands = d.subdata(in: (o + n * DIM)..<d.count).withUnsafeBytes { $0.bindMemory(to: Int16.self).map { Float($0) / 100 } }
+        return Print(bpm: h[0], tonal: h[1], n: n, sh: sh, bands: bands, prof: prof)
     }
+
+    // ---- tonalité (profils de Krumhansl et Kessler : poids de chaque degré dans une gamme majeure / mineure)
+    private static let kMaj: [Float] = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88]
+    private static let kMin: [Float] = [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17]
+    static let noteNames = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]
+    private static func corr(_ a: [Float], _ b: [Float]) -> Float {
+        let ma = vDSP.mean(a), mb = vDSP.mean(b)
+        var num: Float = 0, da: Float = 0, db: Float = 0
+        for i in 0..<12 { let x = a[i] - ma, y = b[i] - mb; num += x * y; da += x * x; db += y * y }
+        return num / max(1e-9, sqrt(da * db))
+    }
+    /// Tonalité la plus probable (« A min », « Eb maj ») et sa netteté (écart avec la 2e) ; nil si le son n'a pas assez de notes
+    static func key(_ p: Print) -> (key: String, score: Float, margin: Float)? {
+        guard p.prof.count == 36, p.tonal >= minKeyTonal else { return nil }
+        let full = Array(p.prof[0..<12]), bass = Array(p.prof[12..<24]), first = Array(p.prof[24..<36])
+        guard (full.max() ?? 0) > 0 else { return nil }
+        // (tonique, mineur ?, corrélation)
+        var all: [(Int, Bool, Float)] = []
+        for t in 0..<12 {
+            let rot = (0..<12).map { full[(t + $0) % 12] }
+            all.append((t, false, corr(rot, kMaj)))
+            all.append((t, true, corr(rot, kMin)))
+        }
+        all.sort { $0.2 > $1.2 }
+        var best = all[0]
+        // la « jumelle » (relative) a les mêmes notes : si elle est presque aussi bien placée, la basse et la 1re mesure décident
+        let relT = best.1 ? (best.0 + 3) % 12 : (best.0 + 9) % 12
+        if let rel = all.first(where: { $0.0 == relT && $0.1 != best.1 }), rel.2 >= best.2 - 0.25 {
+            func cue(_ k: (Int, Bool, Float)) -> Float {
+                let bm = max(1e-6, bass.max() ?? 0), fm = max(1e-6, first.max() ?? 0)
+                let triad = [k.0, (k.0 + (k.1 ? 3 : 4)) % 12, (k.0 + 7) % 12]
+                return bass[k.0] / bm + triad.reduce(0) { $0 + first[$1] } / (3 * fm)
+            }
+            let a = cue(best), b = cue(rel)
+            if b > a + 0.02 || (abs(b - a) <= 0.02 && rel.1) { best = rel }       // égalité : mineur (le plus courant en beatmaking)
+        }
+        let second = all.first { !($0.0 == best.0 && $0.1 == best.1) && !($0.0 == relT && $0.1 != all[0].1) }?.2 ?? 0
+        return (noteNames[best.0] + (best.1 ? " min" : " maj"), best.2, all[0].2 - second)
+    }
+    static let minKeyTonal: Float = 0.2
 
     // ---- doublons : même audio, seule la qualité change (WAV / MP3 / AAC), même avec un autre nom
     private static let bandEdges: [Double] = [30, 150, 400, 1000, 2000, 3500, 5400]
@@ -121,6 +166,12 @@ enum SoundPrint {
         return ((Int((69 + 12 * log2(f / 440)).rounded()) % 12) + 12) % 12
     }
     private static let KMAX = binPC.lastIndex { $0 >= 0 }! + 1
+    /// Notes à la basse, 808 comprises (35–260 Hz)
+    private static let bassPC: [Int] = (0..<NFFT / 2).map { k in
+        let f = Double(k) * SR / Double(NFFT)
+        if f < 35 || f > 260 { return -1 }
+        return ((Int((69 + 12 * log2(f / 440)).rounded()) % 12) + 12) % 12
+    }
 
     static func compute(_ url: URL, bpm nameBpm: Double?) -> Print? {
         guard let x = load(url), x.count > NFFT * 8 else { return nil }
@@ -169,8 +220,28 @@ enum SoundPrint {
                 if binPC[k] >= 0 { chroma[f * 12 + binPC[k]] += hm }
             }
         }
+        // tonalité : chaque image compte pareil (normée par sa note la plus forte), pour qu'un passage fort n'écrase pas le reste ;
+        // plus la basse (70–260 Hz) et la première mesure jouée, pour départager La mineur et Do majeur (mêmes notes)
+        var prof = [Float](repeating: 0, count: 36)
+        var e = [Float](repeating: 0, count: F)
+        for f in 0..<F {
+            let mx = (0..<12).map { chroma[f * 12 + $0] }.max() ?? 0
+            if mx > 1e-6 { for p in 0..<12 { prof[p] += chroma[f * 12 + p] / mx } }
+            var bmx: Float = 0, b = [Float](repeating: 0, count: 12)
+            for k in 1..<KMAX where bassPC[k] >= 0 { b[bassPC[k]] += spec[f * KMAX + k]; e[f] += spec[f * KMAX + k] }
+            bmx = b.max() ?? 0
+            if bmx > 1e-6 { for p in 0..<12 { prof[12 + p] += b[p] / bmx } }
+            e[f] += (0..<12).reduce(0) { $0 + chroma[f * 12 + $1] }
+        }
+        if let peak = e.max(), peak > 0, let f0 = e.firstIndex(where: { $0 > peak * 0.1 }) {
+            let barFrames = Int(4 * 60 / (nameBpm ?? 120) * SR / Double(HOP))
+            for f in f0..<min(F, f0 + max(8, barFrames)) {
+                let mx = (0..<12).map { chroma[f * 12 + $0] }.max() ?? 0
+                if mx > 1e-6 { for p in 0..<12 { prof[24 + p] += chroma[f * 12 + p] / mx } }
+            }
+        }
         let tonal = Float(eAll > 0 ? eH / eAll : 0)
-        if tonal < minTonal { return Print(bpm: 0, tonal: tonal, n: 0, sh: [], bands: bands) }
+        if tonal < minTonal { return Print(bpm: 0, tonal: tonal, n: 0, sh: [], bands: bands, prof: prof) }
         // temps : BPM du nom, sinon estimé ; replié entre 85 et 170
         var bpm = nameBpm ?? tempo(flux)
         while bpm < 85 { bpm *= 2 }
@@ -195,8 +266,8 @@ enum SoundPrint {
             let nn = sqrt(vDSP.sumOfSquares(v)); if nn > 1e-9 { v = v.map { $0 / nn } }
             sh += v; n += 1
         }
-        if n < 2 { return Print(bpm: Float(bpm), tonal: tonal, n: 0, sh: [], bands: bands) }
-        return Print(bpm: Float(bpm), tonal: tonal, n: n, sh: sh, bands: bands)
+        if n < 2 { return Print(bpm: Float(bpm), tonal: tonal, n: 0, sh: [], bands: bands, prof: prof) }
+        return Print(bpm: Float(bpm), tonal: tonal, n: n, sh: sh, bands: bands, prof: prof)
     }
 
     /// Tempo par autocorrélation du flux (70–180 BPM, avec une préférence douce autour de 120)
@@ -254,7 +325,7 @@ final class Families: ObservableObject {
     // Réglé avec les choix de Mounir (10 déc. : 21 « Relier », 11 « Pas lié », tous retrouvés par ces deux règles) :
     static let minPairTonal: Float = 0.2      // un son presque sans notes (plucks courts, voix, coups) donne une empreinte peu fiable
     static let shiftedZ: Float = 4.0          // avec un pitch différent, 12 essais = plus de chances de hasard : il faut plus sûr
-    static let version = "v3"                 // changer ce nom refait la comparaison chez tout le monde
+    static let version = "v4"                 // changer ce nom refait la comparaison chez tout le monde
     @Published private(set) var pairs: [Pair] = []
     @Published private(set) var links: [[String]] = []          // liens confirmés (couples de sons)
     @Published private(set) var refused: Set<String> = []       // « pas lié »
@@ -263,6 +334,9 @@ final class Families: ObservableObject {
     @Published private(set) var total = 0
     @Published private(set) var running = false
     @Published private(set) var analysed = 0                    // sons qui ont une empreinte utilisable
+    /// Tonalités détectées (son → « A min »), seulement quand la détection est nette
+    @Published private(set) var keys: [String: String] = [:]
+    static let keyMargin: Float = 0.05        // mesuré le 11 déc. : 90 % des versions d'une même prod d'accord au-dessus
 
     private let ud = UserDefaults.standard
     private var active = true
@@ -277,6 +351,7 @@ final class Families: ObservableObject {
         links = ud.array(forKey: "platine.native.links") as? [[String]] ?? []
         refused = Set(ud.stringArray(forKey: "platine.native.linksNo") ?? [])
         dupes = ud.array(forKey: "platine.native.dupes") as? [[String]] ?? []
+        keys = ud.dictionary(forKey: "platine.native.keys") as? [String: String] ?? [:]
         if let d = ud.data(forKey: "platine.native.pairs"), let p = try? JSONDecoder().decode([Pair].self, from: d) { pairs = p }
         analysed = ud.integer(forKey: "platine.native.pairsN")
         let nc = NotificationCenter.default
@@ -346,7 +421,7 @@ final class Families: ObservableObject {
         let dir = self.dir
         DispatchQueue.global(qos: .utility).async {
             let fm = FileManager.default
-            func file(_ t: Track) -> URL { dir.appendingPathComponent(Library.stableName(t.id) + "-\(Int(t.modified.timeIntervalSince1970)).fp2") }
+            func file(_ t: Track) -> URL { dir.appendingPathComponent(Library.stableName(t.id) + "-\(Int(t.modified.timeIntervalSince1970)).fp3") }
             let todo = list.filter { !fm.fileExists(atPath: file($0).path) }
             DispatchQueue.main.async { self.total = todo.count; self.done = 0 }
             // empreintes manquantes (deux à la fois)
@@ -371,9 +446,24 @@ final class Families: ObservableObject {
             // ménage : empreintes de sons disparus ou modifiés
             let keep = Set(list.map { file($0).lastPathComponent })
             for f in (try? fm.contentsOfDirectory(atPath: dir.path)) ?? [] where !keep.contains(f) { try? fm.removeItem(at: dir.appendingPathComponent(f)) }
+            // tonalités (même partiellement analysé), seulement si l'ensemble des empreintes a changé
+            let names = list.map { file($0).lastPathComponent }.sorted()
+            let ksig = Self.version + "k" + Library.stableName(list.filter { fm.fileExists(atPath: file($0).path) }.map { file($0).lastPathComponent }.sorted().joined(separator: "|"))
+            if ksig != UserDefaults.standard.string(forKey: "platine.native.keysSig") {
+                var keys: [String: String] = [:]
+                for t in list {
+                    autoreleasepool {
+                        if let d = try? Data(contentsOf: file(t)), let p = SoundPrint.decode(d), let k = SoundPrint.key(p), k.margin >= Self.keyMargin { keys[t.id] = k.key }
+                    }
+                }
+                DispatchQueue.main.async {
+                    self.keys = keys
+                    UserDefaults.standard.set(keys, forKey: "platine.native.keys"); UserDefaults.standard.set(ksig, forKey: "platine.native.keysSig")
+                    Library.shared.regroup()
+                }
+            }
             if stopped { DispatchQueue.main.async { self.running = false }; return }
             // comparaison, seulement si l'ensemble des empreintes a changé
-            let names = list.map { file($0).lastPathComponent }.sorted()
             let sig = Self.version + Library.stableName(names.joined(separator: "|"))
             if sig == UserDefaults.standard.string(forKey: "platine.native.pairsSig") {
                 DispatchQueue.main.async { self.finish() }

@@ -299,6 +299,8 @@ final class Library: ObservableObject {
     /// Applique les infos modifiées et regroupe en projets
     func regroup() {
         var all = raw
+        let detected = Families.shared.keys
+        for i in all.indices where all[i].key == nil { all[i].key = detected[all[i].id] }     // tonalité détectée si le nom n'en a pas
         for i in all.indices {
             guard let m = metas[all[i].id] else { continue }
             if let t = m.title { all[i].title = t }

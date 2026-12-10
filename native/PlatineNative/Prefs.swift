@@ -18,7 +18,7 @@ final class Prefs: ObservableObject {
     /// Écrire titre, artiste, BPM, tonalité et pochette dans les fichiers audio (éteint par défaut)
     @Published var writeTags: Bool { didSet { ud.set(writeTags, forKey: "p.writeTags") } }
     /// Reflets du CD qui suivent l'inclinaison du téléphone
-    @Published var tilt: Bool { didSet { ud.set(tilt, forKey: "p.tilt"); Tilt.shared.refresh() } }
+    @Published var tilt: Bool { didSet { ud.set(tilt, forKey: "p.tilt2"); Tilt.shared.refresh() } }
     /// Réglages de l'Atelier reflets (vide = valeurs de départ)
     @Published var cdVals: [String: Double] { didSet { ud.set(cdVals, forKey: "p.cdVals") } }
     func cd(_ k: String) -> Double { cdVals[k] ?? CDParam.byId(k)?.def ?? 0 }
@@ -41,7 +41,7 @@ final class Prefs: ObservableObject {
         coverAuto = b("p.coverAuto", true)
         monitor = b("p.monitor", false)
         writeTags = b("p.writeTags", false)
-        tilt = b("p.tilt", false)                 // expérimental : éteint par défaut
+        tilt = b("p.tilt2", true)                 // validé le 11 déc. : allumé par défaut (nouvelle clé pour l'allumer chez tous)
         cdVals = ud.dictionary(forKey: "p.cdVals") as? [String: Double] ?? [:]
         families = b("p.families", true)
         tabs = ud.dictionary(forKey: "p.tabs") as? [String: Bool] ?? [:]

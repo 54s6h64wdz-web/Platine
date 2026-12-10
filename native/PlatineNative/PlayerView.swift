@@ -183,8 +183,8 @@ struct PlayerView: View {
                 .frame(height: 34)
             HStack(spacing: 6) {
                 Text(deck.track.flatMap { lib.meta($0).artist } ?? "genetic").font(.system(size: 14, weight: .medium)).foregroundStyle(a.sub)
-                if let b = fmtBpm(deck.bpm) { Chip(text: (deck.bpmIsAuto ? "≈ " : "") + b) }
-                if let k = deck.track.flatMap({ lib.meta($0).key ?? $0.key }) { Chip(text: k) }
+                if let b = fmtBpm(deck.bpm) { Chip(text: b) }
+                if let k = deck.track.flatMap({ lib.meta($0).key ?? $0.key ?? Families.shared.keys[$0.id] }) { Chip(text: k) }
                 if deck.loading || deck.analyzing { ProgressView().tint(.white).scaleEffect(0.8) }
             }
             if let p = project, p.list.count > 1 {
@@ -551,7 +551,7 @@ struct PlayerView: View {
                     .glass(Circle(), fallback: 0.1)
             }
             // (bouton « répéter » retiré le 10 déc. : la loop orange fait déjà ce travail)
-            Button { deck.muteTap() } label: { MuteButton(deck: deck) }
+            MutePad(deck: deck)
             Spacer()
             Button { editing = true } label: {
                 HStack(spacing: 8) { Image(systemName: "slider.horizontal.3"); Text("Edit") }
@@ -561,6 +561,39 @@ struct PlayerView: View {
             }
         } }
         .sheet(isPresented: $addingToPlaylist) { if let t = deck.track { AddToPlaylistView(tracks: [t]) } }
+    }
+}
+
+/// Gestes du mute : toucher = coupé jusqu'à la mesure suivante ; double toucher = tenu ;
+/// appui long = coupé tant que le doigt reste posé, puis le son revient à la mesure suivante
+struct MutePad: View {
+    @ObservedObject var deck: Deck
+    @State private var down: Date?
+    @State private var longOn = false
+    @State private var timer: DispatchWorkItem?
+    var body: some View {
+        MuteButton(deck: deck)
+            .contentShape(Circle())
+            .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .global)
+                .onChanged { _ in
+                    guard down == nil else { return }
+                    down = Date(); longOn = false
+                    let w = DispatchWorkItem {
+                        guard down != nil else { return }
+                        longOn = true
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                        deck.muteHoldBegin()
+                    }
+                    timer = w
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: w)
+                }
+                .onEnded { _ in
+                    timer?.cancel(); timer = nil; down = nil
+                    if longOn { deck.muteHoldEnd() } else { deck.muteTap() }
+                    longOn = false
+                })
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { deck.muteTap() }
     }
 }
 
@@ -696,7 +729,6 @@ struct EditSheet: View {
         .foregroundStyle(.white)
         .preferredColorScheme(.dark)
         // bord gauche : fermer seulement depuis le premier onglet (ailleurs, on revient à l'onglet d'avant)
-        .edgeBack(tab == 0) { dismiss() }
     }
     private func page<C: View>(@ViewBuilder _ c: () -> C) -> some View {
         ScrollView { c().frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 20) }

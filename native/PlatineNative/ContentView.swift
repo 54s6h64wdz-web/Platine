@@ -464,6 +464,7 @@ struct ProjectRow: View {
     private var meta: some View {
         var parts: [String] = []
         if let b = fmtBpm(p.bpm) { parts.append(b) }
+        if let k = p.main.key { parts.append(k) }
         if let d = p.main.duration { parts.append(fmtTime(d)) }
         let rest = parts.joined(separator: " · ")
         return HStack(spacing: 0) {
@@ -490,7 +491,7 @@ struct TrackRow: View {
             CDThumb(cover: Library.shared.coverURL(for: t), size: 50)
             VStack(alignment: .leading, spacing: 3) {
                 Text(t.title).font(.system(size: 16, weight: .semibold)).lineLimit(1)
-                Text([fmtBpm(t.bpm), t.duration.map { fmtTime($0) }, sub].compactMap { $0 }.joined(separator: " · "))
+                Text([fmtBpm(t.bpm), t.key, t.duration.map { fmtTime($0) }, sub].compactMap { $0 }.joined(separator: " · "))
                     .font(.system(size: 13)).foregroundStyle(.white.opacity(0.5)).lineLimit(1)
             }
             Spacer()
