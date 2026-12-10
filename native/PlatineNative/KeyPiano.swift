@@ -81,7 +81,7 @@ struct KeyBubble: View {
             HStack(spacing: 2) {
                 ForEach(whites, id: \.self) { pc in
                     let lit = pc == root.pc
-                    UnevenRoundedRectangle(bottomLeadingRadius: 5, bottomTrailingRadius: 5)
+                    UnevenRoundedRectangle(bottomLeadingRadius: 7, bottomTrailingRadius: 7, style: .continuous)
                         .fill(lit ? Theme.lime : Color.white.opacity(0.82))
                         .shadow(color: lit ? Theme.lime.opacity(0.9) : .clear, radius: 9)
                         .overlay(alignment: .bottom) {
@@ -92,7 +92,7 @@ struct KeyBubble: View {
             }
             ForEach(blacks, id: \.pc) { b in
                 let lit = b.pc == root.pc
-                UnevenRoundedRectangle(bottomLeadingRadius: 3, bottomTrailingRadius: 3)
+                UnevenRoundedRectangle(bottomLeadingRadius: 4, bottomTrailingRadius: 4, style: .continuous)
                     .fill(lit ? Theme.lime : Color(white: 0.07).opacity(0.88))
                     .shadow(color: lit ? Theme.lime.opacity(0.9) : .clear, radius: 9)
                     .overlay(alignment: .bottom) {
@@ -103,6 +103,7 @@ struct KeyBubble: View {
             }
         }
         .frame(width: 7 * ww - 2, height: h, alignment: .topLeading)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))   // suit l'arrondi de la bulle
         .accessibilityHidden(true)
     }
 }
