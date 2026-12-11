@@ -15,8 +15,12 @@ enum Mac {
         for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
             scene.sizeRestrictions?.minimumSize = CGSize(width: 900, height: 640)
             // pas de barre de titre noire : les boutons rouge / jaune / vert se posent sur la carte de la bibliothèque
+            // barre d'outils vide et transparente : macOS place alors les boutons plus bas et plus à droite,
+            // bien à l'intérieur de la carte arrondie
             scene.titlebar?.titleVisibility = .hidden
-            scene.titlebar?.toolbar = nil
+            scene.titlebar?.toolbar = NSToolbar(identifier: "platine")
+            scene.titlebar?.toolbarStyle = .unified
+            scene.titlebar?.separatorStyle = .none
         }
         #endif
     }
