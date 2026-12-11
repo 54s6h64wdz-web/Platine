@@ -525,6 +525,31 @@ final class Deck: ObservableObject {
         wake()
         c.mute(1, until: target * c.sr)
     }
+    /// Doigt posé sur le mute : le son est coupé TOUT DE SUITE (pas d'attente pour savoir si c'est un appui long).
+    /// Au lever : appui court = coupé jusqu'à la mesure suivante (deux touchers rapides = tenu, toucher pendant
+    /// un mute = son remis) ; appui long = le son revient à la mesure suivante.
+    private enum Press { case fresh, double, cancel }
+    private var press: Press = .fresh
+    func mutePressBegin() {
+        guard let c = core else { return }
+        let quick = lastMuteTap.map { Date().timeIntervalSince($0) < 0.35 } ?? false
+        switch mute {
+        case .off: press = .fresh
+        case .timed: press = quick ? .double : .cancel
+        case .held: press = .cancel
+        }
+        if case .held = mute {} else { mute = .held(from: time); wake(); c.mute(2) }
+    }
+    func mutePressEnd(long: Bool) {
+        guard let c = core else { return }
+        lastMuteTap = Date()
+        switch press {
+        case .fresh: muteUntilNextBar(c)
+        case .double: mute = .held(from: time); c.mute(2); say("Mute tenu : touche encore pour remettre le son", 1.6)
+        case .cancel: if long { muteUntilNextBar(c) } else { mute = .off; c.mute(0) }
+        }
+        press = .fresh
+    }
     /// Appui long : coupé tant que le doigt reste posé…
     func muteHoldBegin() {
         guard let c = core else { return }

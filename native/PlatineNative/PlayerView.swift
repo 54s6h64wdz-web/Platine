@@ -27,6 +27,8 @@ struct PlayerView: View {
     @State private var pinchBase: Double?
     @State private var editing = false
     @State private var editingTrack = false
+    @State private var editingArtists = false
+    @State private var renaming: Track?
     @State private var editingProject = false
     @State private var discSettings = false
     @State private var exportingVideo = false
@@ -121,9 +123,13 @@ struct PlayerView: View {
         .sheet(isPresented: $editingTrack) {
             if let t = deck.track { TrackEditView(track: t) }
         }
+        .sheet(isPresented: $editingArtists) {
+            if let t = deck.track { ArtistsSheet(track: t).presentationDetents([.medium, .large]) }
+        }
+        .versionRename($renaming)
         .sheet(isPresented: $exportingVideo) {
             VideoExportView(deck: deck, amb: amb, print: printImage, title: project?.name ?? deck.track?.title ?? "Platine",
-                            artist: deck.track.flatMap { lib.meta($0).artist } ?? "genetic")
+                            artist: lib.artistLine(deck.track))
         }
         .sheet(isPresented: $discSettings) {
             DiscSettingsView()
@@ -164,7 +170,8 @@ struct PlayerView: View {
             }
             Menu {
                 Button { editingTrack = true } label: { Label("Ce son", systemImage: "waveform") }
-                Button { editingProject = true } label: { Label("Le projet (nom, pochette, versions)", systemImage: "square.stack") }
+                Button { editingProject = true } label: { Label("Le projet (nom, artistes, pochette, versions)", systemImage: "square.stack") }
+                Button { editingArtists = true } label: { Label("Artistes", systemImage: "person.2") }
             } label: {
                 Text("Modifier").font(.system(size: 15, weight: .semibold))
                     .padding(.horizontal, 16).frame(height: 40)
@@ -182,7 +189,11 @@ struct PlayerView: View {
             Marquee(text: project?.name ?? deck.track.map { lib.displayTitle($0) } ?? "—", font: Theme.display(26), color: a.title)
                 .frame(height: 34)
             HStack(spacing: 6) {
-                Text(deck.track.flatMap { lib.meta($0).artist } ?? "genetic").font(.system(size: 14, weight: .medium)).foregroundStyle(a.sub)
+                Button { editingArtists = true } label: {
+                    Text(lib.artistLine(deck.track)).font(.system(size: 14, weight: .medium)).foregroundStyle(a.sub).lineLimit(1)
+                }
+                .disabled(deck.track == nil)
+                .accessibilityHint("Choisir les artistes")
                 if let b = fmtBpm(deck.bpm) { Chip(text: b) }
                 if let k = deck.track.flatMap({ lib.meta($0).key ?? $0.key ?? Families.shared.keys[$0.id] }) { KeyChip(key: k) }
                 if deck.loading || deck.analyzing { ProgressView().tint(.white).scaleEffect(0.8) }
@@ -215,6 +226,7 @@ struct PlayerView: View {
                                             Label("Version favorite (se lance par défaut)", systemImage: "star")
                                         }
                                     }
+                                    Button { renaming = t } label: { Label("Renommer la version", systemImage: "pencil") }
                                     Button { lib.setHidden(t, true); deck.say("« \(p.label(t)) » masquée (Modifier le projet pour la remettre)") } label: {
                                         Label("Masquer cette version", systemImage: "eye.slash")
                                     }
@@ -241,7 +253,7 @@ struct PlayerView: View {
     private var printImage: UIImage {
         let t = deck.track
         let year = Calendar.current.component(.year, from: t?.modified ?? Date())
-        return DiscPrint.image(title: project?.name ?? t?.title ?? "Platine", artist: t.flatMap { lib.meta($0).artist } ?? "genetic", bpm: deck.bpm, year: year,
+        return DiscPrint.image(title: project?.name ?? t?.title ?? "Platine", artist: lib.artistLine(t), bpm: deck.bpm, year: year,
                                cover: deck.cover, coverKey: (t?.coverURL?.path ?? project?.cover?.path ?? "") + "\(lib.coverStamp)")
     }
     /// Taille du disque comme la V1 : 74 % de la largeur, 320 pt maximum
@@ -564,33 +576,26 @@ struct PlayerView: View {
     }
 }
 
-/// Gestes du mute : toucher = coupé jusqu'à la mesure suivante ; double toucher = tenu ;
+/// Gestes du mute : le son est coupé dès que le doigt se pose.
+/// Toucher = coupé jusqu'à la mesure suivante ; double toucher = tenu ;
 /// appui long = coupé tant que le doigt reste posé, puis le son revient à la mesure suivante
 struct MutePad: View {
     @ObservedObject var deck: Deck
     @State private var down: Date?
-    @State private var longOn = false
-    @State private var timer: DispatchWorkItem?
     var body: some View {
         MuteButton(deck: deck)
             .contentShape(Circle())
             .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .global)
                 .onChanged { _ in
                     guard down == nil else { return }
-                    down = Date(); longOn = false
-                    let w = DispatchWorkItem {
-                        guard down != nil else { return }
-                        longOn = true
-                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                        deck.muteHoldBegin()
-                    }
-                    timer = w
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: w)
+                    down = Date()
+                    deck.mutePressBegin()
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 }
                 .onEnded { _ in
-                    timer?.cancel(); timer = nil; down = nil
-                    if longOn { deck.muteHoldEnd() } else { deck.muteTap() }
-                    longOn = false
+                    let long = down.map { Date().timeIntervalSince($0) >= 0.3 } ?? false
+                    down = nil
+                    deck.mutePressEnd(long: long)
                 })
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { deck.muteTap() }

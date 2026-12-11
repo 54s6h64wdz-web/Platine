@@ -33,7 +33,10 @@ struct Project: Identifiable {
     var hiddenList: [Track] = []   // versions masquées à la main (Modifier le projet / appui long)
     var dupeCount = 0              // doublons (même audio) rangés avec leur version, non montrés
     var cover: URL? { main.coverURL ?? list.first { $0.coverURL != nil }?.coverURL }
-    func label(_ t: Track) -> String { list.count > 1 ? Names.versionLabel(t.title, base: base) : "Original" }
+    var names: [String: String] = [:]   // noms de versions choisis à la main
+    func label(_ t: Track) -> String { names[t.id] ?? (list.count > 1 ? Names.versionLabel(t.title, base: base) : "Original") }
+    /// Nom d'une version (même seule dans le projet)
+    func vname(_ t: Track) -> String { names[t.id] ?? Names.versionLabel(t.title, base: base) }
 }
 
 /// Dossiers autorisés par l'utilisateur, retrouvés à chaque lancement grâce à un marque-page.
@@ -107,6 +110,46 @@ final class Library: ObservableObject {
         regroup()
     }
     func coverURL(for t: Track) -> URL? { t.coverURL ?? project(of: t)?.cover }
+
+    // MARK: artistes
+    /// Artistes d'un son (vide = rien de choisi)
+    func artists(_ t: Track) -> [String] { meta(t).artistList }
+    /// Ligne affichée : « Richie Beats & genetic » ; « genetic » si rien n'est choisi
+    func artistLine(_ t: Track?) -> String { t.map { Self.join(artists($0)) }.flatMap { $0.isEmpty ? nil : $0 } ?? "genetic" }
+    static func join(_ a: [String]) -> String {
+        a.count <= 1 ? (a.first ?? "") : a.dropLast().joined(separator: ", ") + " & " + a.last!
+    }
+    /// Tous les artistes déjà utilisés, les plus fréquents d'abord (même nom à la casse près = un seul)
+    var allArtists: [String] {
+        var n: [String: (name: String, count: Int)] = [:]
+        for m in metas.values { for a in m.artistList {
+            let k = Self.norm(a); guard !k.isEmpty else { continue }
+            n[k, default: (a, 0)].count += 1
+        } }
+        return n.values.sorted { $0.count != $1.count ? $0.count > $1.count : $0.name.localizedStandardCompare($1.name) == .orderedAscending }.map(\.name)
+    }
+    /// Mêmes artistes pour plusieurs sons (tout le projet, ou une version)
+    func setArtists(_ a: [String], for list: [Track]) {
+        for t in list {
+            var m = metas[t.id] ?? TrackMeta()
+            guard m.artistList != a else { continue }
+            m.setArtists(a)
+            metas[t.id] = m.isEmpty ? nil : m
+            if let n = tracks.first(where: { $0.id == t.id }) { Tagger.shared.changed(n) }
+        }
+        if let d = try? JSONEncoder().encode(metas) { UserDefaults.standard.set(d, forKey: "platine.native.meta") }
+        objectWillChange.send()
+    }
+    /// Renommer une version (vide = nom tiré du fichier)
+    func renameVersion(_ t: Track, _ name: String) {
+        var n = name.trimmingCharacters(in: .whitespaces)
+        if let p = project(of: t), n == Names.versionLabel(t.title, base: p.base) { n = "" }   // nom automatique : rien à garder
+        var m = metas[t.id] ?? TrackMeta()
+        m.version = n.isEmpty ? nil : n
+        metas[t.id] = m.isEmpty ? nil : m
+        if let d = try? JSONEncoder().encode(metas) { UserDefaults.standard.set(d, forKey: "platine.native.meta") }
+        regroup()
+    }
 
     // MARK: modifier un projet
     /// Tous les sons rangés dans le projet (versions montrées, masquées, doublons)
@@ -505,7 +548,8 @@ final class Library: ObservableObject {
             let mainT = list.first { $0.id == main.id } ?? main
             let p = Project(id: natural.id, name: name, base: base, list: list, main: mainT,
                             date: list.map(\.modified).max() ?? .distantPast, bpm: mainT.bpm,
-                            hiddenList: masked, dupeCount: idx.count - visible.count)
+                            hiddenList: masked, dupeCount: idx.count - visible.count,
+                            names: Dictionary((list + masked).compactMap { t in metas[t.id]?.version.map { (t.id, $0) } }, uniquingKeysWith: { a, _ in a }))
             projects.append(p)
         }
         projects.sort { $0.date > $1.date }
@@ -522,12 +566,16 @@ extension Array { var nonEmpty: Self? { isEmpty ? nil : self } }
 /// Infos d'un son modifiées à la main (« Modifier »)
 struct TrackMeta: Codable, Equatable {
     var title: String?
-    var artist: String?
+    var artist: String?             // ancien champ (un seul artiste) : lu, remplacé par `artists` à la 1re modif
+    var artists: [String]?          // artistes du son (projet ou version), dans l'ordre choisi
+    var version: String?            // nom de la version choisi à la main (sinon tiré du nom de fichier)
     var bpm: Double?
     var key: String?
     var project: String?
     var notes: String?
     var isEmpty: Bool { self == TrackMeta() }
+    var artistList: [String] { artists ?? artist.map { [$0] } ?? [] }
+    mutating func setArtists(_ a: [String]) { artist = nil; artists = a.isEmpty ? nil : a }
 }
 
 /// Règles d'une playlist intelligente

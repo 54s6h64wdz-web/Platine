@@ -199,7 +199,7 @@ struct ContentView: View {
         HStack(spacing: 10) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").opacity(0.55)
-                TextField("Projet, son, dossier, BPM…", text: $search)
+                TextField("Projet, son, artiste, BPM…", text: $search)
                     .focused($searchFocus).submitLabel(.search)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                 if !search.isEmpty {
@@ -215,7 +215,7 @@ struct ContentView: View {
     /// Résultats dans toute la bibliothèque : projets (nom ou une de leurs versions), puis sons
     private var searchResults: some View {
         let q = Library.norm(search)
-        let hit = { (t: Track) in Library.norm(t.title + " " + t.folder + " " + (fmtBpm(t.bpm) ?? "")).contains(q) }
+        let hit = { (t: Track) in Library.norm(t.title + " " + t.folder + " " + (fmtBpm(t.bpm) ?? "") + " " + lib.artists(t).joined(separator: " ") + " " + (lib.meta(t).version ?? "")).contains(q) }
         let projs = sortedProjects.filter { Library.norm($0.name).contains(q) || $0.list.contains(where: hit) }
         let sons = sorted(lib.tracks.filter(hit), allSort)
         return LazyVStack(alignment: .leading, spacing: 2) {
@@ -463,6 +463,8 @@ struct ProjectRow: View {
     }
     private var meta: some View {
         var parts: [String] = []
+        let who = Library.join(Library.shared.artists(p.main))
+        if !who.isEmpty { parts.append(who) }
         if let b = fmtBpm(p.bpm) { parts.append(b) }
         if let k = p.main.key { parts.append(k) }
         if let d = p.main.duration { parts.append(fmtTime(d)) }
@@ -518,7 +520,7 @@ struct MiniPlayer: View {
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(deck.track.map { Library.shared.project(of: $0)?.name ?? $0.title } ?? "").font(.system(size: 15, weight: .semibold)).lineLimit(1)
-                Text(deck.track.flatMap { Library.shared.meta($0).artist } ?? "genetic").font(.system(size: 12)).opacity(0.6).lineLimit(1)
+                Text(Library.shared.artistLine(deck.track)).font(.system(size: 12)).opacity(0.6).lineLimit(1)
             }
             Spacer()
             TimelineView(.periodic(from: .now, by: 0.25)) { _ in

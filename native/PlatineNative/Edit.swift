@@ -55,7 +55,8 @@ struct TrackEditView: View {
     @ObservedObject private var lib = Library.shared
     @Environment(\.dismiss) private var dismiss
     @State private var title = ""
-    @State private var artist = ""
+    @State private var artists: [String] = []
+    @State private var version = ""
     @State private var bpm = ""
     @State private var key = ""
     @State private var project = ""
@@ -74,7 +75,11 @@ struct TrackEditView: View {
                     Text(prefs.writeTags ? "La pochette vaut pour toutes les versions du projet et s'écrit dans chacun de leurs fichiers (aucune image ajoutée dans tes dossiers)." : "La pochette vaut pour toutes les versions du projet. Pour l'écrire dans les fichiers : bouton plus bas, ou Paramètres → « Modifier automatiquement les métadonnées ».")
                         .font(.system(size: 12)).opacity(0.55)
                     Field(label: "Titre", text: $title)
-                    Field(label: "Artiste", text: $artist, placeholder: "genetic")
+                    if let p = lib.project(of: track), lib.members(of: p).count > 1 {
+                        Field(label: "Nom de la version", text: $version, placeholder: Names.versionLabel(track.title, base: p.base))
+                    }
+                    ArtistPicker(label: "Artistes de ce son", selection: $artists)
+                    Text("Pour tout le projet : Modifier → Le projet, ou toucher le nom de l'artiste au lecteur.").font(.system(size: 12)).opacity(0.55)
                     HStack(spacing: 12) {
                         Field(label: "BPM", text: $bpm, numeric: true)
                         Field(label: "Tonalité", text: $key, placeholder: "ex : G min")
@@ -118,7 +123,7 @@ struct TrackEditView: View {
         .edgeBack { dismiss() }
         .onAppear {
             let m = lib.meta(track)
-            title = m.title ?? track.title; artist = m.artist ?? ""; bpm = (m.bpm ?? track.bpm).map { fmtBpmPlain($0) } ?? ""
+            title = m.title ?? track.title; artists = m.artistList; version = m.version ?? ""; bpm = (m.bpm ?? track.bpm).map { fmtBpmPlain($0) } ?? ""
             key = m.key ?? track.key ?? Families.shared.keys[track.id] ?? ""; project = m.project ?? ""; notes = m.notes ?? ""
         }
     }
@@ -130,7 +135,9 @@ struct TrackEditView: View {
         let t = title.trimmingCharacters(in: .whitespaces)
         var m = TrackMeta()
         m.title = t.isEmpty || t == track.stem ? nil : t
-        m.artist = artist.trimmingCharacters(in: .whitespaces).isEmpty ? nil : artist.trimmingCharacters(in: .whitespaces)
+        m.setArtists(artists)
+        let v = version.trimmingCharacters(in: .whitespaces)
+        m.version = v.isEmpty || v == lib.project(of: track).map({ Names.versionLabel(track.title, base: $0.base) }) ? nil : v
         let nameBpm = Names.meta(track.stem).bpm
         m.bpm = (b != nil && b! >= 40 && b! <= 250 && b != nameBpm) ? b : nil
         let k = key.trimmingCharacters(in: .whitespaces)

@@ -101,6 +101,7 @@ Pour lire le code de la V1 sans le dépôt : `curl` de https://54s6h64wdz-web.gi
 | `FamiliesView.swift` | Bandeau « N familles de sons trouvées » en haut des Projets, écran des suggestions (écouter, Relier, Pas lié, Séparer), ligne des Paramètres (`Prefs.families`, allumé par défaut). |
 | `PlatineFile.swift` | Fichier `Platine.json` à la racine du dossier de sons, partagé entre l'iPhone et le Mac (voir session 4). |
 | `KeyPiano.swift` | Bulle de la tonalité au lecteur : `RootNote.of` (tonalité → root note FL Studio pour jouer sur les blanches, C5 = 60), `KeyChip` (popover iOS, en verre sur iOS 26), `KeyBubble` (piano d'une octave, root allumée en citron). |
+| `Artists.swift` | **Artistes** : `ArtistPicker` (pastilles des artistes choisis, recherche rapide parmi ceux déjà utilisés, « Ajouter « … » »), `ArtistsSheet` (toucher l'artiste au lecteur : ce son ou tout le projet), `VersionRename` (renommer une version), `Flow` (rangée de pastilles qui passe à la ligne). |
 | `Bench.swift` | Banc de mesure, seulement avec l'argument `-PlatineBench` : 5 scènes de 24 s (bibliothèque, lecteur en pause, lecture, mini-lecteur…), son coupé, résultats dans `Documents/bench-<nom>.json` de l'app. |
 
 Code de référence de la V1 dans `index.html` : `analyzeLoop`, `buildLoopBuffer`, `detectTempo`,
@@ -413,6 +414,19 @@ Images/s : 79–110 avant, 118–120 après. Mémoire dans la bibliothèque : 10
     La mineur (ou Do majeur) sur les blanches ; décalage = tonique − La (ou Do), ramené à −5…+6 ; root = C5 − décalage (ex. Bb min →
     B4, F# min → D#5, E min → F5). Maquettes : https://claude.ai/artifact/WBo4fq5wdY5fujotBugLqR (Mounir a choisi le look 1,
     Liquid Glass). Vu au simulateur. Le geste exact dans FL Studio (clic droit sur une touche du clavier de la chaîne) n'est pas vérifié.
+
+  - **Mute instantané** (11 déc., « le délai retire tout l'intérêt ») : le son est coupé dès que le doigt se pose
+    (`Deck.mutePressBegin` / `mutePressEnd`). Au lever : court = coupé jusqu'à la mesure suivante ; deux touchers rapides = tenu ;
+    toucher pendant un mute = son remis ; appui long (≥ 0,3 s) = le son revient à la mesure suivante. Pas testable au simulateur (pas de son).
+  - **Artistes** (11 déc.) : plusieurs artistes par son (`TrackMeta.artists`, l'ancien `artist` est lu puis remplacé). Au projet
+    (Modifier le projet → « Artistes du projet », mis sur toutes les versions) et par version (Modifier un son, ou menu sur le nom
+    d'une version dans Modifier le projet). Toucher l'artiste au lecteur → feuille « Artistes » (interrupteur « Toutes les versions »).
+    Recherche rapide parmi les artistes déjà utilisés (les plus fréquents d'abord ; même nom à la casse près = un seul).
+    Affichés : sous le titre (« Richie Beats & genetic »), sur le disque (centre et bord), mini-lecteur, lignes de projet, vidéo
+    (« prod. … »), fichiers (« A, B & C ») ; recherche de la bibliothèque. Sans artiste : « genetic ».
+  - **Renommer une version** (`TrackMeta.version`, `Project.names`, `p.label` / `p.vname`) : appui long sur une pastille au lecteur,
+    menu du nom dans Modifier le projet, champ « Nom de la version » dans Modifier un son. Vide ou nom automatique = nom tiré du fichier.
+    Vu au simulateur (feuille Artistes, disque, Modifier le projet, fenêtre Renommer).
 
 ### Reste à faire
 

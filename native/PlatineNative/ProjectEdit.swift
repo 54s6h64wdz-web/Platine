@@ -72,6 +72,10 @@ struct ProjectEditView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var startName = ""
+    @State private var artists: [String] = []
+    @State private var startArtists: [String] = []
+    @State private var renaming: Track?
+    @State private var artistsFor: Track?
     @State private var message: String?
     @State private var undo: [Library.Detach] = []
     @ObservedObject private var deck = Deck.shared
@@ -93,6 +97,12 @@ struct ProjectEditView: View {
                         Field(label: "Nom du projet", text: $name, placeholder: "Nom automatique (tiré des fichiers)")
                         Text("Laisse vide pour revenir au nom tiré des fichiers. Le BPM se règle son par son (Modifier, dans le lecteur).")
                             .font(.system(size: 12)).opacity(0.55)
+                        ArtistPicker(label: "Artistes du projet", selection: $artists)
+                        let members = lib.members(of: p)
+                        Text(members.contains { lib.artists($0) != startArtists }
+                             ? "Certaines versions ont leurs propres artistes (indiqués sous leur nom). Changer ici met ces artistes sur toutes les versions."
+                             : "Pour toutes les versions. Une version peut avoir ses propres artistes : touche son nom plus bas.")
+                            .font(.system(size: 12)).opacity(0.55)
                         versions(p)
                     }
                     if !undo.isEmpty { taken }
@@ -105,7 +115,12 @@ struct ProjectEditView: View {
         .preferredColorScheme(.dark)
         .interactiveDismissDisabled(drag != nil)
         .edgeBack { dismiss() }
-        .onAppear { name = p?.name ?? ""; startName = name }
+        .onAppear {
+            name = p?.name ?? ""; startName = name
+            artists = p.map { lib.artists($0.main) } ?? []; startArtists = artists
+        }
+        .versionRename($renaming)
+        .sheet(item: $artistsFor) { t in ArtistsSheet(track: t, single: true) }
     }
 
     private static let rowH: CGFloat = 62
@@ -151,17 +166,26 @@ struct ProjectEditView: View {
             }
             .buttonStyle(Snap())
             VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(many ? Names.versionLabel(t.title, base: p.base) : lib.displayTitle(t))
-                        .font(.system(size: 15, weight: .semibold)).lineLimit(1)
-                    if hidden { Text("masquée").font(.system(size: 12, weight: .semibold)).foregroundStyle(.orange) }
+                Menu {
+                    Button { renaming = t } label: { Label("Renommer la version", systemImage: "pencil") }
+                    Button { artistsFor = t } label: { Label("Artistes de cette version", systemImage: "person.2") }
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(many ? p.vname(t) : lib.displayTitle(t))
+                            .font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                        Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).opacity(0.4)
+                        if hidden { Text("masquée").font(.system(size: 12, weight: .semibold)).foregroundStyle(.orange) }
+                    }
+                    .foregroundStyle(.white)
                 }
-                Text("\(t.stem).\(t.url.pathExtension) · \(t.folder)").font(.system(size: 12)).opacity(0.45).lineLimit(1)
+                let own = lib.artists(t)
+                Text((own != artists ? (own.isEmpty ? "sans artiste · " : Library.join(own) + " · ") : "") + "\(t.stem).\(t.url.pathExtension) · \(t.folder)")
+                    .font(.system(size: 12)).opacity(0.45).lineLimit(1)
             }
             .opacity(hidden ? 0.5 : 1)
             Spacer(minLength: 2)
             if many {
-                Button { if !fav { lib.setMain(t); message = "« \(Names.versionLabel(t.title, base: p.base)) » se lance par défaut" } } label: {
+                Button { if !fav { lib.setMain(t); message = "« \(p.vname(t)) » se lance par défaut" } } label: {
                     Image(systemName: fav ? "star.fill" : "star").font(.system(size: 15, weight: .semibold))
                         .frame(width: 34, height: 36).foregroundStyle(fav ? Theme.lime : .white.opacity(0.75))
                 }
@@ -239,6 +263,7 @@ struct ProjectEditView: View {
         }
     }
     private func save() {
+        if let p, artists != startArtists { lib.setArtists(artists, for: lib.members(of: p)) }
         if let p, name.trimmingCharacters(in: .whitespaces) != startName.trimmingCharacters(in: .whitespaces) { lib.renameProject(p, name) }
         Deck.shared.refreshTrack()
         dismiss()
