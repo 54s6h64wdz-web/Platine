@@ -427,6 +427,11 @@ Images/s : 79–110 avant, 118–120 après. Mémoire dans la bibliothèque : 10
   - **Renommer une version** (`TrackMeta.version`, `Project.names`, `p.label` / `p.vname`) : appui long sur une pastille au lecteur,
     menu du nom dans Modifier le projet, champ « Nom de la version » dans Modifier un son. Vide ou nom automatique = nom tiré du fichier.
     Vu au simulateur (feuille Artistes, disque, Modifier le projet, fenêtre Renommer).
+  - 2e demande (« du clic inutile ») : dans Modifier le projet, chaque version montre ses artistes en petites pastilles (× retire,
+    + ouvre l'ajout juste dessous, clavier ouvert, remonté au-dessus du clavier). Ajouter / retirer un artiste du projet le fait en
+    direct sur chaque version (`spread` : une version qui avait la même liste suit, ordre compris ; sinon ajout / retrait seulement).
+    Tout est enregistré d'un coup avec OK (Annuler = rien). Lignes de version passées à 80 pt ; la poignée d'ordre est grisée pendant
+    un ajout. Vu au simulateur (retrait au projet → version à jour, + , ×, OK).
 
 ### Reste à faire
 

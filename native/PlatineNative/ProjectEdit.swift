@@ -75,7 +75,9 @@ struct ProjectEditView: View {
     @State private var artists: [String] = []
     @State private var startArtists: [String] = []
     @State private var renaming: Track?
-    @State private var artistsFor: Track?
+    @State private var vArtists: [String: [String]] = [:]     // artistes de chaque son du projet, modifiés sur place
+    @State private var startV: [String: [String]] = [:]
+    @State private var openArtists: String?                    // version dont l'ajout d'artiste est ouvert
     @State private var message: String?
     @State private var undo: [Library.Detach] = []
     @ObservedObject private var deck = Deck.shared
@@ -87,6 +89,7 @@ struct ProjectEditView: View {
 
     var body: some View {
         NavigationStack {
+          ScrollViewReader { sp in
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     SheetHead(title: "Projet", onLeft: { dismiss() }, onRight: save)
@@ -98,10 +101,7 @@ struct ProjectEditView: View {
                         Text("Laisse vide pour revenir au nom tiré des fichiers. Le BPM se règle son par son (Modifier, dans le lecteur).")
                             .font(.system(size: 12)).opacity(0.55)
                         ArtistPicker(label: "Artistes du projet", selection: $artists)
-                        let members = lib.members(of: p)
-                        Text(members.contains { lib.artists($0) != startArtists }
-                             ? "Certaines versions ont leurs propres artistes (indiqués sous leur nom). Changer ici met ces artistes sur toutes les versions."
-                             : "Pour toutes les versions. Une version peut avoir ses propres artistes : touche son nom plus bas.")
+                        Text("Ajouter ou retirer ici le fait sur toutes les versions. Chaque version peut aussi avoir ses propres artistes : + et × sous son nom.")
                             .font(.system(size: 12)).opacity(0.55)
                         versions(p)
                     }
@@ -109,6 +109,13 @@ struct ProjectEditView: View {
                 }
                 .padding(20)
             }
+            .scrollDismissesKeyboard(.interactively)
+            .onChange(of: openArtists) { _, id in
+                // l'ajout d'artiste s'ouvre sous la version : on le remonte au-dessus du clavier
+                guard let id else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { withAnimation { sp.scrollTo("edit-" + id, anchor: .bottom) } }
+            }
+          }
             .foregroundStyle(.white)
             .background(Theme.bg.ignoresSafeArea())
         }
@@ -118,12 +125,15 @@ struct ProjectEditView: View {
         .onAppear {
             name = p?.name ?? ""; startName = name
             artists = p.map { lib.artists($0.main) } ?? []; startArtists = artists
+            for t in p.map({ lib.members(of: $0) }) ?? [] { vArtists[t.id] = lib.artists(t) }
+            startV = vArtists
         }
+        .onChange(of: artists) { old, new in spread(old, new) }
         .versionRename($renaming)
-        .sheet(item: $artistsFor) { t in ArtistsSheet(track: t, single: true) }
+
     }
 
-    private static let rowH: CGFloat = 62
+    private static let rowH: CGFloat = 80
     private func versions(_ p: Project) -> some View {
         let all = (p.list + p.hiddenList).sorted { lib.rank($0, $1) }
         let byId = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
@@ -139,6 +149,17 @@ struct ProjectEditView: View {
                     .offset(y: moving ? dragOff : 0)
                     .zIndex(moving ? 1 : 0)
                     .transaction { if moving { $0.animation = nil } }
+                if openArtists == t.id {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ArtistPicker(label: "Ajouter à « \(many(p) ? p.vname(t) : lib.displayTitle(t)) »", selection: binding(t), autoFocus: true, showChips: false)
+                        Button("Fermer") { withAnimation(.easeOut(duration: 0.15)) { openArtists = nil } }
+                            .font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.lime)
+                    }
+                    .padding(12)
+                    .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))
+                    .padding(.bottom, 8)
+                    .id("edit-" + t.id)
+                }
             }
             VStack(alignment: .leading, spacing: 8) {
                 if p.dupeCount > 0 {
@@ -156,7 +177,7 @@ struct ProjectEditView: View {
         let cur = deck.track == t
         let fav = t == p.main
         return HStack(spacing: 8) {
-            if many { handle(t, ids: ids) }
+            if many { handle(t, ids: ids).opacity(openArtists == nil ? 1 : 0.2).allowsHitTesting(openArtists == nil) }
             Button { listen(t, p) } label: {
                 Image(systemName: cur && deck.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 14, weight: .bold))
                     .frame(width: 38, height: 38)
@@ -168,7 +189,6 @@ struct ProjectEditView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Menu {
                     Button { renaming = t } label: { Label("Renommer la version", systemImage: "pencil") }
-                    Button { artistsFor = t } label: { Label("Artistes de cette version", systemImage: "person.2") }
                 } label: {
                     HStack(spacing: 6) {
                         Text(many ? p.vname(t) : lib.displayTitle(t))
@@ -178,8 +198,8 @@ struct ProjectEditView: View {
                     }
                     .foregroundStyle(.white)
                 }
-                let own = lib.artists(t)
-                Text((own != artists ? (own.isEmpty ? "sans artiste · " : Library.join(own) + " · ") : "") + "\(t.stem).\(t.url.pathExtension) · \(t.folder)")
+                versionArtists(t)
+                Text("\(t.stem).\(t.url.pathExtension) · \(t.folder)")
                     .font(.system(size: 12)).opacity(0.45).lineLimit(1)
             }
             .opacity(hidden ? 0.5 : 1)
@@ -205,6 +225,52 @@ struct ProjectEditView: View {
             }
         }
         .padding(.horizontal, 4)
+    }
+    private func many(_ p: Project) -> Bool { p.list.count + p.hiddenList.count > 1 }
+    private func binding(_ t: Track) -> Binding<[String]> {
+        Binding(get: { vArtists[t.id] ?? [] }, set: { vArtists[t.id] = $0 })
+    }
+    /// Artistes d'une version, sous son nom : × pour retirer, + pour ajouter (sans quitter l'écran)
+    private func versionArtists(_ t: Track) -> some View {
+        let list = vArtists[t.id] ?? []
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 5) {
+                ForEach(list, id: \.self) { a in
+                    Button { withAnimation(.easeOut(duration: 0.15)) { vArtists[t.id]?.removeAll { $0 == a } } } label: {
+                        HStack(spacing: 4) {
+                            Text(a).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                            Image(systemName: "xmark").font(.system(size: 8, weight: .bold)).opacity(0.6)
+                        }
+                        .padding(.horizontal, 8).frame(height: 22)
+                        .foregroundStyle(Theme.lime).background(Theme.lime.opacity(0.14), in: Capsule())
+                    }
+                    .accessibilityLabel("\(a), retirer de cette version")
+                }
+                Button { withAnimation(.easeOut(duration: 0.15)) { openArtists = openArtists == t.id ? nil : t.id } } label: {
+                    HStack(spacing: 3) {
+                        Image(systemName: "plus").font(.system(size: 9, weight: .bold))
+                        if list.isEmpty { Text("artiste").font(.system(size: 12, weight: .semibold)) }
+                    }
+                    .padding(.horizontal, 8).frame(minWidth: 26).frame(height: 22)
+                    .foregroundStyle(.white.opacity(0.8))
+                    .background(.white.opacity(openArtists == t.id ? 0.22 : 0.1), in: Capsule())
+                }
+                .accessibilityLabel("Ajouter un artiste à cette version")
+            }
+        }
+        .frame(height: 22)
+    }
+    /// Ce qu'on ajoute / retire aux artistes du projet est ajouté / retiré sur chaque version
+    private func spread(_ old: [String], _ new: [String]) {
+        let n = { (s: String) in Library.norm(s) }
+        let added = new.filter { a in !old.contains { n($0) == n(a) } }
+        let removed = Set(old.filter { a in !new.contains { n($0) == n(a) } }.map(n))
+        for (k, cur) in vArtists {
+            if cur.map(n) == old.map(n) { vArtists[k] = new; continue }      // même liste que le projet : on suit, ordre compris
+            var a = cur.filter { !removed.contains(n($0)) }
+            for x in added where !a.contains(where: { n($0) == n(x) }) { a.append(x) }
+            vArtists[k] = a
+        }
     }
     /// Poignée : on glisse la ligne, elle échange sa place avec la voisine à mi-hauteur
     private func handle(_ t: Track, ids: [String]) -> some View {
@@ -263,7 +329,7 @@ struct ProjectEditView: View {
         }
     }
     private func save() {
-        if let p, artists != startArtists { lib.setArtists(artists, for: lib.members(of: p)) }
+        if let p { for t in lib.members(of: p) { if let a = vArtists[t.id], a != startV[t.id] { lib.setArtists(a, for: [t]) } } }
         if let p, name.trimmingCharacters(in: .whitespaces) != startName.trimmingCharacters(in: .whitespaces) { lib.renameProject(p, name) }
         Deck.shared.refreshTrack()
         dismiss()

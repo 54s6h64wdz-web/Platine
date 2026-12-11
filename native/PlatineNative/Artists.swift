@@ -32,6 +32,8 @@ struct Flow: Layout {
 struct ArtistPicker: View {
     var label = "Artistes"
     @Binding var selection: [String]
+    var autoFocus = false
+    var showChips = true                   // pastilles des choisis (cachées quand elles sont déjà affichées à côté)
     @ObservedObject private var lib = Library.shared
     @State private var text = ""
     @FocusState private var focus: Bool
@@ -39,7 +41,7 @@ struct ArtistPicker: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(label).font(.system(size: 13, weight: .semibold)).opacity(0.7)
-            if !selection.isEmpty {
+            if showChips && !selection.isEmpty {
                 Flow(spacing: 6) {
                     ForEach(selection, id: \.self) { a in
                         Button { withAnimation(.easeOut(duration: 0.15)) { selection.removeAll { $0 == a } } } label: {
@@ -78,6 +80,7 @@ struct ArtistPicker: View {
                 }
             }
         }
+        .onAppear { if autoFocus { DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { focus = true } } }
     }
     private var typed: String { text.trimmingCharacters(in: .whitespaces) }
     /// le texte tapé est déjà un artiste connu ou choisi (à la casse près)
