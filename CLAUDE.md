@@ -433,7 +433,7 @@ Images/s : 79–110 avant, 118–120 après. Mémoire dans la bibliothèque : 10
     un script) et `Theme.display` ; pas le disque, la vidéo ni l'Atelier reflets. Redessin en fermant Paramètres (`.id`).
     Vu au simulateur (130 % : onglets tronqués « Dossi… » sur iPhone) et au Mac (carte, poignée, Paramètres qui s'ouvrent).
     3e retour (inspiration Spotify Mac) : deux cartes arrondies sur fond noir, séparation visible seulement au survol.
-    **Disque au Mac** : plus de plafond de 320 pt (`discMax`), `layoutPriority(1)` : il prend toute la place libre et grandit
+    **Disque au Mac** : plus de plafond de 320 pt (`discMax`), `layoutPriority(1)` : il prend la place libre (72 pt d'air au-dessus et au-dessous, 72 % de la largeur max) et grandit
     quand on élargit le lecteur ou la fenêtre. iPhone inchangé. Vu au Mac (glisser la séparation → lecteur et disque plus grands).
   - **Fichier « Platine.json »** (11 déc., choix de Mounir : un seul fichier à la racine d'AUDIO) : `PlatineFile.swift`. Compte
     gratuit = pas de conteneur ni de clé-valeur iCloud, d'où un fichier visible. Contient les préférences partagées (liste `fixed` :
