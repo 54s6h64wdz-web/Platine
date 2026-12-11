@@ -767,7 +767,6 @@ struct EditSheet: View {
     var accent: Color = .white
     var accentFg: Color = Theme.bg
     @Environment(\.dismiss) private var dismiss
-    @ObservedObject private var prefs = Prefs.shared
     @State private var taps: [Date] = []
     @State private var bpmText = ""
 
@@ -852,9 +851,6 @@ struct EditSheet: View {
             Text(deck.s.gainDb == nil
                  ? (Prefs.shared.autoNorm ? "Normalisation auto : crête à −0,3 dB (Paramètres)." : "Volume d'origine.")
                  : "Réglage manuel, prioritaire sur la normalisation.")
-                .font(.system(size: 13)).opacity(0.6)
-            Toggle("Limiteur", isOn: $prefs.limiter).tint(accent).padding(.horizontal, 4)
-            Text(prefs.limiter ? "Le son ne sature jamais, même avec le volume poussé. Il ne change rien tant que le son reste sous 0 dB." : "Coupé : au-dessus de 0 dB, le son sature.")
                 .font(.system(size: 13)).opacity(0.6)
         }
     }

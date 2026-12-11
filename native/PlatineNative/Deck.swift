@@ -184,7 +184,6 @@ final class Deck: ObservableObject {
         }
         prefs.$disc.sink { [weak self] d in self?.core?.cfg = d }.store(in: &bag)
         prefs.$autoNorm.dropFirst().sink { [weak self] _ in DispatchQueue.main.async { self?.apply() } }.store(in: &bag)
-        prefs.$limiter.dropFirst().sink { [weak self] _ in DispatchQueue.main.async { self?.apply() } }.store(in: &bag)
     }
 
     func say(_ msg: String, _ seconds: Double = 2.2) {
@@ -224,7 +223,6 @@ final class Deck: ObservableObject {
             pitch.bypass = true
         }
         c.gain = Float(pow(10, gainDb / 20))
-        c.limiter = prefs.limiter
         c.cfg = prefs.disc
         c.setLoop(coreLoop(c.sr))
     }
