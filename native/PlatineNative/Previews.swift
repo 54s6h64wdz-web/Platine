@@ -47,7 +47,7 @@ private func fakeTrack(_ title: String, _ folder: String, days: Double, bpm: Dou
         Theme.bg.ignoresSafeArea()
         LibraryAura()
         VStack(alignment: .leading, spacing: 4) {
-            Text("Platine").font(Theme.display(30)).foregroundStyle(Theme.lime).padding(.top, 60)
+            Text("Platine").font(Theme.display(30)).foregroundStyle(Theme.main).padding(.top, 60)
             ProjectRow(p: p, current: true, playing: true, open: {}, onPlay: {})
             ProjectRow(p: q, current: false, playing: false, open: {}, onPlay: {})
         }

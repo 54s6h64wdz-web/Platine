@@ -90,7 +90,7 @@ Pour lire le code de la V1 sans le dépôt : `curl` de https://54s6h64wdz-web.gi
 | `ContentView.swift` | Bibliothèque : Projets / Dossiers / Tous / Playlists, tris, menu « … », vue playlist, mini-lecteur. |
 | `Edit.swift` | Modifier un son, ajuster la pochette sur le disque, recherche d'images Openverse, ajout à une playlist, playlist intelligente, Paramètres. |
 | `Visuals.swift` | Ambiances Thermique / Chrome / pochette, grain, disque (base, reflets, ombre), impression du CD (textes en arc, logos L∞P DISC et LLL). Fond animé = copie des `@keyframes` de la V1 (`keyframes()` + `Pose`, tailles en vmin). |
-| `Theme.swift` | Couleurs, polices, petits composants, geste « retour par le bord gauche » (`edgeBack` : l'écran part à droite puis se ferme sans animation). |
+| `Theme.swift` | Couleurs (`Theme.main` = couleur principale, choisie dans `Palette`), polices, petits composants, geste « retour par le bord gauche » (`edgeBack` : l'écran part à droite puis se ferme sans animation). |
 | `Prefs.swift` | Paramètres de l'app et de la platine. |
 | `Monitor.swift` | Moniteur : images/s, processeur, mémoire. |
 | `VideoExport.swift` | Export vidéo 9:16 (1080 × 1920, 30 i/s, H.264 + AAC) : `VideoJob` (le son : loop en passages entiers, ou la durée voulue à travers la loop, ou le morceau entier), `VideoFrames` (une image : fond « Marée » — 4 nappes de couleur de l'ambiance, très floues, deux montent du bas avec les basses, deux descendent du haut avec le niveau du son —, grain très marqué tiré au hasard à chaque image, disque qui fait des tours entiers, forme d'onde qui défile, « powered by PLATINE », titre masqué par défaut, grain), `VideoExporter` (fichier), `VideoExportView` (écran). |
@@ -436,6 +436,22 @@ Images/s : 79–110 avant, 118–120 après. Mémoire dans la bibliothèque : 10
     (Renommer, Masquer/Afficher, Sortir du projet) ; en bas, les artistes sur toute la largeur (pastilles 32 pt qui défilent), bouton
     « + » fixé au bout de la ligne, sous le « … » (« + Artiste » quand la version n'en a pas, « Fermer » quand l'ajout est ouvert).
     Œil et « Sortir » ne sont plus des boutons visibles. Vu au simulateur avec 3 versions (projet de test « ZOOMOUT TEST »).
+  - **Suivant / précédent par version** (11 déc., pour CarPlay) : ⏭ passe à la version suivante du projet (ordre choisi, versions
+    masquées sautées), puis, après la dernière, au projet suivant de la file ; ⏮ (au-delà de 3 s : retour au début) remonte les
+    versions puis arrive sur la DERNIÈRE version du projet d'avant. Les versions démarrent au début (pas à la même mesure).
+    Si la file contient déjà chaque version (Tous, dossier), on la suit telle quelle (`Deck.neighbor`). Fin d'un son : même logique.
+    Écran verrouillé / CarPlay : artiste = artistes du son, album = « nom de version · version 2/5 ».
+    CarPlay sans autorisation Apple (« CarPlay audio entitlement », compte payant) : seulement l'écran « À l'écoute » (titre, artiste,
+    album, pochette, lecture/pause, ⏮ ⏭, position). Une vraie app CarPlay (listes, boutons à nous) demande cette autorisation.
+  - **Marqueurs** (11 déc.) : `Mark` (moment + nom) dans `TrackSettings.marks` (par version, synchronisé via Platine.json avec les
+    réglages du son). Appui long sur la forme d'onde = marqueur à la tête de lecture (calé sur la mesure à moins d'un temps, sinon sur
+    le temps ; pendant la lecture, recul de 0,45 s pour l'appui), ou modifier celui qui y est déjà. Feuille `MarkSheet` : noms récents
+    (`platine.native.markNames`) puis Intro, Couplet, Refrain, Pré-refrain, Pont, Drop, Break, Outro ; un toucher suffit. Dessin :
+    trait + fanion en haut de la forme d'onde (`MarkLabel`, images gardées). Toucher un fanion = on y va. Vu au simulateur.
+  - **Couleur principale réglable** (11 déc., « trop proche de Spotify ») : `Theme.lime` renommé `Theme.main` (et `mainSub`), une
+    seule définition : `Palette` (Theme.swift : Citron, Platine, Lavande, Ciel, Rose, Sable, Menthe — toutes claires, texte noir
+    dessus). Paramètres → « Couleur principale » (`MainColorPicker`, aperçu), clé `p.mainColor` ; la bibliothèque se redessine en
+    fermant les Paramètres (`.id(paint)`). Les icônes de l'app restent citron. Pour ajouter une teinte : une ligne dans `Palette`.
 
 ### Reste à faire
 

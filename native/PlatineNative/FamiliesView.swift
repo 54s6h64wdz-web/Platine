@@ -12,13 +12,13 @@ struct FamiliesBanner: View {
             Button { open = true } label: {
                 HStack(spacing: 12) {
                     Image(systemName: "point.3.connected.trianglepath.dotted").font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(Theme.bg).frame(width: 42, height: 42).background(Theme.lime, in: Circle())
+                        .foregroundStyle(Theme.bg).frame(width: 42, height: 42).background(Theme.main, in: Circle())
                     VStack(alignment: .leading, spacing: 2) {
                         Text(n == 1 ? "1 famille de sons trouvée" : "\(n) familles de sons trouvées").font(.system(size: 16, weight: .semibold))
                         Text("Des sons aux noms différents qui viennent de la même loop").font(.system(size: 13)).opacity(0.55).lineLimit(1)
                     }
                     Spacer(minLength: 4)
-                    Text("Voir ›").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.lime)
+                    Text("Voir ›").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.main)
                 }
                 .padding(12).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 18))
                 .foregroundStyle(.white)
@@ -61,7 +61,7 @@ struct FamiliesView: View {
     @ViewBuilder private var status: some View {
         if fam.running && fam.total > 0 {
             HStack(spacing: 10) {
-                ProgressView(value: Double(fam.done), total: Double(max(1, fam.total))).tint(Theme.lime)
+                ProgressView(value: Double(fam.done), total: Double(max(1, fam.total))).tint(Theme.main)
                 Text("\(fam.done) / \(fam.total)").font(.system(size: 13, design: .monospaced)).opacity(0.6)
             }
             Text("Analyse des nouveaux sons… (une seule fois par son)").font(.system(size: 12.5)).opacity(0.5)
@@ -77,7 +77,7 @@ struct FamiliesView: View {
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text(confidence(s.pair.z)).font(.system(size: 12, weight: .bold)).kerning(0.8)
-                    .foregroundStyle(s.pair.z >= 4 ? Theme.lime : .white.opacity(0.6))
+                    .foregroundStyle(s.pair.z >= 4 ? Theme.main : .white.opacity(0.6))
                 if s.pair.shift != 0 {
                     Text("· pitch \(s.pair.shift > 0 ? "+" : "−")\(abs(s.pair.shift))").font(.system(size: 12, weight: .semibold)).opacity(0.5)
                 }
@@ -89,7 +89,7 @@ struct FamiliesView: View {
             HStack(spacing: 10) {
                 Button { withAnimation(.easeOut(duration: 0.2)) { fam.link(s.pair) } } label: {
                     Text("Relier").font(.system(size: 15, weight: .bold)).frame(maxWidth: .infinity).frame(height: 42)
-                        .foregroundStyle(Theme.bg).background(Theme.lime, in: Capsule())
+                        .foregroundStyle(Theme.bg).background(Theme.main, in: Capsule())
                 }
                 Button { withAnimation(.easeOut(duration: 0.2)) { fam.refuse(s.pair) } } label: {
                     Text("Pas lié").font(.system(size: 15, weight: .semibold)).frame(maxWidth: .infinity).frame(height: 42)
@@ -117,7 +117,7 @@ struct FamiliesView: View {
                 Image(systemName: cur && deck.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 15, weight: .bold))
                     .frame(width: 40, height: 40)
                     .foregroundStyle(cur ? Theme.bg : .white)
-                    .background(cur ? Theme.lime : Color.white.opacity(0.1), in: Circle())
+                    .background(cur ? Theme.main : Color.white.opacity(0.1), in: Circle())
                     .contentTransition(.identity)
             }
             .buttonStyle(Snap())
@@ -157,7 +157,7 @@ struct FamiliesSettingsRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Toggle("Retrouver les familles de sons", isOn: $prefs.families)
-                .tint(Theme.lime).padding(.horizontal, 16).padding(.vertical, 10).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
+                .tint(Theme.main).padding(.horizontal, 16).padding(.vertical, 10).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
             Text(hint).font(.system(size: 12.5)).opacity(0.55).padding(.horizontal, 4)
             if prefs.families {
                 Button { open = true } label: {

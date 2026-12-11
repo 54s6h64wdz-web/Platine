@@ -26,6 +26,8 @@ final class Prefs: ObservableObject {
     @Published var families: Bool { didSet { ud.set(families, forKey: "p.families"); if families { Families.shared.update(Library.shared.tracks) } } }
     /// Catégories affichées dans la bibliothèque
     @Published var tabs: [String: Bool] { didSet { ud.set(tabs, forKey: "p.tabs") } }
+    /// Couleur principale de l'app (voir `Palette`, Theme.swift)
+    @Published var mainColor: String { didSet { ud.set(mainColor, forKey: "p.mainColor"); Palette.current = Palette(rawValue: mainColor) ?? .citron } }
     @Published var disc: DiscConfig {
         didSet { if let d = try? JSONEncoder().encode(disc) { ud.set(d, forKey: "p.disc") } }
     }
@@ -45,6 +47,7 @@ final class Prefs: ObservableObject {
         cdVals = ud.dictionary(forKey: "p.cdVals") as? [String: Double] ?? [:]
         families = b("p.families", true)
         tabs = ud.dictionary(forKey: "p.tabs") as? [String: Bool] ?? [:]
+        mainColor = ud.string(forKey: "p.mainColor") ?? Palette.citron.rawValue
         if let d = ud.data(forKey: "p.disc"), let v = try? JSONDecoder().decode(DiscConfig.self, from: d) { disc = v } else { disc = DiscConfig() }
     }
 

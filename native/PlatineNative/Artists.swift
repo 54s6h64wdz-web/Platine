@@ -50,7 +50,7 @@ struct ArtistPicker: View {
                                 Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).opacity(0.6)
                             }
                             .padding(.horizontal, 12).frame(height: 34)
-                            .foregroundStyle(Theme.bg).background(Theme.lime, in: Capsule())
+                            .foregroundStyle(Theme.bg).background(Theme.main, in: Capsule())
                         }
                         .contextMenu {
                             if selection.first != a { Button { move(a, to: 0) } label: { Label("Mettre en premier", systemImage: "arrow.left.to.line") } }
@@ -105,9 +105,9 @@ struct ArtistPicker: View {
                 Text(s).font(.system(size: 15, weight: .medium)).lineLimit(1)
             }
             .padding(.horizontal, 12).frame(height: 34)
-            .foregroundStyle(new ? Theme.lime : .white)
+            .foregroundStyle(new ? Theme.main : .white)
             .background(.white.opacity(new ? 0.06 : 0.12), in: Capsule())
-            .overlay { if new { Capsule().strokeBorder(Theme.lime.opacity(0.6), lineWidth: 1) } }
+            .overlay { if new { Capsule().strokeBorder(Theme.main.opacity(0.6), lineWidth: 1) } }
         }
     }
     private func add(_ s: String) {
@@ -153,7 +153,7 @@ struct ArtistsSheet: View {
                                 .font(.system(size: 12)).opacity(0.55)
                         }
                     }
-                    .tint(Theme.lime)
+                    .tint(Theme.main)
                 }
                 Text("Les artistes s'affichent sous le titre, sur le disque et dans la vidéo, et s'écrivent dans les fichiers si le réglage est allumé. Sans artiste : genetic.")
                     .font(.system(size: 12)).opacity(0.55)

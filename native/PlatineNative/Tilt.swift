@@ -185,10 +185,10 @@ struct CDLab: View {
             Text(String(format: "Inclinaison  %+.2f · %+.2f", tilt.v.x, tilt.v.y)).font(.system(size: 11, design: .monospaced)).opacity(0.45)
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Toggle("Avec l'impression du son en cours", isOn: $withPrint).tint(Theme.lime)
+                    Toggle("Avec l'impression du son en cours", isOn: $withPrint).tint(Theme.main)
                     ForEach(Array(CDParam.all.enumerated()), id: \.1.id) { i, p in
                         if i == 0 || CDParam.all[i - 1].section != p.section {
-                            Text(p.section.uppercased()).font(.system(size: 12, weight: .bold)).kerning(1).foregroundStyle(Theme.lime.opacity(0.8)).padding(.top, 10)
+                            Text(p.section.uppercased()).font(.system(size: 12, weight: .bold)).kerning(1).foregroundStyle(Theme.main.opacity(0.8)).padding(.top, 10)
                         }
                         slider(p)
                     }
@@ -215,10 +215,10 @@ struct CDLab: View {
             HStack {
                 Text(p.name).font(.system(size: 15, weight: .semibold))
                 Spacer()
-                Text(fmt(prefs.cd(p.id), p)).font(.system(size: 14, design: .monospaced)).foregroundStyle(Theme.lime)
+                Text(fmt(prefs.cd(p.id), p)).font(.system(size: 14, design: .monospaced)).foregroundStyle(Theme.main)
             }
             Slider(value: Binding(get: { prefs.cd(p.id) }, set: { prefs.cdVals[p.id] = $0 }), in: p.min...p.max, step: p.step)
-                .tint(Theme.lime)
+                .tint(Theme.main)
             if !p.hint.isEmpty { Text(p.hint).font(.system(size: 12)).opacity(0.5) }
         }
     }

@@ -21,7 +21,7 @@ struct CoverChooser: View {
             VStack(alignment: .leading, spacing: 8) {
                 PhotosPicker(selection: $photo, matching: .images) {
                     Text("Choisir une pochette").font(.system(size: 15, weight: .semibold)).padding(.horizontal, 14).frame(height: 38)
-                        .foregroundStyle(Theme.bg).background(Theme.lime, in: Capsule())
+                        .foregroundStyle(Theme.bg).background(Theme.main, in: Capsule())
                 }
                 HStack(spacing: 6) {
                     pillButton("Chercher une image") { searching = true }
@@ -95,7 +95,7 @@ struct ProjectEditView: View {
                     SheetHead(title: "Projet", onLeft: { dismiss() }, onRight: save)
                     if let p {
                         CoverChooser(track: anchor, title: name.isEmpty ? p.name : name, message: $message)
-                        if let m = message { Text(m).font(.system(size: 13)).foregroundStyle(Theme.lime) }
+                        if let m = message { Text(m).font(.system(size: 13)).foregroundStyle(Theme.main) }
                         Text("La pochette vaut pour toutes les versions du projet.").font(.system(size: 12)).opacity(0.55)
                         Field(label: "Nom du projet", text: $name, placeholder: "Nom automatique (tiré des fichiers)")
                         Text("Laisse vide pour revenir au nom tiré des fichiers. Le BPM se règle son par son (Modifier, dans le lecteur).")
@@ -184,7 +184,7 @@ struct ProjectEditView: View {
                         Image(systemName: cur && deck.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 14, weight: .bold))
                             .frame(width: 38, height: 38)
                             .foregroundStyle(cur ? Theme.bg : .white)
-                            .background(cur ? Theme.lime : .white.opacity(0.1), in: Circle())
+                            .background(cur ? Theme.main : .white.opacity(0.1), in: Circle())
                             .contentTransition(.identity)
                     }
                     .buttonStyle(Snap())
@@ -202,7 +202,7 @@ struct ProjectEditView: View {
                     if many {
                         Button { if !fav { lib.setMain(t); message = "« \(p.vname(t)) » se lance par défaut" } } label: {
                             Image(systemName: fav ? "star.fill" : "star").font(.system(size: 16, weight: .semibold))
-                                .frame(width: 36, height: 38).foregroundStyle(fav ? Theme.lime : .white.opacity(0.75))
+                                .frame(width: 36, height: 38).foregroundStyle(fav ? Theme.main : .white.opacity(0.75))
                         }
                         .accessibilityLabel(fav ? "Version favorite" : "En faire la version favorite")
                     }
@@ -248,7 +248,7 @@ struct ProjectEditView: View {
                                     Image(systemName: "xmark").font(.system(size: 9, weight: .heavy)).opacity(0.7)
                                 }
                                 .padding(.leading, 12).padding(.trailing, 10).frame(height: 32)
-                                .foregroundStyle(Theme.lime).background(Theme.lime.opacity(0.14), in: Capsule())
+                                .foregroundStyle(Theme.main).background(Theme.main.opacity(0.14), in: Capsule())
                             }
                             .accessibilityLabel("\(a), retirer de cette version")
                         }

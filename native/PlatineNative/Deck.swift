@@ -30,6 +30,24 @@ struct TrackSettings: Codable, Equatable {
     var b: Double?
     var bpm: Double?             // BPM tapé à la main
     var bpmAuto: Double?         // BPM détecté (0 = introuvable)
+    var marks: [Mark]?           // marqueurs posés sur la forme d'onde (couplet, refrain…)
+}
+
+/// Marqueur d'une version : un moment du son et un nom
+struct Mark: Codable, Equatable, Hashable {
+    var t: Double
+    var name: String
+    /// Noms proposés : ceux déjà utilisés (les plus récents d'abord), puis les classiques
+    static let presets = ["Intro", "Couplet", "Refrain", "Pré-refrain", "Pont", "Drop", "Break", "Outro"]
+    static var recent: [String] {
+        get { UserDefaults.standard.stringArray(forKey: "platine.native.markNames") ?? [] }
+        set { UserDefaults.standard.set(Array(newValue.prefix(12)), forKey: "platine.native.markNames") }
+    }
+    static var suggestions: [String] {
+        var out: [String] = []
+        for n in recent + presets where !out.contains(where: { $0.lowercased() == n.lowercased() }) { out.append(n) }
+        return out
+    }
 }
 
 enum RepeatMode: String { case off, all, one }
@@ -489,12 +507,61 @@ final class Deck: ObservableObject {
 
     func next() { step(1) }
     func prev() { if time > 3 { seek(loopRange?.0 ?? 0); return }; step(-1) }
-    private func step(_ d: Int) {
-        guard let t = track else { return }
-        let i = queue.firstIndex(of: t) ?? queue.firstIndex { Library.shared.project(of: $0)?.list.contains(t) ?? false } ?? 0
+    private func step(_ d: Int) { if let n = neighbor(d) { load(n, in: [], autoplay: true) } }
+    /// Son d'avant / d'après : d'abord les versions du projet (dans l'ordre choisi), puis le projet voisin de la file.
+    /// En arrière, on arrive sur la dernière version du projet précédent. Si la file contient déjà chaque version
+    /// (onglet Tous, dossier), on la suit telle quelle.
+    private func neighbor(_ d: Int) -> Track? {
+        guard let t = track else { return nil }
+        let lib = Library.shared
+        func versions(_ x: Track) -> [Track]? {
+            guard let p = lib.project(of: x), p.list.count > 1, queue.filter({ p.list.contains($0) }).count <= 1 else { return nil }
+            return p.list
+        }
+        if let v = versions(t), let k = v.firstIndex(of: t), v.indices.contains(k + d) { return v[k + d] }
+        guard !queue.isEmpty else { return nil }
+        let i = queue.firstIndex(of: t) ?? queue.firstIndex { lib.project(of: $0)?.list.contains(t) ?? false } ?? 0
         var j = i + d
-        if !queue.indices.contains(j) { guard repeatMode == .all, !queue.isEmpty else { return }; j = (j + queue.count) % queue.count }
-        load(queue[j], in: queue, autoplay: true)
+        if !queue.indices.contains(j) { guard repeatMode == .all else { return nil }; j = (j + queue.count) % queue.count }
+        let n = queue[j]
+        if d < 0, let v = versions(n), let last = v.last { return last }
+        return n
+    }
+    /// Pour l'écran verrouillé et CarPlay : « version 2/5 » quand le son a plusieurs versions
+    private var versionInfo: String? {
+        guard let t = track, let p = Library.shared.project(of: t), p.list.count > 1, let k = p.list.firstIndex(of: t) else { return nil }
+        return "\(p.label(t)) · version \(k + 1)/\(p.list.count)"
+    }
+
+    // MARK: marqueurs
+    var marks: [Mark] { s.marks ?? [] }
+    /// Moment où poser un marqueur : la tête de lecture, calée sur la mesure si elle est à moins d'un temps,
+    /// sinon sur le temps le plus proche (sans BPM : tel quel)
+    func markTime(_ t: Double) -> Double {
+        guard let g = grid else { return t }
+        let beat = g.bar / 4
+        let nb = g.start + (((t - g.start) / g.bar).rounded()) * g.bar
+        let v = abs(nb - t) <= beat ? nb : g.start + (((t - g.start) / beat).rounded()) * beat
+        return max(0, min(duration, v))
+    }
+    /// Marqueur déjà posé près de ce moment (pour le modifier plutôt qu'en ajouter un)
+    func mark(near t: Double, within tol: Double) -> Mark? {
+        marks.filter { abs($0.t - t) <= tol }.min { abs($0.t - t) < abs($1.t - t) }
+    }
+    func setMark(_ name: String, at t: Double, replacing old: Mark? = nil) {
+        let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !n.isEmpty else { return }
+        var m = marks.filter { $0 != old && abs($0.t - t) > 0.01 }
+        m.append(Mark(t: old?.t ?? t, name: n))
+        m.sort { $0.t < $1.t }
+        quiet = true; s.marks = m; quiet = false
+        Mark.recent = [n] + Mark.recent.filter { $0.lowercased() != n.lowercased() }
+        kickUI()
+    }
+    func removeMark(_ k: Mark) {
+        let m = marks.filter { $0 != k }
+        quiet = true; s.marks = m.isEmpty ? nil : m; quiet = false
+        kickUI()
     }
 
     // MARK: mute
@@ -719,7 +786,7 @@ final class Deck: ObservableObject {
         if c.reachedEnd {
             c.reachedEnd = false
             if repeatMode == .one { c.seek(loopRange?.0 ?? 0); c.playing = true }
-            else if let t = track, let i = queue.firstIndex(of: t), i + 1 < queue.count || repeatMode == .all { _ = i; next() }
+            else if neighbor(1) != nil { next() }
             else { isPlaying = false; updateNowPlaying() }
         }
         if isPlaying != c.playing { isPlaying = c.playing }
@@ -743,8 +810,8 @@ final class Deck: ObservableObject {
         guard let t = track else { return }
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: Library.shared.project(of: t)?.name ?? t.title,
-            MPMediaItemPropertyArtist: "genetic",
-            MPMediaItemPropertyAlbumTitle: t.folder,
+            MPMediaItemPropertyArtist: Library.shared.artistLine(t),
+            MPMediaItemPropertyAlbumTitle: versionInfo ?? t.folder,
             MPMediaItemPropertyPlaybackDuration: duration,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: time,
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? s.rate : 0,

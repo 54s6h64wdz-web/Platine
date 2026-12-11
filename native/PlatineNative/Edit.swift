@@ -22,7 +22,7 @@ struct SheetHead: View {
             Text(title).font(.system(size: 17, weight: .bold)).lineLimit(1)
             Spacer()
             Button(right, action: onRight).font(.system(size: 15, weight: .bold))
-                .padding(.horizontal, 18).frame(height: 38).foregroundStyle(Theme.bg).background(Theme.lime, in: Capsule())
+                .padding(.horizontal, 18).frame(height: 38).foregroundStyle(Theme.bg).background(Theme.main, in: Capsule())
         }
     }
 }
@@ -45,7 +45,7 @@ func pillButton(_ s: String, accent: Bool = false, _ act: @escaping () -> Void) 
     Button(action: act) {
         Text(s).font(.system(size: 14, weight: .semibold)).padding(.horizontal, 14).frame(height: 36)
             .foregroundStyle(accent ? Theme.bg : .white)
-            .background(accent ? Theme.lime : .white.opacity(0.12), in: Capsule())
+            .background(accent ? Theme.main : .white.opacity(0.12), in: Capsule())
     }
 }
 
@@ -71,7 +71,7 @@ struct TrackEditView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     SheetHead(title: "Modifier", onLeft: { dismiss() }, onRight: save)
                     CoverChooser(track: track, title: lib.project(of: track)?.name ?? title, message: $message)
-                    if let m = message { Text(m).font(.system(size: 13)).foregroundStyle(Theme.lime) }
+                    if let m = message { Text(m).font(.system(size: 13)).foregroundStyle(Theme.main) }
                     Text(prefs.writeTags ? "La pochette vaut pour toutes les versions du projet et s'écrit dans chacun de leurs fichiers (aucune image ajoutée dans tes dossiers)." : "La pochette vaut pour toutes les versions du projet. Pour l'écrire dans les fichiers : bouton plus bas, ou Paramètres → « Modifier automatiquement les métadonnées ».")
                         .font(.system(size: 12)).opacity(0.55)
                     Field(label: "Titre", text: $title)
@@ -181,7 +181,7 @@ struct CoverAdjustView: View {
             .simultaneousGesture(MagnifyGesture().onChanged { v in zoom = max(1, min(4, baseZoom * v.magnification)) }.onEnded { _ in baseZoom = zoom })
             VStack(alignment: .leading, spacing: 6) {
                 HStack { Text("Zoom").opacity(0.8); Spacer(); Text("\(Int(zoom * 100)) %").bold().monospacedDigit() }
-                Slider(value: Binding(get: { zoom }, set: { zoom = $0; baseZoom = $0 }), in: 1...4).tint(Theme.lime)
+                Slider(value: Binding(get: { zoom }, set: { zoom = $0; baseZoom = $0 }), in: 1...4).tint(Theme.main)
             }
             .padding(16).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 18))
             Text("Fais glisser l'image sur le disque pour la placer, pince ou utilise le curseur pour zoomer.")
@@ -321,7 +321,7 @@ struct AddToPlaylistView: View {
                             Image(systemName: "music.note.list").frame(width: 40, height: 40).background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
                             VStack(alignment: .leading) { Text(p.name).font(.system(size: 16, weight: .semibold)); Text("\(p.ids.count) son\(p.ids.count > 1 ? "s" : "")").font(.system(size: 13)).opacity(0.55) }
                             Spacer()
-                            Image(systemName: all ? "checkmark.circle.fill" : "circle").font(.system(size: 22)).foregroundStyle(all ? Theme.lime : .white.opacity(0.4))
+                            Image(systemName: all ? "checkmark.circle.fill" : "circle").font(.system(size: 22)).foregroundStyle(all ? Theme.main : .white.opacity(0.4))
                         }
                     }
                 }
@@ -373,7 +373,7 @@ struct SmartPlaylistView: View {
                             if let i = rule.folders.firstIndex(of: f) { rule.folders.remove(at: i) } else { rule.folders.append(f) }
                         } label: {
                             HStack {
-                                Image(systemName: rule.folders.contains(f) ? "checkmark.square.fill" : "square").foregroundStyle(rule.folders.contains(f) ? Theme.lime : .white.opacity(0.5))
+                                Image(systemName: rule.folders.contains(f) ? "checkmark.square.fill" : "square").foregroundStyle(rule.folders.contains(f) ? Theme.main : .white.opacity(0.5))
                                 Text(f).font(.system(size: 14)).lineLimit(1)
                                 Spacer()
                             }
@@ -430,6 +430,8 @@ struct SettingsView: View {
                 label("Ambiance du lecteur")
                 Picker("", selection: $prefs.amb) { Text("Aléatoire").tag("random"); Text("Thermique").tag("thermique"); Text("Chrome").tag("chrome") }.pickerStyle(.segmented)
                 hint("En aléatoire, chaque projet est Thermique ou Chrome et garde ses couleurs, toujours les mêmes, et toutes ses versions se ressemblent.")
+                label("Couleur principale")
+                MainColorPicker()
                 label("Icône de l'app")
                 IconPicker()
                 label("Platine")
@@ -451,12 +453,12 @@ struct SettingsView: View {
                         if t.values.filter({ $0 }).count + ["projets", "dossiers", "tous", "playlists"].filter({ t[$0] == nil }).count == 0 { return }   // au moins une
                         prefs.tabs = t
                     })) { Text(n) + Text(" · " + s).foregroundColor(.white.opacity(0.5)).font(.system(size: 13)) }
-                        .tint(Theme.lime).padding(.horizontal, 16).padding(.vertical, 10).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
+                        .tint(Theme.main).padding(.horizontal, 16).padding(.vertical, 10).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
                 }
                 label("Dossiers synchronisés")
                 ForEach(Roots.shared.urls, id: \.self) { u in
                     HStack {
-                        Image(systemName: "folder.fill").foregroundStyle(Theme.lime)
+                        Image(systemName: "folder.fill").foregroundStyle(Theme.main)
                         Text(u.lastPathComponent).lineLimit(1)
                         Spacer()
                         Button("Retirer") { Roots.shared.remove(u); lib.rescan() }.foregroundStyle(Theme.accent)
@@ -486,13 +488,53 @@ struct SettingsView: View {
         .sheet(isPresented: $addingFolder) { FolderPicker { u in addingFolder = false; if let u { lib.addRoot(u) } }.ignoresSafeArea() }
     }
     private func toggle(_ s: String, _ b: Binding<Bool>) -> some View {
-        Toggle(s, isOn: b).tint(Theme.lime).padding(.horizontal, 16).padding(.vertical, 10).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
+        Toggle(s, isOn: b).tint(Theme.main).padding(.horizontal, 16).padding(.vertical, 10).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
     }
     private func hint(_ s: String) -> some View { Text(s).font(.system(size: 12.5)).opacity(0.55).padding(.horizontal, 4) }
     private func label(_ s: String) -> some View { Text(s).font(.system(size: 13, weight: .semibold)).opacity(0.7).padding(.top, 10) }
 }
 
 // MARK: - Choix de l'icône de l'app (icône par défaut + 4 autres)
+/// Couleur principale : pastilles avec un petit aperçu ; l'app se recolore en fermant Paramètres
+struct MainColorPicker: View {
+    @ObservedObject private var prefs = Prefs.shared
+    var body: some View {
+        let cur = Palette(rawValue: prefs.mainColor) ?? .citron
+        VStack(alignment: .leading, spacing: 10) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    ForEach(Palette.allCases, id: \.self) { p in
+                        let on = p == cur
+                        Button { prefs.mainColor = p.rawValue } label: {
+                            VStack(spacing: 6) {
+                                Circle().fill(p.main).frame(width: 44, height: 44)
+                                    .overlay(Circle().stroke(on ? p.main : .clear, lineWidth: 2.5).padding(-5))
+                                Text(p.name).font(.system(size: 12, weight: on ? .semibold : .regular)).opacity(on ? 1 : 0.6)
+                            }
+                            .padding(.vertical, 6).padding(.horizontal, 2)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 10)
+            }
+            // aperçu : ce que deviennent les boutons, pastilles et interrupteurs
+            HStack(spacing: 10) {
+                Text("OK").font(.system(size: 15, weight: .bold)).foregroundStyle(.black)
+                    .padding(.horizontal, 16).frame(height: 34).background(cur.main, in: Capsule())
+                Text("genetic").font(.system(size: 14, weight: .semibold)).foregroundStyle(cur.main)
+                    .padding(.horizontal, 12).frame(height: 30).background(cur.main.opacity(0.14), in: Capsule())
+                Text("Platine").font(Theme.display(18)).foregroundStyle(cur.main)
+                Spacer()
+                Toggle("", isOn: .constant(true)).labelsHidden().tint(cur.main).allowsHitTesting(false)
+            }
+            .padding(12).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
+            Text("Toute l'app prend cette couleur en fermant les Paramètres. Les icônes de l'app ne changent pas.")
+                .font(.system(size: 12)).foregroundStyle(.white.opacity(0.45))
+        }
+    }
+}
+
 struct IconPicker: View {
     /// nom de l'icône (nil = par défaut), nom de l'aperçu, nom affiché
     static let icons: [(String?, String, String)] = [
@@ -512,7 +554,7 @@ struct IconPicker: View {
                             VStack(spacing: 6) {
                                 Image(preview).resizable().frame(width: 64, height: 64)
                                     .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
-                                    .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).stroke(on ? Theme.lime : .clear, lineWidth: 2.5).padding(-4))
+                                    .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).stroke(on ? Theme.main : .clear, lineWidth: 2.5).padding(-4))
                                 Text(label).font(.system(size: 12, weight: on ? .semibold : .regular)).opacity(on ? 1 : 0.6)
                             }
                             .padding(.vertical, 6)
@@ -553,7 +595,7 @@ struct WriteAllRow: View {
                     Spacer()
                     Button("Arrêter") { tagger.stopLibrary() }.foregroundStyle(Theme.accent)
                 }
-                ProgressView(value: Double(p.done), total: Double(max(1, p.total))).tint(Theme.lime)
+                ProgressView(value: Double(p.done), total: Double(max(1, p.total))).tint(Theme.main)
                 Text("\(p.written) écrits\(p.failed > 0 ? " · \(p.failed) échecs" : ""). Tu peux fermer les Paramètres, ça continue.")
                     .font(.system(size: 12)).opacity(0.55)
             } else {

@@ -288,7 +288,7 @@ struct VideoJob {
             c.addPath(CGPath(roundedRect: CGRect(x: x - bw / 2, y: cy - hh / 2, width: bw, height: hh), cornerWidth: bw / 2, cornerHeight: bw / 2, transform: nil))
             c.fillPath()
         }
-        c.setFillColor(UIColor(Theme.lime).cgColor)            // tête de lecture
+        c.setFillColor(UIColor(Theme.main).cgColor)            // tête de lecture
         c.fill(CGRect(x: cx - 2, y: 4, width: 4, height: CGFloat(h) - 8))
         guard let cg = c.makeImage() else { return .empty() }
         return CIImage(cgImage: cg)
@@ -436,9 +436,9 @@ struct VideoExportView: View {
                 }
                 if ex.output == nil {
                     Text("Format 9:16 (1080 × 1920), pour Instagram, TikTok, Shorts.").font(.system(size: 13)).opacity(0.6)
-                    Toggle("Morceau entier", isOn: $whole).tint(Theme.lime)
+                    Toggle("Morceau entier", isOn: $whole).tint(Theme.main)
                         .padding(.horizontal, 16).padding(.vertical, 10).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
-                    Toggle("Afficher le titre", isOn: $showTitle).tint(Theme.lime)
+                    Toggle("Afficher le titre", isOn: $showTitle).tint(Theme.main)
                         .padding(.horizontal, 16).padding(.vertical, 10).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
                         .onChange(of: showTitle) { preview = nil; makePreview() }
                     if !whole {
@@ -462,7 +462,7 @@ struct VideoExportView: View {
                     }
                     if let j = job { Text(info(j)).font(.system(size: 13)).opacity(0.6) }
                     if let p = ex.progress {
-                        ProgressView(value: p).tint(Theme.lime)
+                        ProgressView(value: p).tint(Theme.main)
                         HStack {
                             Text("Création de la vidéo… \(Int(p * 100)) %").font(.system(size: 14))
                             Spacer()
@@ -473,14 +473,14 @@ struct VideoExportView: View {
                             if let j = job { Task { await ex.run(j) } }
                         } label: {
                             Text("Créer la vidéo").font(.system(size: 17, weight: .bold)).frame(maxWidth: .infinity).frame(height: 52)
-                                .foregroundStyle(Theme.bg).background(Theme.lime, in: Capsule())
+                                .foregroundStyle(Theme.bg).background(Theme.main, in: Capsule())
                         }
                         .disabled(job == nil)
                     }
                 } else if let u = ex.output {
                     ShareLink(item: u) {
                         Label("Partager la vidéo", systemImage: "square.and.arrow.up").font(.system(size: 17, weight: .bold))
-                            .frame(maxWidth: .infinity).frame(height: 52).foregroundStyle(Theme.bg).background(Theme.lime, in: Capsule())
+                            .frame(maxWidth: .infinity).frame(height: 52).foregroundStyle(Theme.bg).background(Theme.main, in: Capsule())
                     }
                     Text("Instagram, TikTok, Enregistrer dans Photos… sont dans le menu de partage.").font(.system(size: 13)).opacity(0.6)
                     Button("Refaire avec d'autres réglages") { ex.output = nil }.foregroundStyle(Theme.accent)

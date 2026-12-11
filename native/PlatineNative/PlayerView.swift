@@ -28,6 +28,7 @@ struct PlayerView: View {
     @State private var editing = false
     @State private var editingTrack = false
     @State private var editingArtists = false
+    @State private var markEdit: MarkEdit?              // marqueur en cours de création / modification
     @State private var renaming: Track?
     @State private var editingProject = false
     @State private var discSettings = false
@@ -123,6 +124,7 @@ struct PlayerView: View {
         .sheet(isPresented: $editingTrack) {
             if let t = deck.track { TrackEditView(track: t) }
         }
+        .sheet(item: $markEdit) { e in MarkSheet(edit: e, deck: deck) }
         .sheet(isPresented: $editingArtists) {
             if let t = deck.track { ArtistsSheet(track: t).presentationDetents([.medium, .large]) }
         }
@@ -211,7 +213,7 @@ struct PlayerView: View {
                             } label: {
                                 Image(systemName: fav ? "star.fill" : "star").font(.system(size: 15, weight: .semibold))
                                     .frame(width: 32, height: 30)
-                                    .foregroundStyle(fav ? Theme.lime : .white.opacity(0.75))
+                                    .foregroundStyle(fav ? Theme.main : .white.opacity(0.75))
                                     .background(.white.opacity(fav ? 0 : 0.08), in: Capsule())
                             }
                             .accessibilityLabel(fav ? "Version favorite" : "Faire de cette version la favorite")
@@ -349,7 +351,8 @@ struct PlayerView: View {
                     let t = deck.time
                     let center = viewDrag?.cur ?? deck.dbCand ?? t
                     let w = zoom.step(now.timeIntervalSinceReferenceDate)
-                    Canvas { c, size in drawWave(c, size, center: center, play: t, window: w) }
+                    let marks = deck.marks
+                    Canvas { c, size in drawWave(c, size, center: center, play: t, window: w, marks: marks) }
                 }
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 2)
@@ -374,6 +377,26 @@ struct PlayerView: View {
                         }
                         viewDrag = nil
                     })
+                // appui long : marqueur à la tête de lecture (ou modifier celui qui y est déjà)
+                .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in
+                    guard waveMode != 2, deck.track != nil, deck.dbCand == nil else { return }
+                    let tol = max(0.15, zoom.shown / Double(max(1, g.size.width)) * 14)
+                    let here = viewDrag?.cur ?? deck.time
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    if let m = deck.mark(near: here, within: tol) { markEdit = MarkEdit(t: m.t, old: m); return }
+                    // pendant la lecture, le doigt s'est posé un peu avant
+                    let lag = viewDrag == nil && deck.isPlaying ? 0.45 * deck.s.rate * (deck.s.reverse ? -1 : 1) : 0
+                    markEdit = MarkEdit(t: deck.markTime(here - lag), old: nil)
+                })
+                // toucher l'étiquette d'un marqueur : on y va
+                .simultaneousGesture(SpatialTapGesture().onEnded { v in
+                    guard v.location.y < 26, !deck.marks.isEmpty else { return }
+                    let pps = Double(g.size.width) / zoom.shown, cx = Double(g.size.width) / 2
+                    for m in deck.marks.reversed() {
+                        let x = cx + (m.t - deck.time) * pps
+                        if v.location.x >= x - 10 && v.location.x <= x + Double(MarkLabel.width(m.name)) + 6 { deck.seek(m.t); return }
+                    }
+                })
                 .simultaneousGesture(MagnifyGesture()
                     .onChanged { v in
                         let b = pinchBase ?? zoom.shown
@@ -391,7 +414,7 @@ struct PlayerView: View {
     }
     /// Zoom max : tout le son (+10 %), au moins 4 s
     private var maxWindow: Double { max(4, deck.duration * 1.1) }
-    private func drawWave(_ c: GraphicsContext, _ size: CGSize, center t: Double, play: Double, window: Double) {
+    private func drawWave(_ c: GraphicsContext, _ size: CGSize, center t: Double, play: Double, window: Double, marks: [Mark]) {
         let peaks = deck.peaks, dur = deck.duration
         guard !peaks.isEmpty, dur > 0 else { return }
         let cx = size.width / 2
@@ -472,6 +495,13 @@ struct PlayerView: View {
                 }
             }
         }
+        // marqueurs (couplet, refrain…) : un trait et une étiquette en haut, comme un fanion
+        for m in marks {
+            let x = cx + CGFloat(m.t - t) * pxPerSec
+            if x + MarkLabel.width(m.name) < 0 || x - 2 > size.width { continue }
+            c.fill(Path(CGRect(x: x - 0.75, y: 0, width: 1.5, height: wh)), with: .color(Theme.main))
+            c.draw(MarkLabel.image(m.name), at: CGPoint(x: x - 0.75, y: 0), anchor: .topLeading)
+        }
         // début et fin du morceau
         for tt in [0, dur] {
             let xx = cx + CGFloat(tt - t) * pxPerSec
@@ -480,9 +510,9 @@ struct PlayerView: View {
         // downbeat en cours de choix : ligne d'aperçu qui avance pendant l'écoute
         if deck.dbCand != nil && viewDrag == nil {
             let xp = cx + CGFloat(play - t) * pxPerSec
-            if xp >= 0 && xp <= size.width { c.fill(Path(CGRect(x: xp - 0.75, y: 0, width: 1.5, height: size.height)), with: .color(Theme.lime.opacity(0.8))) }
+            if xp >= 0 && xp <= size.width { c.fill(Path(CGRect(x: xp - 0.75, y: 0, width: 1.5, height: size.height)), with: .color(Theme.main.opacity(0.8))) }
         }
-        c.fill(Path(CGRect(x: cx - 1, y: -4, width: 2, height: size.height + 8)), with: .color(deck.dbCand != nil ? Theme.lime : deck.s.reverse ? Theme.rev : .white))
+        c.fill(Path(CGRect(x: cx - 1, y: -4, width: 2, height: size.height + 8)), with: .color(deck.dbCand != nil ? Theme.main : deck.s.reverse ? Theme.rev : .white))
     }
 
     // MARK: A · Downbeat · temps · B
@@ -494,7 +524,7 @@ struct PlayerView: View {
                 Text(deck.dbCand != nil ? "OK" : "Downbeat").font(.system(size: 14, weight: .semibold))
                     .padding(.horizontal, 14).frame(height: 40)
                     .foregroundStyle(deck.dbCand != nil ? Theme.bg : .white)
-                    .glass(Capsule(), tint: deck.dbCand != nil ? Theme.lime : nil, fallback: 0.14)
+                    .glass(Capsule(), tint: deck.dbCand != nil ? Theme.main : nil, fallback: 0.14)
             }
             Spacer()
             TimelineView(.animation(minimumInterval: 0.1, paused: !deck.animating)) { _ in
@@ -933,7 +963,7 @@ struct DiscSettingsView: View {
                     Text("Platine").font(.system(size: 17, weight: .bold))
                     Spacer()
                     Button("OK") { dismiss() }
-                        .font(.system(size: 15, weight: .bold)).padding(.horizontal, 18).frame(height: 38).foregroundStyle(Theme.bg).background(Theme.lime, in: Capsule())
+                        .font(.system(size: 15, weight: .bold)).padding(.horizontal, 18).frame(height: 38).foregroundStyle(Theme.bg).background(Theme.main, in: Capsule())
                 }
                 ForEach(items.indices, id: \.self) { i in
                     let it = items[i]
@@ -945,7 +975,7 @@ struct DiscSettingsView: View {
                             Text(val(it, v) + (v == DiscConfig()[keyPath: it.k] ? " · défaut" : "")).font(.system(size: 14, weight: .bold).monospacedDigit())
                         }
                         Text(it.hint).font(.system(size: 12)).opacity(0.6)
-                        Slider(value: Binding(get: { prefs.disc[keyPath: it.k] }, set: { prefs.disc[keyPath: it.k] = $0 }), in: it.lo...it.hi, step: it.step).tint(Theme.lime)
+                        Slider(value: Binding(get: { prefs.disc[keyPath: it.k] }, set: { prefs.disc[keyPath: it.k] = $0 }), in: it.lo...it.hi, step: it.step).tint(Theme.main)
                     }
                     .padding(14).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
                 }
@@ -964,6 +994,103 @@ struct DiscSettingsView: View {
 }
 
 /// Numéros de mesure de la forme d'onde, dessinés une fois puis réutilisés
+/// Étiquette d'un marqueur, dessinée une fois puis gardée (texte noir sur la couleur principale)
+enum MarkLabel {
+    nonisolated(unsafe) private static var cache: [String: (Image, CGFloat)] = [:]
+    private static func make(_ name: String) -> (Image, CGFloat) {
+        let key = Palette.current.rawValue + "|" + name
+        if let v = cache[key] { return v }
+        let str = NSAttributedString(string: name, attributes: [
+            .font: UIFont.systemFont(ofSize: 10, weight: .bold), .foregroundColor: UIColor.black])
+        let ts = str.size()
+        let sz = CGSize(width: ceil(ts.width) + 12, height: 16)
+        let img = UIGraphicsImageRenderer(size: sz).image { _ in
+            let r = CGRect(origin: .zero, size: sz)
+            let p = UIBezierPath(roundedRect: r, byRoundingCorners: [.topRight, .bottomRight], cornerRadii: CGSize(width: 8, height: 8))
+            UIColor(Theme.main).setFill(); p.fill()
+            str.draw(at: CGPoint(x: 5, y: (sz.height - ts.height) / 2))
+        }
+        let v = (Image(uiImage: img), sz.width)
+        cache[key] = v
+        return v
+    }
+    static func image(_ name: String) -> Image { make(name).0 }
+    static func width(_ name: String) -> CGFloat { make(name).1 }
+}
+
+struct MarkEdit: Identifiable {
+    let id = UUID()
+    let t: Double
+    let old: Mark?
+}
+
+/// Nommer un marqueur : un toucher sur un nom proposé suffit, ou taper le sien
+struct MarkSheet: View {
+    let edit: MarkEdit
+    @ObservedObject var deck: Deck
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @FocusState private var focus: Bool
+
+    private var place: String {
+        var p = fmtTime(edit.t)
+        if let g = deck.grid { p = "mesure \(Int(floor((edit.t - g.start) / g.bar + 1e-6)) + 1) · " + p }
+        return p
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(edit.old == nil ? "Nouveau marqueur" : "Marqueur").font(.system(size: 20, weight: .bold))
+                Spacer()
+                Text(place).font(.system(size: 14).monospacedDigit()).foregroundStyle(.white.opacity(0.5))
+            }
+            HStack(spacing: 8) {
+                TextField("Nom : couplet, refrain, piano…", text: $name)
+                    .focused($focus).submitLabel(.done).onSubmit(save)
+                    .padding(.horizontal, 14).frame(height: 44)
+                    .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+                Button(action: save) {
+                    Text("OK").font(.system(size: 15, weight: .bold)).foregroundStyle(.black)
+                        .padding(.horizontal, 16).frame(height: 44).background(Theme.main, in: RoundedRectangle(cornerRadius: 14))
+                }
+                .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                .opacity(name.trimmingCharacters(in: .whitespaces).isEmpty ? 0.4 : 1)
+            }
+            Flow(spacing: 8) {
+                ForEach(Mark.suggestions, id: \.self) { n in
+                    let on = edit.old?.name == n
+                    Button { name = n; save() } label: {
+                        Text(n).font(.system(size: 15, weight: .semibold))
+                            .padding(.horizontal, 14).frame(height: 36)
+                            .foregroundStyle(on ? .black : .white)
+                            .background(on ? Theme.main : .white.opacity(0.1), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            if let old = edit.old {
+                Button(role: .destructive) { deck.removeMark(old); dismiss() } label: {
+                    Label("Supprimer le marqueur", systemImage: "trash").font(.system(size: 15, weight: .semibold))
+                        .frame(maxWidth: .infinity).frame(height: 44)
+                        .background(Color.red.opacity(0.14), in: RoundedRectangle(cornerRadius: 14))
+                }
+                .foregroundStyle(.red)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(20)
+        .presentationDetents([.height(edit.old == nil ? 290 : 350)])
+        .presentationDragIndicator(.visible)
+        .onAppear { name = edit.old?.name ?? "" }
+    }
+    private func save() {
+        let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !n.isEmpty else { return }
+        deck.setMark(n, at: edit.t, replacing: edit.old)
+        dismiss()
+    }
+}
+
 enum BarLabel {
     nonisolated(unsafe) private static var cache: [Int: Image] = [:]
     static func image(_ n: Int) -> Image {

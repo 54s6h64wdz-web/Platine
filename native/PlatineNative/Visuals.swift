@@ -24,8 +24,8 @@ struct Ambiance: Equatable {
         case .cover: return coverCols.first ?? Theme.bg
         }
     }
-    var title: Color { style == .thermique ? Theme.lime : .white }
-    var sub: Color { style == .thermique ? Theme.limeSub : Color(red: 0.89, green: 0.86, blue: 1) }
+    var title: Color { style == .thermique ? Theme.main : .white }
+    var sub: Color { style == .thermique ? Theme.mainSub : Color(red: 0.89, green: 0.86, blue: 1) }
     var play: Color { title }
     var playFg: Color { style == .thermique ? Theme.bg : base }
     /// bande arc-en-ciel (Thermique)

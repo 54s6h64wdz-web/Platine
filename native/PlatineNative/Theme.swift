@@ -6,8 +6,10 @@ enum Theme {
     static let bg = Color(red: 0.071, green: 0.071, blue: 0.071)          // #121212
     static let surface = Color(red: 0.102, green: 0.102, blue: 0.110)     // #1a1a1c
     static let surface2 = Color(red: 0.141, green: 0.141, blue: 0.153)    // #242427
-    static let lime = Color(red: 0.831, green: 0.937, blue: 0.435)        // #d4ef6f
-    static let limeSub = Color(red: 0.788, green: 0.851, blue: 0.604)     // #c9d99a
+    /// Couleur principale de l'app (boutons allumés, pastilles, titre…) : se change à un seul endroit,
+    /// `Palette` plus bas (réglage « Couleur principale » dans Paramètres). Texte posé dessus : noir.
+    static var main: Color { Palette.current.main }
+    static var mainSub: Color { Palette.current.sub }
     static let accent = Color(red: 1, green: 0.42, blue: 0.21)            // #ff6b35
     static let rev = Color(red: 0.231, green: 0.510, blue: 0.965)          // #3b82f6 (Reverse)
     static let muted = Color(red: 0.55, green: 0.55, blue: 0.57)          // #8c8c92
@@ -92,7 +94,7 @@ struct RoundIcon: View {
             .frame(width: 46, height: 46)
             .foregroundStyle(accent ? Theme.bg : .white)
             // Liquid Glass (essai du 10 déc.) : verre clair, ou teinté citron pour le bouton principal
-            .glass(Circle(), tint: accent ? Theme.lime : nil)
+            .glass(Circle(), tint: accent ? Theme.main : nil)
     }
 }
 
@@ -123,7 +125,7 @@ struct Chip: View {
         Text(text).font(.system(size: 13, weight: .medium)).lineLimit(1)
             .padding(.horizontal, 10).padding(.vertical, 5)
             .foregroundStyle(on ? Theme.bg : .white.opacity(0.85))
-            .background(on ? Theme.lime : Color.white.opacity(0.08), in: Capsule())
+            .background(on ? Theme.main : Color.white.opacity(0.08), in: Capsule())
     }
 }
 
@@ -173,4 +175,32 @@ extension View {
     func edgeBack(_ enabled: Bool = true, slideOut: Bool = true, _ action: @escaping () -> Void) -> some View {
         modifier(EdgeBack(enabled: enabled, slideOut: slideOut, action: action))
     }
+}
+
+/// Couleurs principales possibles. Pour en ajouter une : une ligne ici (claire, pour que le texte noir reste lisible).
+enum Palette: String, CaseIterable {
+    case citron, platine, lavande, ciel, rose, sable, menthe
+    var name: String {
+        switch self {
+        case .citron: "Citron"; case .platine: "Platine"; case .lavande: "Lavande"; case .ciel: "Ciel"
+        case .rose: "Rose"; case .sable: "Sable"; case .menthe: "Menthe"
+        }
+    }
+    private var hex: (UInt32, UInt32) {          // couleur, et sa version adoucie (sous-titres)
+        switch self {
+        case .citron: (0xd4ef6f, 0xc9d99a)
+        case .platine: (0xe4e2ec, 0xc6c4d0)
+        case .lavande: (0xc4b5ff, 0xb9b0dc)
+        case .ciel: (0x8ed8ff, 0xa9cbe0)
+        case .rose: (0xffa8d4, 0xe0b3c9)
+        case .sable: (0xf5d77a, 0xdccb94)
+        case .menthe: (0x8ff0c4, 0xa8d9c1)
+        }
+    }
+    var main: Color { Self.color(hex.0) }
+    var sub: Color { Self.color(hex.1) }
+    private static func color(_ h: UInt32) -> Color {
+        Color(red: Double(h >> 16 & 255) / 255, green: Double(h >> 8 & 255) / 255, blue: Double(h & 255) / 255)
+    }
+    nonisolated(unsafe) static var current: Palette = Palette(rawValue: UserDefaults.standard.string(forKey: "p.mainColor") ?? "") ?? .citron
 }

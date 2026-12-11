@@ -82,8 +82,8 @@ struct KeyBubble: View {
                 ForEach(whites, id: \.self) { pc in
                     let lit = pc == root.pc
                     UnevenRoundedRectangle(bottomLeadingRadius: 7, bottomTrailingRadius: 7, style: .continuous)
-                        .fill(lit ? Theme.lime : Color.white.opacity(0.82))
-                        .shadow(color: lit ? Theme.lime.opacity(0.9) : .clear, radius: 9)
+                        .fill(lit ? Theme.main : Color.white.opacity(0.82))
+                        .shadow(color: lit ? Theme.main.opacity(0.9) : .clear, radius: 9)
                         .overlay(alignment: .bottom) {
                             if lit { Text(label).font(.system(size: 12, weight: .heavy)).foregroundStyle(Theme.bg).padding(.bottom, 6) }
                         }
@@ -93,8 +93,8 @@ struct KeyBubble: View {
             ForEach(blacks, id: \.pc) { b in
                 let lit = b.pc == root.pc
                 UnevenRoundedRectangle(bottomLeadingRadius: 4, bottomTrailingRadius: 4, style: .continuous)
-                    .fill(lit ? Theme.lime : Color(white: 0.07).opacity(0.88))
-                    .shadow(color: lit ? Theme.lime.opacity(0.9) : .clear, radius: 9)
+                    .fill(lit ? Theme.main : Color(white: 0.07).opacity(0.88))
+                    .shadow(color: lit ? Theme.main.opacity(0.9) : .clear, radius: 9)
                     .overlay(alignment: .bottom) {
                         if lit { Text(label).font(.system(size: 9, weight: .heavy)).foregroundStyle(Theme.bg).padding(.bottom, 4) }
                     }
