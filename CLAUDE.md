@@ -407,6 +407,12 @@ Images/s : 79–110 avant, 118–120 après. Mémoire dans la bibliothèque : 10
   - La **liste des fonctions de la V1 est close** (« la version native est significativement meilleure, objectif accompli »).
     La V1 (PWA / app Mac Electron) reste : Mounir l'utilise sur le Mac.
   - **Prochaine étape (12 déc.) : version Mac native** en parallèle.
+    **11 déc. : voie choisie par Mounir** (la moins chère) : 1) l'app iPhone telle quelle sur le Mac (« My Mac (Designed for iPad) »),
+    puis 2) Mac Catalyst si ça lui plaît ; une app Mac 100 % native seulement si Catalyst ne suffit pas.
+    Voie 1 essayée : ça marche (bibliothèque, pochettes, lecteur). En ligne de commande la signature échoue pour le Mac (« No Accounts »,
+    Mac absent du profil) ; passer par Xcode (outils MCP xcode : `XcodeSwitchRunDestination` « My Mac (Designed for iPad) » puis
+    `RunProject`), puis remettre la destination sur « iMounir Air ». Défauts vus : fenêtre en paysage 1024 × 800, le lecteur (pensé en
+    portrait) est coupé en bas (lecture, transport, SPEED invisibles), l'en-tête de la bibliothèque reste visible au-dessus du lecteur.
   - **Fichier « Platine.json »** (11 déc., choix de Mounir : un seul fichier à la racine d'AUDIO) : `PlatineFile.swift`. Compte
     gratuit = pas de conteneur ni de clé-valeur iCloud, d'où un fichier visible. Contient les préférences partagées (liste `fixed` :
     infos modifiées, étoiles, playlists, liens et refus de familles, versions masquées, sorties, ordre, paramètres, Atelier reflets,
