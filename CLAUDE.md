@@ -476,6 +476,7 @@ Images/s : 79–110 avant, 118–120 après. Mémoire dans la bibliothèque : 10
       en bas à droite : gain, Normaliser), `.tempo` (toucher le BPM, « BPM ? » s'il n'y en a pas : BPM, Tap, Détecter, ÷2 ×2, puis loop, mesures, downbeat).
     - `SpeedPad` : − / + = un demi-ton (Varispeed), affiche « +2 st » ou « 103,5 % ». **Courbe douce** dans `DeckCore` : un changement
       de vitesse pendant la lecture glisse en ~0,4 s (`gliding`, constante 0,13 s) au lieu de 30 ms. En mode Tempo, le changement reste net.
+      **Reverse immédiat** (demande de Mounir) : quand le signe de la vitesse change, `v` prend la nouvelle valeur d'un coup (pas de courbe).
     - **Ajouter à un projet** (11 déc.) : `AttachView` (ProjectEdit.swift) : liste des projets (les plus proches d'abord : même BPM,
       moitié/double, même tonalité), recherche, ▶ pour écouter, confirmation. Depuis : appui long sur un projet (tout le projet = fusion)
       ou sur une ligne de Tous/Dossiers (ce fichier), lecteur → Modifier → « Ajouter le projet à un autre projet… », appui long sur une

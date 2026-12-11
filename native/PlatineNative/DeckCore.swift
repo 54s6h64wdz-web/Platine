@@ -189,7 +189,14 @@ final class DeckCore {
         let near = 0.18, kEase = 1 - exp(-1 / (sr * max(0.02, C.ease)))
         // vitesse changée pendant la lecture (− / + du lecteur) : le disque ralentit ou accélère en ~0,4 s
         let kGlide = 1 - exp(-1 / (sr * 0.13))
-        if speed != lastSpeed { if playing && v != 0 && mode == .play { gliding = true }; lastSpeed = speed }
+        if speed != lastSpeed {
+            if (speed < 0) != (lastSpeed < 0) {
+                // Reverse : demi-tour immédiat, à la même vitesse (pas de courbe)
+                if playing && v != 0 && mode == .play { v = speed }
+                gliding = false
+            } else if playing && v != 0 && mode == .play { gliding = true }
+            lastSpeed = speed
+        }
         let k = ks()
         let vmax = C.cap
         let last = Double(frames - 2)
