@@ -12,6 +12,7 @@ struct PlatineNativeApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .onAppear { Mac.setUpWindows() }
         }
     }
 }

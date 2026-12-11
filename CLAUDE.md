@@ -112,6 +112,7 @@ Pour lire le code de la V1 sans le dépôt : `curl` de https://54s6h64wdz-web.gi
 | `PlatineFile.swift` | Fichier `Platine.json` à la racine du dossier de sons, partagé entre l'iPhone et le Mac (voir session 4). |
 | `KeyPiano.swift` | Bulle de la tonalité au lecteur : `RootNote.of` (tonalité → root note FL Studio pour jouer sur les blanches, C5 = 60), `KeyChip` (popover iOS, en verre sur iOS 26), `KeyBubble` (piano d'une octave, root allumée en citron). |
 | `Artists.swift` | **Artistes** : `ArtistPicker` (pastilles des artistes choisis, recherche rapide parmi ceux déjà utilisés, « Ajouter « … » »), `ArtistsSheet` (toucher l'artiste au lecteur : ce son ou tout le projet), `VersionRename` (renommer une version), `Flow` (rangée de pastilles qui passe à la ligne). |
+| `Mac.swift` | **Version Mac (Mac Catalyst)** : `Mac.on` (vrai seulement sur le Mac), taille mini de la fenêtre (880 × 620), `MacKeys` (espace = lecture / pause, ← / → = version précédente / suivante). |
 | `Bench.swift` | Banc de mesure, seulement avec l'argument `-PlatineBench` : 5 scènes de 24 s (bibliothèque, lecteur en pause, lecture, mini-lecteur…), son coupé, résultats dans `Documents/bench-<nom>.json` de l'app. |
 
 Code de référence de la V1 dans `index.html` : `analyzeLoop`, `buildLoopBuffer`, `detectTempo`,
@@ -413,6 +414,15 @@ Images/s : 79–110 avant, 118–120 après. Mémoire dans la bibliothèque : 10
     Mac absent du profil) ; passer par Xcode (outils MCP xcode : `XcodeSwitchRunDestination` « My Mac (Designed for iPad) » puis
     `RunProject`), puis remettre la destination sur « iMounir Air ». Défauts vus : fenêtre en paysage 1024 × 800, le lecteur (pensé en
     portrait) est coupé en bas (lecture, transport, SPEED invisibles), l'en-tête de la bibliothèque reste visible au-dessus du lecteur.
+    **Voie 2 faite le 11 déc. : Mac Catalyst** (même projet, mêmes fichiers ; réglages `SUPPORTS_MACCATALYST` YES et
+    `DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER` NO dans `project.xcproj` : même identifiant `com.genetic.PlatineNative`).
+    Lancer : Xcode → destination « My Mac (Mac Catalyst) » → ▶ (outils MCP xcode : `XcodeSwitchRunDestination` puis `RunProject`),
+    puis remettre « iMounir Air ». Compiler sans signer pour vérifier : `-destination 'platform=macOS,variant=Mac Catalyst'
+    CODE_SIGNING_ALLOWED=NO`. Sur le Mac : **bibliothèque à gauche, lecteur en panneau de 440 pt à droite** (comme l'app Mac de la V1,
+    demande de Mounir ; `ContentView.body`), ouvert dès qu'on lance un son, refermé par le bouton en haut à gauche du lecteur (le
+    mini-lecteur revient) ; pas de geste vers le bas ni de bord gauche au Mac. Dossier iCloud Drive › AUDIO pris tout seul si aucun
+    n'est choisi (`Roots.init`). Le lecteur passe en disposition « paysage » si sa place est plus large que haute. Vérifié sur le Mac :
+    bibliothèque, panneau, lecture, espace = pause. `Deck.swift` importe `CoreAudio` (nécessaire au Mac).
   - **Fichier « Platine.json »** (11 déc., choix de Mounir : un seul fichier à la racine d'AUDIO) : `PlatineFile.swift`. Compte
     gratuit = pas de conteneur ni de clé-valeur iCloud, d'où un fichier visible. Contient les préférences partagées (liste `fixed` :
     infos modifiées, étoiles, playlists, liens et refus de familles, versions masquées, sorties, ordre, paramètres, Atelier reflets,

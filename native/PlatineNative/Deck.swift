@@ -6,6 +6,7 @@
 // downbeat en deux temps, normalisation, détection du tempo.
 import Foundation
 import AVFoundation
+import CoreAudio
 import MediaPlayer
 import UIKit
 import Combine

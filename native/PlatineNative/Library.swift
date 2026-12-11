@@ -55,6 +55,12 @@ final class Roots {
             fresh.append(stale ? ((try? u.bookmarkData()) ?? data) : data)
         }
         UserDefaults.standard.set(fresh, forKey: key)
+        // Mac : si aucun dossier n'est choisi, on prend iCloud Drive › AUDIO s'il existe
+        if Mac.on && urls.isEmpty {
+            let audio = URL(fileURLWithPath: NSHomeDirectory())
+                .appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs/AUDIO", isDirectory: true)
+            if FileManager.default.fileExists(atPath: audio.path) { add(audio) }
+        }
     }
     func add(_ u: URL) {
         _ = u.startAccessingSecurityScopedResource()

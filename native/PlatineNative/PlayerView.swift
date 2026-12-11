@@ -39,8 +39,10 @@ struct PlayerView: View {
     @State private var downDir = 0                     // grand geste vers le bas : 0 pas décidé, 1 vers le bas, -1 autre sens
     @State private var waveMode = 0                    // geste sur la forme d'onde : 0 pas encore décidé, 1 défiler, 2 fermer (vers le bas)
     @State private var screenW: CGFloat = 390
+    @State private var screenH: CGFloat = 844
     @Environment(\.verticalSizeClass) private var vClass
-    private var landscape: Bool { vClass == .compact }
+    // iPhone couché, ou fenêtre Mac plus large que haute : disque à gauche, commandes à droite
+    private var landscape: Bool { vClass == .compact || (Mac.on && screenW > screenH) }
 
     private var project: Project? { deck.track.flatMap { lib.project(of: $0) } }
     private var amb: Ambiance {
@@ -97,17 +99,19 @@ struct PlayerView: View {
         }
         .animation(.easeOut(duration: 0.2), value: deck.toast)
         .foregroundStyle(.white)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { screenW = $0 }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { screenW = $0.width; screenH = $0.height }
+        .background { if Mac.on { MacKeys(deck: deck) } }
         .mask { RoundedRectangle(cornerRadius: min(34, max(0, dragDown) / 4)).ignoresSafeArea() }
         .scaleEffect(1 - min(max(0, dragDown), 400) / 4000)
         .offset(y: max(0, dragDown))
-        .edgeBack { close() }
+        .edgeBack(!Mac.on) { close() }
         // grand geste vers le bas, partout sauf sur le disque (qui a le sien) : le sens est décidé dès 8 pt,
         // puis on suit le doigt jusqu'au bout même s'il dévie.
         // - « simultané » : il marche aussi en partant de la forme d'onde ou de la rangée des versions ;
         // - mesuré dans l'écran (.global) et pas dans le lecteur qui descend, sinon le doigt semble
         //   avoir fait moitié moins de chemin et ça « accroche ».
         .simultaneousGesture(DragGesture(minimumDistance: 8, coordinateSpace: .global).onChanged { v in
+            if Mac.on { return }        // Mac : le lecteur est un panneau, pas de geste pour le fermer
             if disc.touching || waveMode == 1 || pinchBase != nil { if downDir == 1 { dragDown = 0 }; downDir = -1; return }
             if downDir == 0 { downDir = isDownward(v) ? 1 : -1 }
             if downDir == 1 { dragDown = max(0, v.translation.height) }
@@ -158,7 +162,7 @@ struct PlayerView: View {
     }
     private var topBarRow: some View {
         HStack(spacing: 10) {
-            Button(action: close) { roundIcon("chevron.down") }
+            Button(action: close) { roundIcon(Mac.on ? "sidebar.right" : "chevron.down") }
             Spacer()
             if let u = deck.track?.url {
                 Menu {

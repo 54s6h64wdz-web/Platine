@@ -38,15 +38,35 @@ struct ContentView: View {
     private var visibleTabs: [LibTab] { LibTab.allCases.filter { prefs.tabOn($0.key) } }
 
     var body: some View {
+        if Mac.on {
+            // Mac : bibliothèque à gauche, lecteur toujours visible à droite (comme l'app Mac de la V1)
+            HStack(spacing: 0) {
+                library
+                if deck.track != nil && showPlayer {
+                    PlayerView(deck: deck) { withAnimation(.easeOut(duration: 0.2)) { showPlayer = false } }
+                        .frame(width: 440)
+                        .clipped()
+                        .transition(.move(edge: .trailing))
+                }
+            }
+            .animation(.easeOut(duration: 0.2), value: showPlayer)
+            .background(Theme.bg.ignoresSafeArea())
+        } else {
+            library
+        }
+    }
+
+    private var library: some View {
         NavigationStack {
             root
                 .navigationDestination(item: $openList) { p in CollectionView(playlist: p, deck: deck, showPlayer: $showPlayer) }
                 .toolbar(.hidden, for: .navigationBar)
         }
         .id(paint)          // couleur principale changée : on redessine la bibliothèque en fermant Paramètres
+        .background { if Mac.on { MacKeys(deck: deck) } }
         .overlay(alignment: .topTrailing) { if prefs.monitor { MonitorOverlay().padding(.trailing, 12).padding(.top, 2) } }
         // fond transparent : quand on fait glisser le lecteur (bord gauche ou vers le bas), la bibliothèque apparaît derrière
-        .fullScreenCover(isPresented: $showPlayer) { PlayerView(deck: deck) { showPlayer = false }.presentationBackground(.clear) }
+        .fullScreenCover(isPresented: Binding(get: { showPlayer && !Mac.on }, set: { showPlayer = $0 })) { PlayerView(deck: deck) { showPlayer = false }.presentationBackground(.clear) }
         .sheet(isPresented: $settings, onDismiss: { paint = prefs.mainColor }) { SettingsView() }
         .sheet(item: $editTrack) { t in TrackEditView(track: t) }
         .sheet(item: $editProject) { t in ProjectEditView(anchor: t) }
