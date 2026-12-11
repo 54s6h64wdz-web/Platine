@@ -1,6 +1,7 @@
 // Lecteur plein écran, disposé comme la V1 :
 // titre + versions, CD (scratch), forme d'onde à mesures, A · Downbeat · temps · B, transport, Edit.
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// État du disque (hors SwiftUI pour ne pas redessiner tout l'écran à chaque image)
 final class DiscState {
@@ -32,6 +33,7 @@ struct PlayerView: View {
     @State private var renaming: Track?
     @State private var editingProject = false
     @State private var joinItem: JoinItem?
+    @State private var draggingChip: String?
     @State private var exportingVideo = false
     @State private var dragDown: CGFloat = 0
     @State private var downDir = 0                     // grand geste vers le bas : 0 pas décidé, 1 vers le bas, -1 autre sens
@@ -244,6 +246,9 @@ struct PlayerView: View {
                                     }
                                     Button { editingProject = true } label: { Label("Modifier le projet", systemImage: "square.stack") }
                                 }
+                                // appui long puis glisser à gauche / à droite : changer l'ordre (la favorite reste première)
+                                .onDrag { draggingChip = t.id; return NSItemProvider(object: t.id as NSString) }
+                                .onDrop(of: [.text], delegate: ChipDrop(target: t, dragging: $draggingChip))
                             }
                         }
                     }
@@ -1150,4 +1155,22 @@ enum BarLabel {
         cache[n] = i
         return i
     }
+}
+
+/// Glisser une pastille de version sur une autre : elle prend sa place (ordre gardé partout)
+struct ChipDrop: DropDelegate {
+    let target: Track
+    @Binding var dragging: String?
+    func dropEntered(info: DropInfo) {
+        let lib = Library.shared
+        guard let d = dragging, d != target.id, let p = lib.project(of: target),
+              d != p.main.id, target.id != p.main.id else { return }     // la favorite ne bouge pas, personne ne passe devant
+        var ids = p.list.map(\.id)
+        guard let from = ids.firstIndex(of: d), let to = ids.firstIndex(of: target.id) else { return }
+        ids.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
+        UISelectionFeedbackGenerator().selectionChanged()
+        withAnimation(.easeOut(duration: 0.18)) { lib.setOrder(ids + p.hiddenList.map(\.id)) }
+    }
+    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+    func performDrop(info: DropInfo) -> Bool { dragging = nil; return true }
 }

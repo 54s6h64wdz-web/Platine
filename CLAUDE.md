@@ -469,6 +469,8 @@ Images/s : 79–110 avant, 118–120 après. Mémoire dans la bibliothèque : 10
     - ⏭ / ⏮ entre versions d'un même projet = `switchVersion` (même endroit de la loop, vitesse gardée, lance la lecture) ;
       vers un autre projet, ou à la fin d'un son = depuis le début.
     - La **favorite est toujours la première** des versions (`Library.group` ; Modifier le projet : pas de poignée, personne ne passe devant).
+    - **Ordre au lecteur** : appui long sur une pastille de version puis glisser à gauche / à droite (`onDrag` + `ChipDrop`, PlayerView.swift) :
+      elle prend la place de celle qu'elle survole (`Library.setOrder`, même ordre partout). La favorite ne bouge pas. Vu au simulateur.
     - Marqueur : toujours au **début de la mesure** en cours (un appui à moins d'un tiers de temps avant la suivante compte pour elle).
       Option « déplacer » prévue plus tard.
     - Bouton Edit et bouton des réglages de la platine (en haut) **retirés** (les réglages de la platine restent dans Paramètres).
