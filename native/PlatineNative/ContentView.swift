@@ -37,6 +37,7 @@ struct ContentView: View {
     @State private var paint = Prefs.shared.mainColor
     @State private var textScale = Prefs.shared.textScale
     @AppStorage("mac.playerW") private var macPlayerW: Double = 440
+    @State private var winW: CGFloat = 1200
     private var visibleTabs: [LibTab] { LibTab.allCases.filter { prefs.tabOn($0.key) } }
 
     var body: some View {
@@ -46,15 +47,18 @@ struct ContentView: View {
                 .navigationDestination(item: $openList) { p in CollectionView(playlist: p, deck: deck, showPlayer: $showPlayer) }
                 .toolbar(.hidden, for: .navigationBar)
             }
+            // Mac : la bibliothèque est une carte arrondie sur fond noir (comme Spotify sur Mac)
+            .macCard(trailing: !(deck.track != nil && showPlayer))
             // Mac : lecteur dans une carte arrondie à droite, posée au-dessus de l'app (comme l'app Mac de la V1)
             if Mac.on && deck.track != nil && showPlayer {
-                MacPlayerCard(deck: deck, width: $macPlayerW) { withAnimation(.easeOut(duration: 0.2)) { showPlayer = false } }
+                MacPlayerCard(deck: deck, width: $macPlayerW, maxW: max(360, min(900, Double(winW) - 420))) { withAnimation(.easeOut(duration: 0.2)) { showPlayer = false } }
                     .id(textScale)
                     .transition(.move(edge: .trailing).combined(with: .opacity))
             }
         }
         .animation(.easeOut(duration: 0.2), value: showPlayer)
-        .background { if Mac.on { Theme.bg.ignoresSafeArea() } }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { winW = $0 }
+        .background { if Mac.on { Color.black.ignoresSafeArea() } }
         .id(paint + "\(textScale)")   // couleur principale ou taille du texte changée : on redessine en fermant Paramètres
         .background { if Mac.on { MacKeys(deck: deck) } }
         .overlay(alignment: .topTrailing) { if prefs.monitor { MonitorOverlay().padding(.trailing, 12).padding(.top, 2) } }

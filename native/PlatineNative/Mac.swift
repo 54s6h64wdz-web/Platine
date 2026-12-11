@@ -33,43 +33,66 @@ struct MacKeys: View {
     }
 }
 
-/// Le lecteur au Mac : une carte arrondie à droite, avec une poignée à gauche pour régler sa largeur
-/// (glisser ; double-clic = largeur de départ). La bibliothèque prend le reste de la place.
+/// Mac : les deux grandes zones (bibliothèque, lecteur) sont des cartes arrondies sur fond noir, séparées de 8 pt.
+enum MacLook {
+    static let radius: CGFloat = 12
+    static let gap: CGFloat = 8
+}
+
+extension View {
+    /// Carte arrondie de la bibliothèque (Mac seulement ; sur iPhone, rien ne change)
+    @ViewBuilder func macCard(trailing: Bool) -> some View {
+        if Mac.on {
+            self.clipShape(RoundedRectangle(cornerRadius: MacLook.radius, style: .continuous))
+                .padding(.leading, MacLook.gap).padding(.vertical, MacLook.gap)
+                .padding(.trailing, trailing ? MacLook.gap : 0)
+        } else { self }
+    }
+}
+
+/// Le lecteur au Mac : une carte arrondie à droite. Entre les deux cartes, une séparation qui n'apparaît
+/// qu'au survol (trait + ◁|▷) : on la glisse pour régler la largeur, double-clic = largeur de départ.
 struct MacPlayerCard: View {
     @ObservedObject var deck: Deck
     @Binding var width: Double
+    var maxW: Double                    // la bibliothèque garde au moins 420 pt
     var close: () -> Void
     @State private var start: Double?
     @State private var hover = false
 
     var body: some View {
-        GeometryReader { g in
-            let maxW = max(360, min(820, Double(g.size.width) - 8))
-            HStack(spacing: 0) {
-                Spacer(minLength: 0)
-                // poignée : une barre verticale qu'on attrape
-                ZStack {
-                    Capsule().fill(.white.opacity(hover || start != nil ? 0.55 : 0.22)).frame(width: 5, height: 54)
-                }
-                .frame(width: 16).frame(maxHeight: .infinity).contentShape(Rectangle())
-                .onHover { hover = $0 }
-                .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global).onChanged { v in
-                    if start == nil { start = width }
-                    width = min(maxW, max(360, (start ?? width) - Double(v.translation.width)))
-                }.onEnded { _ in start = nil })
-                .onTapGesture(count: 2) { withAnimation(.easeOut(duration: 0.2)) { width = 440 } }
-                .help("Glisser pour élargir ou réduire le lecteur")
-                // dans son propre conteneur : ses fenêtres (Modifier, Tempo…) ne bloquent plus celles de la bibliothèque
-                Hosted(view: PlayerView(deck: deck, close: close))
-                    .frame(width: min(width, maxW))
-                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(.white.opacity(0.08)))
-                    .shadow(color: .black.opacity(0.5), radius: 18, x: -4, y: 6)
-            }
-            .padding(.vertical, 10).padding(.trailing, 10)
+        let w = min(width, maxW)
+        HStack(spacing: 0) {
+            divider
+            // dans son propre conteneur : ses fenêtres (Modifier, Tempo…) ne bloquent plus celles de la bibliothèque
+            Hosted(view: PlayerView(deck: deck, close: close))
+                .frame(width: w)
+                .clipShape(RoundedRectangle(cornerRadius: MacLook.radius, style: .continuous))
         }
-        .frame(width: min(width, 820) + 26)
-        .ignoresSafeArea(edges: .vertical)
+        .padding(.vertical, MacLook.gap).padding(.trailing, MacLook.gap)
+    }
+
+    private var divider: some View {
+        let on = hover || start != nil
+        return ZStack {
+            Rectangle().fill(.white.opacity(on ? 0.45 : 0)).frame(width: 1.5)
+            if on {
+                Image(systemName: "arrowtriangle.left.and.line.vertical.and.arrowtriangle.right")
+                    .font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
+                    .frame(width: 26, height: 22)
+                    .background(Color(white: 0.16), in: Capsule())
+                    .overlay(Capsule().strokeBorder(.white.opacity(0.25)))
+            }
+        }
+        .frame(width: MacLook.gap).frame(maxHeight: .infinity)
+        .contentShape(Rectangle().inset(by: -4))
+        .onHover { h in withAnimation(.easeOut(duration: 0.12)) { hover = h } }
+        .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global).onChanged { v in
+            if start == nil { start = width }
+            width = min(maxW, max(360, (start ?? width) - Double(v.translation.width)))
+        }.onEnded { _ in start = nil })
+        .onTapGesture(count: 2) { withAnimation(.easeOut(duration: 0.2)) { width = 440 } }
+        .help("Glisser pour élargir ou réduire le lecteur")
     }
 }
 

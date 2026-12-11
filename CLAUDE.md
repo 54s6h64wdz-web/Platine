@@ -112,7 +112,7 @@ Pour lire le code de la V1 sans le dépôt : `curl` de https://54s6h64wdz-web.gi
 | `PlatineFile.swift` | Fichier `Platine.json` à la racine du dossier de sons, partagé entre l'iPhone et le Mac (voir session 4). |
 | `KeyPiano.swift` | Bulle de la tonalité au lecteur : `RootNote.of` (tonalité → root note FL Studio pour jouer sur les blanches, C5 = 60), `KeyChip` (popover iOS, en verre sur iOS 26), `KeyBubble` (piano d'une octave, root allumée en citron). |
 | `Artists.swift` | **Artistes** : `ArtistPicker` (pastilles des artistes choisis, recherche rapide parmi ceux déjà utilisés, « Ajouter « … » »), `ArtistsSheet` (toucher l'artiste au lecteur : ce son ou tout le projet), `VersionRename` (renommer une version), `Flow` (rangée de pastilles qui passe à la ligne). |
-| `Mac.swift` | **Version Mac (Mac Catalyst)** : `Mac.on` (vrai seulement sur le Mac), taille mini de la fenêtre (900 × 640), `MacKeys` (espace = lecture / pause, ← / → = version précédente / suivante), `MacPlayerCard` (lecteur en carte arrondie à droite, poignée à gauche pour la largeur 360–820 pt, double-clic = 440, clé `mac.playerW`), `Hosted` (le lecteur dans son propre `UIHostingController`). |
+| `Mac.swift` | **Version Mac (Mac Catalyst)** : `Mac.on` (vrai seulement sur le Mac), taille mini de la fenêtre (900 × 640), `MacKeys` (espace = lecture / pause, ← / → = version précédente / suivante), `MacLook` + `macCard` (bibliothèque et lecteur = deux cartes arrondies de 12 pt sur fond noir, écart 8 pt, comme Spotify), `MacPlayerCard` (lecteur à droite ; séparation invisible qui montre un trait + ◁|▷ au survol, glisser = largeur de 360 pt à « fenêtre − 420 », double-clic = 440, clé `mac.playerW`), `Hosted` (le lecteur dans son propre `UIHostingController`). |
 | `Bench.swift` | Banc de mesure, seulement avec l'argument `-PlatineBench` : 5 scènes de 24 s (bibliothèque, lecteur en pause, lecture, mini-lecteur…), son coupé, résultats dans `Documents/bench-<nom>.json` de l'app. |
 
 Code de référence de la V1 dans `index.html` : `analyzeLoop`, `buildLoopBuffer`, `detectTempo`,
@@ -432,6 +432,9 @@ Images/s : 79–110 avant, 118–120 après. Mémoire dans la bibliothèque : 10
     chaque appareil, pas dans Platine.json) : `Theme.fs` multiplie toutes les `.system(size:)` de l'interface (195 remplacées par
     un script) et `Theme.display` ; pas le disque, la vidéo ni l'Atelier reflets. Redessin en fermant Paramètres (`.id`).
     Vu au simulateur (130 % : onglets tronqués « Dossi… » sur iPhone) et au Mac (carte, poignée, Paramètres qui s'ouvrent).
+    3e retour (inspiration Spotify Mac) : deux cartes arrondies sur fond noir, séparation visible seulement au survol.
+    **Disque au Mac** : plus de plafond de 320 pt (`discMax`), `layoutPriority(1)` : il prend toute la place libre et grandit
+    quand on élargit le lecteur ou la fenêtre. iPhone inchangé. Vu au Mac (glisser la séparation → lecteur et disque plus grands).
   - **Fichier « Platine.json »** (11 déc., choix de Mounir : un seul fichier à la racine d'AUDIO) : `PlatineFile.swift`. Compte
     gratuit = pas de conteneur ni de clé-valeur iCloud, d'où un fichier visible. Contient les préférences partagées (liste `fixed` :
     infos modifiées, étoiles, playlists, liens et refus de familles, versions masquées, sorties, ordre, paramètres, Atelier reflets,

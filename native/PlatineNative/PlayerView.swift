@@ -76,7 +76,7 @@ struct PlayerView: View {
                     topBar
                     meta(a).padding(.top, 6)
                     Spacer(minLength: 8)
-                    discView
+                    discView.layoutPriority(Mac.on ? 1 : 0)     // Mac : le disque prend d'abord toute la place libre
                     Spacer(minLength: 8)
                     waveform.frame(height: 92)
                     timesRow(a).padding(.top, 8)
@@ -281,7 +281,11 @@ struct PlayerView: View {
                                cover: deck.cover, coverKey: (t?.coverURL?.path ?? project?.cover?.path ?? "") + "\(lib.coverStamp)")
     }
     /// Taille du disque comme la V1 : 74 % de la largeur, 320 pt maximum
-    private var discMax: CGFloat { landscape ? min(320, screenW * 0.36) : min(320, max(160, screenW * 0.74)) }
+    /// Mac : pas de plafond, le disque suit la taille du lecteur (largeur et hauteur)
+    private var discMax: CGFloat {
+        if Mac.on { return landscape ? max(160, screenW * 0.42) : max(160, screenW - 36) }
+        return landscape ? min(320, screenW * 0.36) : min(320, max(160, screenW * 0.74))
+    }
     private var discView: some View {
         GeometryReader { g in
             let d = floor(min(g.size.width, g.size.height))
