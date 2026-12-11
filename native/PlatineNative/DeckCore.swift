@@ -33,7 +33,10 @@ final class DeckCore {
     private var tailF = 0            // queue recollée au début de la boucle (échantillons, 0 = coupée)
     var cfg = DiscConfig()
     var gain: Float = 1
+    var limiter = true               // limiteur de crête en sortie (Volume → Limiteur)
     var reachedEnd = false
+    private var lastSpeed: Double = 1, gliding = false   // changement de vitesse en cours : courbe douce
+    private var lg: Float = 1                            // gain du limiteur
 
     enum Mode { case play, hold, follow, spin }
     private(set) var mode: Mode = .play
@@ -186,6 +189,10 @@ final class DeckCore {
         let kStop = 1 - exp(-1 / (sr * max(0.02, C.tapeStop * 0.4)))
         let brakeHold = 1 / (max(0.03, C.tapeStop) * sr)            // tape stop : ×1 → 0 en `tapeStop` s
         let near = 0.18, kEase = 1 - exp(-1 / (sr * max(0.02, C.ease)))
+        // vitesse changée pendant la lecture (− / + du lecteur) : le disque ralentit ou accélère en ~0,4 s
+        let kGlide = 1 - exp(-1 / (sr * 0.13))
+        if speed != lastSpeed { if playing && v != 0 && mode == .play { gliding = true }; lastSpeed = speed }
+        let lim = Float(0.966), relK = Float(1 - exp(-1 / (sr * 0.15)))   // limiteur : plafond −0,3 dB, relâche 0,15 s
         let k = ks()
         let vmax = C.cap
         let last = Double(frames - 2)
@@ -200,7 +207,8 @@ final class DeckCore {
             switch mode {
             case .play:
                 let tv = playing ? speed : 0
-                v += (tv - v) * (abs(tv) > abs(v) ? kStart : kStop)
+                if gliding && (tv == 0 || abs(tv - v) < 1e-5) { gliding = false }
+                v += (tv - v) * (gliding ? kGlide : abs(tv) > abs(v) ? kStart : kStop)
                 pos += v
             case .hold:                                   // tape stop (décélération régulière)
                 v = abs(v) <= brakeHold ? 0 : v - brakeHold * (v > 0 ? 1 : -1)
@@ -292,8 +300,16 @@ final class DeckCore {
             let yl = l - hxL + 0.9986 * hyL; hxL = l; hyL = yl; l = yl
             let yr = r - hxR + 0.9986 * hyR; hxR = r; hyR = yr; r = yr
             if muteMode == 0 { if mg < 1 { mg = min(1, mg + muteStep) } } else if mg > 0 { mg = max(0, mg - muteStep) }
-            outL[i] = l * gain * mg
-            outR[i] = r * gain * mg
+            var ol = l * gain * mg, orr = r * gain * mg
+            if limiter {
+                // attaque immédiate (jamais au-dessus du plafond), relâche douce
+                let pk = max(abs(ol), abs(orr))
+                let need: Float = pk > lim ? lim / pk : 1
+                lg = min(need, lg + (1 - lg) * relK)
+                ol *= lg; orr *= lg
+            }
+            outL[i] = ol
+            outR[i] = orr
         }
         hostPos = pos; hostV = v; hostT = mach_absolute_time()
     }

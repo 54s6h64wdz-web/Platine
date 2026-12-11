@@ -25,13 +25,12 @@ struct PlayerView: View {
     @State private var zoom = ZoomState()              // secondes visibles sur la forme d'onde (zoom animé)
     private var window: Double { zoom.shown }
     @State private var pinchBase: Double?
-    @State private var editing = false
+    @State private var editPage: EditPage?               // Vitesse (bouton speed), Volume (bouton volume), Tempo (toucher le BPM)
     @State private var editingTrack = false
     @State private var editingArtists = false
     @State private var markEdit: MarkEdit?              // marqueur en cours de création / modification
     @State private var renaming: Track?
     @State private var editingProject = false
-    @State private var discSettings = false
     @State private var exportingVideo = false
     @State private var dragDown: CGFloat = 0
     @State private var downDir = 0                     // grand geste vers le bas : 0 pas décidé, 1 vers le bas, -1 autre sens
@@ -113,9 +112,9 @@ struct PlayerView: View {
             if downDir == 1 { endDragDown(v) }
             downDir = 0
         })
-        .sheet(isPresented: $editing) {
-            EditSheet(deck: deck, accent: a.play, accentFg: a.playFg)
-                .presentationDetents([.medium, .large])
+        .sheet(item: $editPage) { pg in
+            EditSheet(deck: deck, page: pg, accent: a.play, accentFg: a.playFg)
+                .presentationDetents(pg == .tempo ? [.medium, .large] : [.medium])
                 .presentationBackground { ZStack { Rectangle().fill(.ultraThinMaterial); Color(red: 16 / 255, green: 16 / 255, blue: 22 / 255).opacity(0.6) } }
         }
         .sheet(isPresented: $editingProject) {
@@ -132,12 +131,6 @@ struct PlayerView: View {
         .sheet(isPresented: $exportingVideo) {
             VideoExportView(deck: deck, amb: amb, print: printImage, title: project?.name ?? deck.track?.title ?? "Platine",
                             artist: lib.artistLine(deck.track))
-        }
-        .sheet(isPresented: $discSettings) {
-            DiscSettingsView()
-                .presentationDetents([.medium])
-                .presentationBackgroundInteraction(.enabled(upThrough: .medium))
-                .presentationBackground { ZStack { Rectangle().fill(.ultraThinMaterial); Color(red: 16 / 255, green: 16 / 255, blue: 22 / 255).opacity(0.6) } }
         }
         .preferredColorScheme(.dark)
     }
@@ -163,7 +156,6 @@ struct PlayerView: View {
         HStack(spacing: 10) {
             Button(action: close) { roundIcon("chevron.down") }
             Spacer()
-            Button { discSettings = true } label: { roundIcon("dial.medium") }
             if let u = deck.track?.url {
                 Menu {
                     Button { exportingVideo = true } label: { Label("Vidéo pour les réseaux (9:16)", systemImage: "film") }
@@ -196,7 +188,11 @@ struct PlayerView: View {
                 }
                 .disabled(deck.track == nil)
                 .accessibilityHint("Choisir les artistes")
-                if let b = fmtBpm(deck.bpm) { Chip(text: b) }
+                // toucher le BPM : le régler à la main, le détecter, la loop
+                if deck.track != nil {
+                    Button { editPage = .tempo } label: { Chip(text: fmtBpm(deck.bpm) ?? "BPM ?") }
+                        .accessibilityHint("Régler le BPM et la loop")
+                }
                 if let k = deck.track.flatMap({ lib.meta($0).key ?? $0.key ?? Families.shared.keys[$0.id] }) { KeyChip(key: k) }
                 if deck.loading || deck.analyzing { ProgressView().tint(.white).scaleEffect(0.8) }
             }
@@ -383,10 +379,11 @@ struct PlayerView: View {
                     let tol = max(0.15, zoom.shown / Double(max(1, g.size.width)) * 14)
                     let here = viewDrag?.cur ?? deck.time
                     UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                    if let m = deck.mark(near: here, within: tol) { markEdit = MarkEdit(t: m.t, old: m); return }
                     // pendant la lecture, le doigt s'est posé un peu avant
                     let lag = viewDrag == nil && deck.isPlaying ? 0.45 * deck.s.rate * (deck.s.reverse ? -1 : 1) : 0
-                    markEdit = MarkEdit(t: deck.markTime(here - lag), old: nil)
+                    let at = deck.markTime(here - lag)
+                    if let m = deck.mark(near: at, within: 0.05) ?? deck.mark(near: here, within: tol) { markEdit = MarkEdit(t: m.t, old: m); return }
+                    markEdit = MarkEdit(t: at, old: nil)
                 })
                 // toucher l'étiquette d'un marqueur : on y va
                 .simultaneousGesture(SpatialTapGesture().onEnded { v in
@@ -595,12 +592,13 @@ struct PlayerView: View {
             // (bouton « répéter » retiré le 10 déc. : la loop orange fait déjà ce travail)
             MutePad(deck: deck)
             Spacer()
-            Button { editing = true } label: {
-                HStack(spacing: 8) { Image(systemName: "slider.horizontal.3"); Text("Edit") }
-                    .font(.system(size: 16, weight: .semibold))
-                    .padding(.horizontal, 18).frame(height: 44)
-                    .glass(Capsule(), fallback: 0.14)
+            SpeedPad(deck: deck) { editPage = .speed }
+            Button { editPage = .volume } label: {
+                Image(systemName: deck.s.gainDb == nil ? "speaker.wave.2.fill" : "speaker.wave.3.fill").font(.system(size: 16, weight: .semibold))
+                    .frame(width: 44, height: 44).foregroundStyle(.white.opacity(0.8))
+                    .glass(Circle(), fallback: 0.1)
             }
+            .accessibilityLabel("Volume")
         } }
         .sheet(isPresented: $addingToPlaylist) { if let t = deck.track { AddToPlaylistView(tracks: [t]) } }
     }
@@ -726,44 +724,72 @@ final class AmbCache {
 }
 
 // MARK: - Feuille Edit : Vitesse / Volume / Loop (mêmes réglages que la V1)
+enum EditPage: Int, Identifiable {
+    case speed, volume, tempo
+    var id: Int { rawValue }
+    var title: String { ["Vitesse", "Volume", "Tempo et loop"][rawValue] }
+}
+
+/// − SPEED + : un demi-ton par toucher (Varispeed : vitesse et hauteur ensemble), le disque ralentit ou accélère
+/// en douceur (courbe dans le moteur). Toucher la valeur : réglages fins, Tempo, Reverse, enregistrer pour ce son
+struct SpeedPad: View {
+    @ObservedObject var deck: Deck
+    var open: () -> Void
+    var body: some View {
+        let r = deck.s.rate, st = Int((12 * log2(max(0.25, r))).rounded())
+        let changed = abs(r - 1) > 0.0005
+        HStack(spacing: 0) {
+            Button { deck.semitone(-1) } label: { Image(systemName: "minus").frame(width: 38, height: 44) }
+                .accessibilityLabel("Un demi-ton plus bas")
+            Button(action: open) {
+                VStack(spacing: 0) {
+                    Text("SPEED").font(.system(size: 9, weight: .heavy)).kerning(1).opacity(0.55)
+                    Text(changed ? (st != 0 && abs(pow(2, Double(st) / 12) - r) < 0.001 ? (st > 0 ? "+\(st) st" : "\(st) st") : fmtPct(r)) : "100 %")
+                        .font(.system(size: 14, weight: .bold).monospacedDigit())
+                        .foregroundStyle(changed ? Theme.main : .white)
+                }
+                .frame(minWidth: 52)
+            }
+            .accessibilityLabel("Vitesse \(fmtPct(r)), réglages")
+            Button { deck.semitone(1) } label: { Image(systemName: "plus").frame(width: 38, height: 44) }
+                .accessibilityLabel("Un demi-ton plus haut")
+        }
+        .font(.system(size: 15, weight: .bold))
+        .foregroundStyle(.white.opacity(0.85))
+        .padding(.horizontal, 2)
+        .glass(Capsule(), fallback: 0.1)
+    }
+}
+
 struct EditSheet: View {
     @ObservedObject var deck: Deck
+    var page: EditPage = .speed
     var accent: Color = .white
     var accentFg: Color = Theme.bg
     @Environment(\.dismiss) private var dismiss
-    @State private var tab = 0
+    @ObservedObject private var prefs = Prefs.shared
     @State private var taps: [Date] = []
     @State private var bpmText = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 6) {
-                    ForEach(Array(["Vitesse", "Volume", "Loop"].enumerated()), id: \.offset) { i, n in
-                        Button { withAnimation(.easeOut(duration: 0.25)) { tab = i } } label: {
-                            Text(n).font(.system(size: 16, weight: .semibold))
-                                .padding(.horizontal, 16).frame(height: 40)
-                                .foregroundStyle(tab == i ? Theme.bg : .white.opacity(0.8))
-                                .background(tab == i ? Color.white : .clear, in: Capsule())
-                        }
-                    }
-                    Spacer()
-                    Button { dismiss() } label: {
-                        Text("OK").font(.system(size: 16, weight: .bold)).padding(.horizontal, 18).frame(height: 40)
-                            .foregroundStyle(accentFg).background(accent, in: Capsule())
-                    }
+            HStack {
+                Text(page.title).font(.system(size: 20, weight: .bold))
+                Spacer()
+                Button { dismiss() } label: {
+                    Text("OK").font(.system(size: 16, weight: .bold)).padding(.horizontal, 18).frame(height: 40)
+                        .foregroundStyle(accentFg).background(accent, in: Capsule())
                 }
-                .padding(.horizontal, 20).padding(.top, 20).padding(.bottom, 4)
-                // glisser à gauche / à droite : onglet suivant / précédent (les curseurs restent utilisables)
-                TabView(selection: $tab) {
-                    page { speedTab }.tag(0)
-                    page { gainTab }.tag(1)
-                    page { loopTab }.tag(2)
-                }
-                .tabViewStyle(.page(indexDisplayMode: .never))
+            }
+            .padding(.horizontal, 20).padding(.top, 20).padding(.bottom, 4)
+            switch page {
+            case .speed: self.page { speedTab }
+            case .volume: self.page { gainTab }
+            case .tempo: self.page { loopTab }
+            }
         }
         .foregroundStyle(.white)
         .preferredColorScheme(.dark)
-        // bord gauche : fermer seulement depuis le premier onglet (ailleurs, on revient à l'onglet d'avant)
     }
     private func page<C: View>(@ViewBuilder _ c: () -> C) -> some View {
         ScrollView { c().frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 20) }
@@ -827,20 +853,15 @@ struct EditSheet: View {
                  ? (Prefs.shared.autoNorm ? "Normalisation auto : crête à −0,3 dB (Paramètres)." : "Volume d'origine.")
                  : "Réglage manuel, prioritaire sur la normalisation.")
                 .font(.system(size: 13)).opacity(0.6)
+            Toggle("Limiteur", isOn: $prefs.limiter).tint(accent).padding(.horizontal, 4)
+            Text(prefs.limiter ? "Le son ne sature jamais, même avec le volume poussé. Il ne change rien tant que le son reste sous 0 dB." : "Coupé : au-dessus de 0 dB, le son sature.")
+                .font(.system(size: 13)).opacity(0.6)
         }
     }
 
     // ---- Loop
     private var loopTab: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Toggle("Loop", isOn: Binding(get: { deck.loopRange != nil }, set: { deck.setLoopOn($0) })).tint(accent)
-                .padding(.horizontal, 4)
-            Text(loopHint).font(.system(size: 13)).opacity(0.65)
-            Button { deck.testJoin() } label: {
-                Text("▶ Tester la jonction (3 s avant la fin)").font(.system(size: 15, weight: .semibold))
-                    .frame(maxWidth: .infinity).frame(height: 44)
-                    .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
-            }
             card {
                 HStack(spacing: 8) {
                     Text("BPM").opacity(0.8)
@@ -863,6 +884,14 @@ struct EditSheet: View {
                     pill("÷2") { if let b = deck.bpm { deck.setBpm(b / 2, enableLoop: false) } }
                     pill("×2") { if let b = deck.bpm { deck.setBpm(b * 2, enableLoop: false) } }
                 }
+            }
+            Toggle("Loop", isOn: Binding(get: { deck.loopRange != nil }, set: { deck.setLoopOn($0) })).tint(accent)
+                .padding(.horizontal, 4)
+            Text(loopHint).font(.system(size: 13)).opacity(0.65)
+            Button { deck.testJoin() } label: {
+                Text("▶ Tester la jonction (3 s avant la fin)").font(.system(size: 15, weight: .semibold))
+                    .frame(maxWidth: .infinity).frame(height: 44)
+                    .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
             }
             if deck.loopInfo != nil {
                 row("Mesures") {

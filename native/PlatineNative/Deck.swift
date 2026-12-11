@@ -184,6 +184,7 @@ final class Deck: ObservableObject {
         }
         prefs.$disc.sink { [weak self] d in self?.core?.cfg = d }.store(in: &bag)
         prefs.$autoNorm.dropFirst().sink { [weak self] _ in DispatchQueue.main.async { self?.apply() } }.store(in: &bag)
+        prefs.$limiter.dropFirst().sink { [weak self] _ in DispatchQueue.main.async { self?.apply() } }.store(in: &bag)
     }
 
     func say(_ msg: String, _ seconds: Double = 2.2) {
@@ -223,6 +224,7 @@ final class Deck: ObservableObject {
             pitch.bypass = true
         }
         c.gain = Float(pow(10, gainDb / 20))
+        c.limiter = prefs.limiter
         c.cfg = prefs.disc
         c.setLoop(coreLoop(c.sr))
     }
@@ -507,7 +509,12 @@ final class Deck: ObservableObject {
 
     func next() { step(1) }
     func prev() { if time > 3 { seek(loopRange?.0 ?? 0); return }; step(-1) }
-    private func step(_ d: Int) { if let n = neighbor(d) { load(n, in: [], autoplay: true) } }
+    /// Une autre version du même projet : à la même mesure, sans coupure (comme les pastilles) ; sinon depuis le début
+    private func step(_ d: Int) {
+        guard let n = neighbor(d) else { return }
+        if let t = track, let p = Library.shared.project(of: t), p.list.contains(n) { switchVersion(n); if !isPlaying { play() } }
+        else { load(n, in: [], autoplay: true) }
+    }
     /// Son d'avant / d'après : d'abord les versions du projet (dans l'ordre choisi), puis le projet voisin de la file.
     /// En arrière, on arrive sur la dernière version du projet précédent. Si la file contient déjà chaque version
     /// (onglet Tous, dossier), on la suit telle quelle.
@@ -535,13 +542,11 @@ final class Deck: ObservableObject {
 
     // MARK: marqueurs
     var marks: [Mark] { s.marks ?? [] }
-    /// Moment où poser un marqueur : la tête de lecture, calée sur la mesure si elle est à moins d'un temps,
-    /// sinon sur le temps le plus proche (sans BPM : tel quel)
+    /// Moment où poser un marqueur : le début de la mesure en cours (un appui juste avant la mesure suivante,
+    /// à moins d'un tiers de temps, compte pour elle). Sans BPM : la tête de lecture
     func markTime(_ t: Double) -> Double {
         guard let g = grid else { return t }
-        let beat = g.bar / 4
-        let nb = g.start + (((t - g.start) / g.bar).rounded()) * g.bar
-        let v = abs(nb - t) <= beat ? nb : g.start + (((t - g.start) / beat).rounded()) * beat
+        let v = g.start + floor((t - g.start) / g.bar + 0.08) * g.bar
         return max(0, min(duration, v))
     }
     /// Marqueur déjà posé près de ce moment (pour le modifier plutôt qu'en ajouter un)
@@ -786,7 +791,7 @@ final class Deck: ObservableObject {
         if c.reachedEnd {
             c.reachedEnd = false
             if repeatMode == .one { c.seek(loopRange?.0 ?? 0); c.playing = true }
-            else if neighbor(1) != nil { next() }
+            else if let n = neighbor(1) { load(n, in: [], autoplay: true) }   // fin du son : la suite repart du début
             else { isPlaying = false; updateNowPlaying() }
         }
         if isPlaying != c.playing { isPlaying = c.playing }

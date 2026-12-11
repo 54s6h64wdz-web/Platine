@@ -452,6 +452,19 @@ Images/s : 79–110 avant, 118–120 après. Mémoire dans la bibliothèque : 10
     seule définition : `Palette` (Theme.swift : Citron, Platine, Lavande, Ciel, Rose, Sable, Menthe — toutes claires, texte noir
     dessus). Paramètres → « Couleur principale » (`MainColorPicker`, aperçu), clé `p.mainColor` ; la bibliothèque se redessine en
     fermant les Paramètres (`.id(paint)`). Les icônes de l'app restent citron. Pour ajouter une teinte : une ligne dans `Palette`.
+  - **Lecteur simplifié** (11 déc., 2e série) :
+    - ⏭ / ⏮ entre versions d'un même projet = `switchVersion` (même endroit de la loop, vitesse gardée, lance la lecture) ;
+      vers un autre projet, ou à la fin d'un son = depuis le début.
+    - La **favorite est toujours la première** des versions (`Library.group` ; Modifier le projet : pas de poignée, personne ne passe devant).
+    - Marqueur : toujours au **début de la mesure** en cours (un appui à moins d'un tiers de temps avant la suivante compte pour elle).
+      Option « déplacer » prévue plus tard.
+    - Bouton Edit et bouton des réglages de la platine (en haut) **retirés** (les réglages de la platine restent dans Paramètres).
+      `EditSheet(page:)` n'affiche plus qu'une page : `EditPage.speed` (toucher la valeur du − SPEED +), `.volume` (bouton haut-parleur
+      en bas à droite), `.tempo` (toucher le BPM, « BPM ? » s'il n'y en a pas : BPM, Tap, Détecter, ÷2 ×2, puis loop, mesures, downbeat).
+    - `SpeedPad` : − / + = un demi-ton (Varispeed), affiche « +2 st » ou « 103,5 % ». **Courbe douce** dans `DeckCore` : un changement
+      de vitesse pendant la lecture glisse en ~0,4 s (`gliding`, constante 0,13 s) au lieu de 30 ms. En mode Tempo, le changement reste net.
+    - **Limiteur** (il n'y en avait pas dans l'app native) : en sortie de `DeckCore`, plafond −0,3 dB, attaque immédiate, relâche 0,15 s ;
+      ne touche rien sous 0 dB. Allumé par défaut, `Prefs.limiter` (`p.limiter`), interrupteur dans la feuille Volume.
 
 ### Reste à faire
 

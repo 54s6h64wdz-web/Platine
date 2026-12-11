@@ -135,7 +135,7 @@ struct ProjectEditView: View {
 
     private static let rowH: CGFloat = 112
     private func versions(_ p: Project) -> some View {
-        let all = (p.list + p.hiddenList).sorted { lib.rank($0, $1) }
+        let all = (p.list + p.hiddenList).sorted { a, b in a == p.main ? b != p.main : b == p.main ? false : lib.rank(a, b) }
         let byId = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let ids = drag?.ids ?? all.map(\.id)
         return VStack(alignment: .leading, spacing: 0) {
@@ -177,7 +177,8 @@ struct ProjectEditView: View {
         let cur = deck.track == t
         let fav = t == p.main
         return HStack(spacing: 6) {
-            if many { handle(t, ids: ids).opacity(openArtists == nil ? 1 : 0.2).allowsHitTesting(openArtists == nil) }
+            // la favorite reste en tête : pas de poignée
+            if many { handle(t, ids: ids, pinned: p.main.id).opacity(fav ? 0 : openArtists == nil ? 1 : 0.2).allowsHitTesting(openArtists == nil && !fav) }
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 10) {
                     Button { listen(t, p) } label: {
@@ -285,7 +286,7 @@ struct ProjectEditView: View {
         }
     }
     /// Poignée : on glisse la ligne, elle échange sa place avec la voisine à mi-hauteur
-    private func handle(_ t: Track, ids: [String]) -> some View {
+    private func handle(_ t: Track, ids: [String], pinned: String) -> some View {
         Image(systemName: "line.3.horizontal").font(.system(size: 16, weight: .semibold)).opacity(0.6)
             .frame(width: 28, height: Self.rowH).contentShape(Rectangle())
             .highPriorityGesture(DragGesture(minimumDistance: 0, coordinateSpace: .global)
@@ -295,7 +296,8 @@ struct ProjectEditView: View {
                     var off = v.translation.height - d.acc
                     var moved = false
                     while off > Self.rowH / 2 && i < d.ids.count - 1 { d.ids.swapAt(i, i + 1); i += 1; d.acc += Self.rowH; off -= Self.rowH; moved = true }
-                    while off < -Self.rowH / 2 && i > 0 { d.ids.swapAt(i, i - 1); i -= 1; d.acc -= Self.rowH; off += Self.rowH; moved = true }
+                    let top = d.ids.first == pinned ? 1 : 0      // personne ne passe devant la favorite
+                    while off < -Self.rowH / 2 && i > top { d.ids.swapAt(i, i - 1); i -= 1; d.acc -= Self.rowH; off += Self.rowH; moved = true }
                     if moved { UISelectionFeedbackGenerator().selectionChanged() }
                     dragOff = off
                     withAnimation(.easeOut(duration: 0.15)) { drag = d }

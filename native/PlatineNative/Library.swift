@@ -545,6 +545,8 @@ final class Library: ObservableObject {
             } else {
                 name = Names.cleanName(Names.workTitle(natural.title))
             }
+            // la favorite est toujours la première de la liste
+            if let i = list.firstIndex(where: { $0.id == main.id }), i > 0 { list.insert(list.remove(at: i), at: 0) }
             let mainT = list.first { $0.id == main.id } ?? main
             let p = Project(id: natural.id, name: name, base: base, list: list, main: mainT,
                             date: list.map(\.modified).max() ?? .distantPast, bpm: mainT.bpm,
