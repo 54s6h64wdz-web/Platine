@@ -435,6 +435,8 @@ Images/s : 79–110 avant, 118–120 après. Mémoire dans la bibliothèque : 10
     3e retour (inspiration Spotify Mac) : deux cartes arrondies sur fond noir, séparation visible seulement au survol.
     **Disque au Mac** : plus de plafond de 320 pt (`discMax`), `layoutPriority(1)` : il prend la place libre (72 pt d'air au-dessus et au-dessous, 72 % de la largeur max) et grandit
     quand on élargit le lecteur ou la fenêtre. iPhone inchangé. Vu au Mac (glisser la séparation → lecteur et disque plus grands).
+    **Plus de barre de titre** (`Mac.setUpWindows` : `titlebar.titleVisibility = .hidden`, `toolbar = nil` ; `ignoresSafeArea(.top)` sur
+    les cartes) : les boutons rouge / jaune / vert se posent sur la carte de la bibliothèque, en-tête descendu de 30 pt au Mac.
   - **Fichier « Platine.json »** (11 déc., choix de Mounir : un seul fichier à la racine d'AUDIO) : `PlatineFile.swift`. Compte
     gratuit = pas de conteneur ni de clé-valeur iCloud, d'où un fichier visible. Contient les préférences partagées (liste `fixed` :
     infos modifiées, étoiles, playlists, liens et refus de familles, versions masquées, sorties, ordre, paramètres, Atelier reflets,

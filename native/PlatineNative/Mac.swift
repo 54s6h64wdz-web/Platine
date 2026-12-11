@@ -14,6 +14,9 @@ enum Mac {
         #if targetEnvironment(macCatalyst)
         for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
             scene.sizeRestrictions?.minimumSize = CGSize(width: 900, height: 640)
+            // pas de barre de titre noire : les boutons rouge / jaune / vert se posent sur la carte de la bibliothèque
+            scene.titlebar?.titleVisibility = .hidden
+            scene.titlebar?.toolbar = nil
         }
         #endif
     }

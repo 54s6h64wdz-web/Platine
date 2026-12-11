@@ -57,6 +57,7 @@ struct ContentView: View {
             }
         }
         .animation(.easeOut(duration: 0.2), value: showPlayer)
+        .ignoresSafeArea(edges: Mac.on ? .top : [])   // Mac : les cartes montent jusqu'en haut (plus de barre de titre)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { winW = $0 }
         .background { if Mac.on { Color.black.ignoresSafeArea() } }
         .id(paint + "\(textScale)")   // couleur principale ou taille du texte changée : on redessine en fermant Paramètres
@@ -166,7 +167,7 @@ struct ContentView: View {
                 Text(syncText).font(.system(size: Theme.fs * 14)).foregroundStyle(.white.opacity(0.5))
             }
         }
-        .padding(.top, 10).padding(.bottom, 18)
+        .padding(.top, Mac.on ? 30 : 10).padding(.bottom, 18)   // Mac : place pour les boutons de la fenêtre
     }
     private var syncText: String {
         let name = lib.rootNames.first.map { "« \($0) »" } ?? ""
