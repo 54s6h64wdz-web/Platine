@@ -418,6 +418,9 @@ Images/s : 79–110 avant, 118–120 après. Mémoire dans la bibliothèque : 10
   - **Mute instantané** (11 déc., « le délai retire tout l'intérêt ») : le son est coupé dès que le doigt se pose
     (`Deck.mutePressBegin` / `mutePressEnd`). Au lever : court = coupé jusqu'à la mesure suivante ; deux touchers rapides = tenu ;
     toucher pendant un mute = son remis ; appui long (≥ 0,3 s) = le son revient à la mesure suivante. Pas testable au simulateur (pas de son).
+    2e correction (« toujours un lag ») : le contact est lu directement par UIKit (`TouchDown`, `touchesBegan`) au lieu d'un geste
+    SwiftUI (qui attendait de savoir à quel geste donner le doigt), et les blocs audio passent à ~5 ms
+    (`setPreferredIOBufferDuration(0.005)`, au lieu de ~20 ms par défaut) : coupure entendue en ~10 ms au lieu de ~50–100 ms.
   - **Artistes** (11 déc.) : plusieurs artistes par son (`TrackMeta.artists`, l'ancien `artist` est lu puis remplacé). Au projet
     (Modifier le projet → « Artistes du projet », mis sur toutes les versions) et par version (Modifier un son, ou menu sur le nom
     d'une version dans Modifier le projet). Toucher l'artiste au lecteur → feuille « Artistes » (interrupteur « Toutes les versions »).

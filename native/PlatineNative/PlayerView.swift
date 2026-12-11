@@ -612,19 +612,18 @@ struct MutePad: View {
     @State private var down: Date?
     var body: some View {
         MuteButton(deck: deck)
-            .contentShape(Circle())
-            .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .global)
-                .onChanged { _ in
-                    guard down == nil else { return }
-                    down = Date()
-                    deck.mutePressBegin()
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                }
-                .onEnded { _ in
-                    let long = down.map { Date().timeIntervalSince($0) >= 0.3 } ?? false
-                    down = nil
-                    deck.mutePressEnd(long: long)
-                })
+            // contact lu directement (UIKit) : coupé à l'instant où le doigt se pose, sans attendre
+            // que SwiftUI décide à quel geste donner le doigt
+            .overlay(TouchDown(onDown: {
+                guard down == nil else { return }
+                down = Date()
+                deck.mutePressBegin()
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            }, onUp: {
+                let long = down.map { Date().timeIntervalSince($0) >= 0.3 } ?? false
+                down = nil
+                deck.mutePressEnd(long: long)
+            }).clipShape(Circle()))
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { deck.muteTap() }
     }
@@ -632,6 +631,20 @@ struct MutePad: View {
 
 /// Bouton mute : un toucher = coupé jusqu'à la mesure suivante (anneau qui se vide jusqu'au retour du son),
 /// deux touchers rapides = mute tenu (bouton plein)
+/// Zone qui signale le contact du doigt dès qu'il se pose (touchesBegan), et quand il se lève
+struct TouchDown: UIViewRepresentable {
+    var onDown: () -> Void
+    var onUp: () -> Void
+    final class V: UIView {
+        var onDown: () -> Void = {}, onUp: () -> Void = {}
+        override func touchesBegan(_ t: Set<UITouch>, with e: UIEvent?) { onDown() }
+        override func touchesEnded(_ t: Set<UITouch>, with e: UIEvent?) { onUp() }
+        override func touchesCancelled(_ t: Set<UITouch>, with e: UIEvent?) { onUp() }
+    }
+    func makeUIView(context: Context) -> V { let v = V(); v.backgroundColor = .clear; v.isMultipleTouchEnabled = false; return v }
+    func updateUIView(_ v: V, context: Context) { v.onDown = onDown; v.onUp = onUp }
+}
+
 struct MuteButton: View {
     @ObservedObject var deck: Deck
     var body: some View {

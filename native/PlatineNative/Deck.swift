@@ -170,6 +170,8 @@ final class Deck: ObservableObject {
 
     init() {
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [])
+        // blocs audio de ~5 ms (au lieu de ~20) : mute, scratch et boutons s'entendent plus vite
+        try? AVAudioSession.sharedInstance().setPreferredIOBufferDuration(0.005)
         try? AVAudioSession.sharedInstance().setActive(true)
         engine.attach(pitch)
         engine.connect(pitch, to: engine.mainMixerNode, format: nil)
