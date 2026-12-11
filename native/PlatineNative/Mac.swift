@@ -10,6 +10,16 @@ enum Mac {
     #endif
 
     /// Taille mini de la fenêtre : la bibliothèque et le lecteur (440 pt) tiennent côte à côte
+    /// Change la flèche de la souris (curseurs standard de macOS : « resizeLeftRightCursor », « arrowCursor »…).
+    /// SwiftUI ne le propose pas sur Mac Catalyst : on passe par NSCursor.
+    static func cursor(_ name: String) {
+        #if targetEnvironment(macCatalyst)
+        guard let cls = NSClassFromString("NSCursor") as AnyObject?,
+              let c = cls.perform(NSSelectorFromString(name))?.takeUnretainedValue() as AnyObject? else { return }
+        _ = c.perform(NSSelectorFromString("set"))
+        #endif
+    }
+
     static func setUpWindows() {
         #if targetEnvironment(macCatalyst)
         for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
@@ -81,25 +91,22 @@ struct MacPlayerCard: View {
 
     private var divider: some View {
         let on = hover || start != nil
-        return ZStack {
-            Rectangle().fill(.white.opacity(on ? 0.45 : 0)).frame(width: 1.5)
-            if on {
-                Image(systemName: "arrowtriangle.left.and.line.vertical.and.arrowtriangle.right")
-                    .font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
-                    .frame(width: 26, height: 22)
-                    .background(Color(white: 0.16), in: Capsule())
-                    .overlay(Capsule().strokeBorder(.white.opacity(0.25)))
+        return Rectangle().fill(.white.opacity(on ? 0.55 : 0)).frame(width: 1.5)
+            .frame(width: MacLook.gap).frame(maxHeight: .infinity)
+            .contentShape(Rectangle().inset(by: -4))
+            // comme Spotify : seul le trait apparaît, et c'est la flèche de la souris qui devient ◁|▷
+            .onContinuousHover { phase in
+                switch phase {
+                case .active: if !hover { withAnimation(.easeOut(duration: 0.12)) { hover = true } }; Mac.cursor("resizeLeftRightCursor")
+                case .ended: withAnimation(.easeOut(duration: 0.12)) { hover = false }; if start == nil { Mac.cursor("arrowCursor") }
+                }
             }
-        }
-        .frame(width: MacLook.gap).frame(maxHeight: .infinity)
-        .contentShape(Rectangle().inset(by: -4))
-        .onHover { h in withAnimation(.easeOut(duration: 0.12)) { hover = h } }
-        .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global).onChanged { v in
-            if start == nil { start = width }
-            width = min(maxW, max(360, (start ?? width) - Double(v.translation.width)))
-        }.onEnded { _ in start = nil })
-        .onTapGesture(count: 2) { withAnimation(.easeOut(duration: 0.2)) { width = 440 } }
-        .help("Glisser pour élargir ou réduire le lecteur")
+            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global).onChanged { v in
+                if start == nil { start = width }
+                width = min(maxW, max(360, (start ?? width) - Double(v.translation.width)))
+                Mac.cursor("resizeLeftRightCursor")
+            }.onEnded { _ in start = nil; if !hover { Mac.cursor("arrowCursor") } })
+            .onTapGesture(count: 2) { withAnimation(.easeOut(duration: 0.2)) { width = 440 } }
     }
 }
 
