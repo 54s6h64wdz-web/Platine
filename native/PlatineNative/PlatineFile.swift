@@ -17,7 +17,7 @@ final class PlatineFile {
 
     /// Ce qui est partagé (le reste — caches, empreintes, dossiers choisis — dépend de l'appareil)
     static let fixed = ["platine.native.meta", "platine.native.star", "platine.native.playlists", "platine.native.links",
-                        "platine.native.linksNo", "platine.native.hiddenVersions", "platine.native.detached", "platine.native.order",
+                        "platine.native.linksNo", "platine.native.hiddenVersions", "platine.native.detached", "platine.native.order", "platine.native.joins",
                         "p.autoNorm", "p.loopDefault", "p.autoBpm", "p.downDefault", "p.amb", "p.coverAuto", "p.writeTags",
                         "p.tilt2", "p.cdVals", "p.families", "p.tabs", "p.disc"]
     static let perSound = "platine.native.s."         // réglages de chaque son (vitesse, volume, loop…)

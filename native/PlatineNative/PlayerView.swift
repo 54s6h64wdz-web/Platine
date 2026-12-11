@@ -31,6 +31,7 @@ struct PlayerView: View {
     @State private var markEdit: MarkEdit?              // marqueur en cours de création / modification
     @State private var renaming: Track?
     @State private var editingProject = false
+    @State private var joinItem: JoinItem?
     @State private var exportingVideo = false
     @State private var dragDown: CGFloat = 0
     @State private var downDir = 0                     // grand geste vers le bas : 0 pas décidé, 1 vers le bas, -1 autre sens
@@ -117,6 +118,7 @@ struct PlayerView: View {
                 .presentationDetents(pg == .tempo ? [.medium, .large] : [.medium])
                 .presentationBackground { ZStack { Rectangle().fill(.ultraThinMaterial); Color(red: 16 / 255, green: 16 / 255, blue: 22 / 255).opacity(0.6) } }
         }
+        .sheet(item: $joinItem) { j in AttachView(item: j) { deck.say($0) } }
         .sheet(isPresented: $editingProject) {
             if let t = deck.track { ProjectEditView(anchor: t) }
         }
@@ -163,9 +165,12 @@ struct PlayerView: View {
                 } label: { roundIcon("square.and.arrow.up") }
             }
             Menu {
-                Button { editingTrack = true } label: { Label("Ce son", systemImage: "waveform") }
+                Button { editingTrack = true } label: { Label("Cette version", systemImage: "waveform") }
                 Button { editingProject = true } label: { Label("Le projet (nom, artistes, pochette, versions)", systemImage: "square.stack") }
                 Button { editingArtists = true } label: { Label("Artistes", systemImage: "person.2") }
+                if let t = deck.track {
+                    Button { joinItem = JoinItem(track: t, whole: true) } label: { Label("Ajouter le projet à un autre projet…", systemImage: "arrow.triangle.merge") }
+                }
             } label: {
                 Text("Modifier").font(.system(size: 15, weight: .semibold))
                     .padding(.horizontal, 16).frame(height: 40)
@@ -233,6 +238,9 @@ struct PlayerView: View {
                                         if lib.detach(t) != nil { deck.say("« \(label) » sorti du projet") }
                                     } label: {
                                         Label("Sortir du projet (erreur)", systemImage: "arrow.up.forward.square")
+                                    }
+                                    Button { joinItem = JoinItem(track: t, whole: false) } label: {
+                                        Label("Ajouter cette version à un autre projet…", systemImage: "arrow.triangle.merge")
                                     }
                                     Button { editingProject = true } label: { Label("Modifier le projet", systemImage: "square.stack") }
                                 }
@@ -834,7 +842,7 @@ struct EditSheet: View {
             Toggle("Reverse", isOn: $deck.s.reverse).tint(Theme.rev)
                 .padding(.horizontal, 4)
             Button { deck.saveSpeed() } label: {
-                Text(deck.speedSaved ? "Enregistré pour ce son ✓" : "Enregistrer pour ce son")
+                Text(deck.speedSaved ? "Enregistré pour cette version ✓" : "Enregistrer pour cette version")
                     .font(.system(size: 15, weight: .semibold)).frame(maxWidth: .infinity).frame(height: 46)
                     .background(.white.opacity(deck.speedSaved ? 0.06 : 0.12), in: RoundedRectangle(cornerRadius: 14))
             }
@@ -942,7 +950,7 @@ struct EditSheet: View {
             return h
         }
         if deck.bpm == nil { return "Indique le BPM (ou tape le tempo avec Tap) pour boucler en mesures." }
-        return "Loop coupée sur ce son."
+        return "Loop coupée sur cette version."
     }
     private func commitBpm() {
         if let b = Double(bpmText.replacingOccurrences(of: ",", with: ".")) { deck.setBpm(b) }

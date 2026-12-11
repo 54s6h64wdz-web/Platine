@@ -29,6 +29,7 @@ struct ContentView: View {
     @State private var openList: Playlist?
     @State private var editTrack: Track?
     @State private var editProject: Track?
+    @State private var joinItem: JoinItem?
     @State private var plTracks: [Track]?
     @State private var newPlaylist = false
     @State private var newName = ""
@@ -49,6 +50,7 @@ struct ContentView: View {
         .sheet(isPresented: $settings, onDismiss: { paint = prefs.mainColor }) { SettingsView() }
         .sheet(item: $editTrack) { t in TrackEditView(track: t) }
         .sheet(item: $editProject) { t in ProjectEditView(anchor: t) }
+        .sheet(item: $joinItem) { j in AttachView(item: j) { deck.say($0) } }
         .sheet(isPresented: Binding(get: { plTracks != nil }, set: { if !$0 { plTracks = nil } })) { if let l = plTracks { AddToPlaylistView(tracks: l) } }
         .sheet(isPresented: $smart) { SmartPlaylistView() }
         .alert("Nouvelle playlist", isPresented: $newPlaylist) {
@@ -201,7 +203,7 @@ struct ContentView: View {
         HStack(spacing: 10) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").opacity(0.55)
-                TextField("Projet, son, artiste, BPM…", text: $search)
+                TextField("Projet, version, artiste, BPM…", text: $search)
                     .focused($searchFocus).submitLabel(.search)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                 if !search.isEmpty {
@@ -229,7 +231,7 @@ struct ContentView: View {
                 ForEach(projs) { p in projectRow(p, in: projs) }
             }
             if !sons.isEmpty {
-                sectionTitle("Sons", sons.count).padding(.top, projs.isEmpty ? 0 : 14)
+                sectionTitle("Fichiers", sons.count).padding(.top, projs.isEmpty ? 0 : 14)
                 ForEach(sons) { t in
                     TrackRow(t: t, sub: t.folder, current: deck.track == t, playing: deck.isPlaying, menu: menu(t)) { play(t, in: sons) }
                 }
@@ -263,7 +265,7 @@ struct ContentView: View {
     }
     private func menu(_ t: Track, project: Bool = false) -> RowMenu {
         RowMenu(track: t, open: { play(t, in: [t]) }, addTo: { plTracks = [t] }, edit: { editTrack = t },
-                editProject: project ? { editProject = t } : nil)
+                editProject: project ? { editProject = t } : nil, join: { joinItem = JoinItem(track: t, whole: project) })
     }
 
     // MARK: Playlists
@@ -275,7 +277,7 @@ struct ContentView: View {
             }
             .padding(.bottom, 8)
             if lib.playlists.isEmpty {
-                Text("Aucune playlist. Ajoute des sons depuis la platine (bouton liste) ou un appui long sur un son.")
+                Text("Aucune playlist. Ajoute des versions depuis la platine (bouton liste) ou par un appui long sur une ligne.")
                     .font(.system(size: 14)).opacity(0.55).padding(.vertical, 20)
             }
             ForEach(lib.playlists) { p in
@@ -289,7 +291,7 @@ struct ContentView: View {
                                 Text(p.name).font(.system(size: 17, weight: .semibold)).lineLimit(1)
                                 if p.smart != nil { Text("AUTO").font(.system(size: 10, weight: .heavy)).padding(.horizontal, 6).padding(.vertical, 2).foregroundStyle(Theme.bg).background(Theme.main, in: Capsule()) }
                             }
-                            Text("\(n) son\(n > 1 ? "s" : "")").font(.system(size: 14)).foregroundStyle(.white.opacity(0.55))
+                            Text("\(n) version\(n > 1 ? "s" : "")").font(.system(size: 14)).foregroundStyle(.white.opacity(0.55))
                         }
                         Spacer()
                         Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).opacity(0.35)
@@ -365,7 +367,7 @@ struct ContentView: View {
                             .frame(width: 54, height: 54).background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
                         VStack(alignment: .leading, spacing: 3) {
                             Text(name).font(.system(size: 17, weight: .semibold)).lineLimit(1)
-                            Text("\(info.count) son\(info.count > 1 ? "s" : "")").font(.system(size: 14)).foregroundStyle(.white.opacity(0.55))
+                            Text("\(info.count) fichier\(info.count > 1 ? "s" : "")").font(.system(size: 14)).foregroundStyle(.white.opacity(0.55))
                         }
                         Spacer()
                         Text(shortDate(info.date)).font(.system(size: 13)).foregroundStyle(.white.opacity(0.45))
@@ -389,7 +391,7 @@ struct ContentView: View {
     private var allView: some View {
         let list = sorted(lib.tracks, allSort)
         return LazyVStack(spacing: 2) {
-            Text("\(list.count) son\(list.count > 1 ? "s" : "")").font(.system(size: 13)).foregroundStyle(.white.opacity(0.45))
+            Text("\(list.count) fichier\(list.count > 1 ? "s" : "")").font(.system(size: 13)).foregroundStyle(.white.opacity(0.45))
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 4)
             ForEach(list) { t in
                 TrackRow(t: t, sub: t.folder, current: deck.track == t, playing: deck.isPlaying, menu: menu(t)) { play(t, in: list) }
@@ -566,12 +568,14 @@ struct RowMenu: View {
     var addTo: () -> Void
     var edit: () -> Void
     var editProject: (() -> Void)? = nil
+    var join: (() -> Void)? = nil
     var body: some View {
         Button(action: open) { Label("Ouvrir dans la platine", systemImage: "play.fill") }
         Button(action: addTo) { Label("Ajouter à une playlist", systemImage: "text.badge.plus") }
         ShareLink(item: track.url) { Label("Partager", systemImage: "square.and.arrow.up") }
         if let ep = editProject { Button(action: ep) { Label("Modifier le projet", systemImage: "square.stack") } }
-        Button(action: edit) { Label(editProject == nil ? "Modifier" : "Modifier ce son", systemImage: "pencil") }
+        Button(action: edit) { Label("Modifier la version", systemImage: "pencil") }
+        if let j = join { Button(action: j) { Label("Ajouter à un projet…", systemImage: "arrow.triangle.merge") } }
     }
 }
 extension View {
@@ -614,7 +618,7 @@ struct CollectionView: View {
                     Button { dismiss() } label: { RoundIcon(name: "chevron.left") }
                     VStack(alignment: .leading, spacing: 1) {
                         Text(p.name).font(.system(size: 20, weight: .bold)).lineLimit(1)
-                        Text("\(list.count) son\(list.count > 1 ? "s" : "")").font(.system(size: 13)).opacity(0.55)
+                        Text("\(list.count) version\(list.count > 1 ? "s" : "")").font(.system(size: 13)).opacity(0.55)
                     }
                     Spacer()
                     pillButton(selecting ? "Annuler" : "Choisir") { selecting.toggle(); picked = [] }
@@ -623,7 +627,7 @@ struct CollectionView: View {
                 }
                 HStack {
                     Image(systemName: "magnifyingglass").opacity(0.5)
-                    TextField("Rechercher un son, un BPM…", text: $search).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    TextField("Rechercher une version, un BPM…", text: $search).textInputAutocapitalization(.never).autocorrectionDisabled()
                 }
                 .padding(.horizontal, 14).frame(height: 44)
                 .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
@@ -681,7 +685,7 @@ struct CollectionView: View {
         }
         .confirmationDialog("Supprimer « \(p.name) » ?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Supprimer la playlist", role: .destructive) { lib.deletePlaylist(p); dismiss() }
-        } message: { Text("Les sons restent dans tes dossiers.") }
+        } message: { Text("Les fichiers restent dans tes dossiers.") }
         .sheet(isPresented: $editRules) { SmartPlaylistView(existing: p) }
         .sheet(item: $editTrack) { t in TrackEditView(track: t) }
         .sheet(isPresented: Binding(get: { plTracks != nil }, set: { if !$0 { plTracks = nil } })) { if let l = plTracks { AddToPlaylistView(tracks: l) } }

@@ -83,6 +83,8 @@ final class Library: ObservableObject {
     @Published private(set) var hiddenV: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "platine.native.hiddenVersions") ?? [])
     /// sons sortis d'un projet à la main : son → jeton (le son et ses doublons gardent le même, ils restent ensemble)
     private var detached: [String: String] = UserDefaults.standard.dictionary(forKey: "platine.native.detached") as? [String: String] ?? [:]
+    /// Ajouts à la main (« Ajouter à un projet ») : [fichier ajouté, version du projet d'arrivée]
+    private var joins: [[String]] = UserDefaults.standard.array(forKey: "platine.native.joins") as? [[String]] ?? []
     private var raw: [Track] = []                          // sons tels que lus dans les dossiers
 
     init() {
@@ -195,6 +197,7 @@ final class Library: ObservableObject {
         let refusals: [String]
         let projects: [String: String]
         let from: String
+        var joins: [[String]] = []          // ajouts à la main avant la sortie
     }
     /// Sortir un son d'un projet (rangé là par erreur) : il devient un projet à part, avec ses doublons.
     /// Les liens de familles avec ce projet sont défaits et ne seront plus proposés.
@@ -210,6 +213,15 @@ final class Library: ObservableObject {
         let others = members(of: p).map(\.id).filter { !ids.contains($0) }
         guard !others.isEmpty else { return nil }
         let (links, refusals) = Families.shared.separate(Array(ids), from: others)
+        // ajouts à la main : le fichier qui sort n'est plus rattaché ; ceux qui étaient rattachés à lui restent dans le projet
+        let oldJoins = joins
+        let keep = others.contains(p.main.id) ? p.main.id : others[0]
+        joins = joins.compactMap { l in
+            guard l.count == 2 else { return nil }
+            if ids.contains(l[0]) { return nil }
+            if ids.contains(l[1]) { return l[0] == keep ? nil : [l[0], keep] }
+            return l
+        }
         var old: [String: String] = [:]
         for id in ids {
             if var m = metas[id], let pr = m.project { old[id] = pr; m.project = nil; metas[id] = m.isEmpty ? nil : m }
@@ -219,7 +231,24 @@ final class Library: ObservableObject {
         saveEdits()
         regroup()
         slog("« \(displayTitle(t)) » sorti du projet « \(p.name) »")
-        return Detach(track: t, ids: Array(ids), links: links, refusals: refusals, projects: old, from: p.name)
+        return Detach(track: t, ids: Array(ids), links: links, refusals: refusals, projects: old, from: p.name, joins: oldJoins)
+    }
+    /// Ajouter à un projet : tout un projet (fusion), ou une seule version. Le projet d'arrivée garde son nom,
+    /// son ambiance et sa favorite. Une version seule sort d'abord de son projet. Annuler : « Sortir du projet ».
+    func attach(_ t: Track, whole: Bool, to p: Project) {
+        guard let from = project(of: t), from.main.id != p.main.id else { return }
+        var moving = whole ? members(of: from) : [t]
+        if !whole, members(of: from).count > 1, let d = detach(t) { moving = tracks.filter { d.ids.contains($0.id) } }
+        let anchor = p.main.id
+        for u in moving {
+            joins.removeAll { $0.first == u.id }
+            joins.append([u.id, anchor])
+            starred.remove(u.id)            // la favorite reste celle du projet d'arrivée
+        }
+        UserDefaults.standard.set(Array(starred), forKey: "platine.native.star")
+        saveEdits()
+        regroup()
+        slog("« \(whole ? from.name : displayTitle(t)) » ajouté au projet « \(p.name) »")
     }
     /// Annuler une sortie de projet
     func reattach(_ d: Detach) {
@@ -228,6 +257,7 @@ final class Library: ObservableObject {
             if let pr = d.projects[id] { var m = metas[id] ?? TrackMeta(); m.project = pr; metas[id] = m }
         }
         Families.shared.restore(d.links, d.refusals)
+        joins = d.joins
         saveEdits()
         regroup()
         slog("« \(displayTitle(d.track)) » remis dans « \(d.from) »")
@@ -236,6 +266,7 @@ final class Library: ObservableObject {
         let ud = UserDefaults.standard
         if let d = try? JSONEncoder().encode(metas) { ud.set(d, forKey: "platine.native.meta") }
         ud.set(detached, forKey: "platine.native.detached")
+        ud.set(joins, forKey: "platine.native.joins")
         ud.set(Array(hiddenV), forKey: "platine.native.hiddenVersions")
     }
 
@@ -323,6 +354,7 @@ final class Library: ObservableObject {
         order = ud.dictionary(forKey: "platine.native.order") as? [String: Int] ?? [:]
         hiddenV = Set(ud.stringArray(forKey: "platine.native.hiddenVersions") ?? [])
         detached = ud.dictionary(forKey: "platine.native.detached") as? [String: String] ?? [:]
+        joins = ud.array(forKey: "platine.native.joins") as? [[String]] ?? []
         regroup()
     }
 
@@ -365,7 +397,7 @@ final class Library: ObservableObject {
         }
         for i in all.indices { if let f = chosen[all[i].id] { all[i].coverURL = Self.coverDir.appendingPathComponent(f) } }
         let (P, map, withBpm) = Self.group(all, metas: metas, starred: starred, links: Families.shared.links, dupes: Families.shared.dupes,
-                                            hiddenV: hiddenV, detached: detached, order: order)
+                                            hiddenV: hiddenV, detached: detached, joins: joins, order: order)
         tracks = withBpm.sorted { $0.modified > $1.modified }
         projects = P; projectOf = map
     }
@@ -461,7 +493,8 @@ final class Library: ObservableObject {
 
     // MARK: projets
     private static func group(_ tracks: [Track], metas: [String: TrackMeta], starred: Set<String>, links: [[String]] = [], dupes: [[String]] = [],
-                              hiddenV: Set<String> = [], detached: [String: String] = [:], order: [String: Int] = [:]) -> ([Project], [String: Int], [Track]) {
+                              hiddenV: Set<String> = [], detached: [String: String] = [:], joins: [[String]] = [],
+                              order: [String: Int] = [:]) -> ([Project], [String: Int], [Track]) {
         let n = tracks.count
         // « Projet » choisi à la main dans Modifier : il décide du regroupement
         let keys = tracks.map { t -> String in
@@ -484,6 +517,12 @@ final class Library: ObservableObject {
         // familles de sons confirmées (même loop, noms différents) et doublons (même audio)
         let at = Dictionary(tracks.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
         for l in links + dupes where l.count == 2 && free(l[0]) && free(l[1]) {
+            guard let a = at[l[0]], let b = at[l[1]] else { continue }
+            let ra = find(a), rb = find(b); if ra != rb { parent[ra] = rb }
+        }
+        // ajouts à la main : toujours suivis. Le fichier ajouté ne décide ni du nom ni de l'identité du projet d'arrivée
+        let joinedSrc = Set(joins.compactMap { $0.count == 2 ? $0[0] : nil })
+        for l in joins where l.count == 2 {
             guard let a = at[l[0]], let b = at[l[1]] else { continue }
             let ra = find(a), rb = find(b); if ra != rb { parent[ra] = rb }
         }
@@ -527,16 +566,17 @@ final class Library: ObservableObject {
                     return a != b ? a > b : $0.title.count < $1.title.count
                 }[0]
             }
-            let natural = pick(every)
+            let core = every.filter { !joinedSrc.contains($0.id) }.nonEmpty ?? every     // sans les fichiers ajoutés à la main
+            let natural = pick(core)
             let main = list.first(where: { starred.contains($0.id) }) ?? (list.contains(natural) ? natural : pick(list))
             if let d = dom { for j in list.indices where list[j].bpm == nil { list[j].bpm = d; list[j].bpmInherited = true } }
             for t in list { if let i = idx.first(where: { out[$0].id == t.id }) { out[i].bpm = t.bpm; out[i].bpmInherited = t.bpmInherited } }
-            let base = every.map { Names.vKey($0.title) }.filter { !$0.isEmpty }.min { $0.count < $1.count } ?? ""
+            let base = core.map { Names.vKey($0.title) }.filter { !$0.isEmpty }.min { $0.count < $1.count } ?? ""
             var name = ""
-            if let pn = every.compactMap({ metas[$0.id]?.project }).first(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) {
+            if let pn = core.compactMap({ metas[$0.id]?.project }).first(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) {
                 name = pn.trimmingCharacters(in: .whitespaces)
-            } else if every.count > 1 {
-                for u in every {
+            } else if core.count > 1 {
+                for u in core {
                     if let a = Names.splitArtist(u.title) { if Names.words(a.core) == base { name = a.core; break }; continue }
                     let first = u.title.components(separatedBy: CharacterSet.alphanumerics.inverted).first { !$0.isEmpty } ?? ""
                     if Names.deaccent(first) == base { name = first; break }

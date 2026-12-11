@@ -64,7 +64,7 @@ struct FamiliesView: View {
                 ProgressView(value: Double(fam.done), total: Double(max(1, fam.total))).tint(Theme.main)
                 Text("\(fam.done) / \(fam.total)").font(.system(size: 13, design: .monospaced)).opacity(0.6)
             }
-            Text("Analyse des nouveaux sons… (une seule fois par son)").font(.system(size: 12.5)).opacity(0.5)
+            Text("Analyse des nouveaux fichiers… (une seule fois par fichier)").font(.system(size: 12.5)).opacity(0.5)
         }
     }
 
@@ -134,8 +134,8 @@ struct FamiliesView: View {
             ForEach(fam.links, id: \.self) { l in
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(byId[l.first ?? ""].map { lib.displayTitle($0) } ?? "Son introuvable").lineLimit(1)
-                        Text(byId[l.last ?? ""].map { lib.displayTitle($0) } ?? "Son introuvable").lineLimit(1).opacity(0.7)
+                        Text(byId[l.first ?? ""].map { lib.displayTitle($0) } ?? "Fichier introuvable").lineLimit(1)
+                        Text(byId[l.last ?? ""].map { lib.displayTitle($0) } ?? "Fichier introuvable").lineLimit(1).opacity(0.7)
                     }
                     .font(.system(size: 14))
                     Spacer()
@@ -171,7 +171,7 @@ struct FamiliesSettingsRow: View {
     private var hint: String {
         var s = "Platine compare l'harmonie de tes sons pour retrouver ceux qui viennent de la même loop, même renommés, pitchés ou avec une voix. Une analyse par son, en fond, coupée en mode Économie d'énergie."
         if fam.running && fam.total > 0 { s += " Analyse : \(fam.done) / \(fam.total)." }
-        else if fam.analysed > 0 { s += " \(fam.analysed) sons analysés." }
+        else if fam.analysed > 0 { s += " \(fam.analysed) fichiers analysés." }
         return s
     }
 }

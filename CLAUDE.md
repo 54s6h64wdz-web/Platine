@@ -55,6 +55,16 @@ Pour lire le code de la V1 sans le dépôt : `curl` de https://54s6h64wdz-web.gi
   À chaque changement : Fonctionnement + une ligne datée au Journal (+ Cahier des charges si besoin) + date de mise à jour.
   Feuille de route Notion : `42c0c1ea-99ce-81c0-8b47-d4e807b503ae`.
 
+## Les mots de Platine (décidés avec Mounir le 11 déc.)
+
+- **Fichier** : un fichier audio du dossier iCloud (WAV, MP3…), la seule chose qui existe sur le disque. Onglets Dossiers et Tous.
+- **Version** : un fichier rangé dans un projet. **Projet** : un morceau / une idée, qui regroupe ses versions.
+- Règles : chaque fichier est dans un seul projet, toujours (seul = projet à une version). Les doublons (même audio, autre
+  format) ne sont pas des versions. La favorite est la version jouée par défaut, toujours la première. Un fichier arrive dans
+  un projet par son nom (auto), par une famille confirmée, ou à la main (« Ajouter à un projet »). La main gagne toujours.
+- Dans l'interface, on ne dit plus « son » pour l'objet (« Modifier la version », « N fichiers », « N versions »).
+  « Son » reste pour l'audio lui-même (« le son est coupé », « familles de sons »).
+
 ## Platine N : installer sur l'iPhone
 
 - Compte Apple gratuit : l'app expire au bout de 7 jours, il faut la réinstaller depuis Xcode.
@@ -466,6 +476,15 @@ Images/s : 79–110 avant, 118–120 après. Mémoire dans la bibliothèque : 10
       en bas à droite : gain, Normaliser), `.tempo` (toucher le BPM, « BPM ? » s'il n'y en a pas : BPM, Tap, Détecter, ÷2 ×2, puis loop, mesures, downbeat).
     - `SpeedPad` : − / + = un demi-ton (Varispeed), affiche « +2 st » ou « 103,5 % ». **Courbe douce** dans `DeckCore` : un changement
       de vitesse pendant la lecture glisse en ~0,4 s (`gliding`, constante 0,13 s) au lieu de 30 ms. En mode Tempo, le changement reste net.
+    - **Ajouter à un projet** (11 déc.) : `AttachView` (ProjectEdit.swift) : liste des projets (les plus proches d'abord : même BPM,
+      moitié/double, même tonalité), recherche, ▶ pour écouter, confirmation. Depuis : appui long sur un projet (tout le projet = fusion)
+      ou sur une ligne de Tous/Dossiers (ce fichier), lecteur → Modifier → « Ajouter le projet à un autre projet… », appui long sur une
+      pastille → « Ajouter cette version à un autre projet… », Modifier la version (remplace l'ancien champ « Projet »).
+      Stockage : `Library.joins` ([fichier ajouté, favorite du projet d'arrivée], clé `platine.native.joins`, dans Platine.json),
+      toujours suivis dans `Library.group` (même un fichier « sorti »). Le projet d'arrivée garde nom, identité (ambiance) et favorite :
+      nom et `natural` calculés sans les fichiers ajoutés (`core`) ; les étoiles des fichiers ajoutés sont retirées. Une version seule
+      d'un projet à plusieurs versions est d'abord sortie (`detach`). Annuler = « Sortir du projet » (`detach` retire ses ajouts et
+      rattache à une autre version ceux qui pointaient sur lui). Vu au simulateur : version seule, projet entier, sortie, relance.
     - Pas de limiteur ni de compresseur dans l'app native (essayé puis retiré à la demande de Mounir : « s'il n'y en avait pas, ne le
       mets pas »). La sortie = son × gain × mute.
 

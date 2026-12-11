@@ -63,13 +63,14 @@ struct TrackEditView: View {
     @State private var notes = ""
     @State private var message: String?
     @State private var outDone: Library.Detach?
+    @State private var joining: JoinItem?
     @ObservedObject private var prefs = Prefs.shared
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    SheetHead(title: "Modifier", onLeft: { dismiss() }, onRight: save)
+                    SheetHead(title: "Modifier la version", onLeft: { dismiss() }, onRight: save)
                     CoverChooser(track: track, title: lib.project(of: track)?.name ?? title, message: $message)
                     if let m = message { Text(m).font(.system(size: 13)).foregroundStyle(Theme.main) }
                     Text(prefs.writeTags ? "La pochette vaut pour toutes les versions du projet et s'écrit dans chacun de leurs fichiers (aucune image ajoutée dans tes dossiers)." : "La pochette vaut pour toutes les versions du projet. Pour l'écrire dans les fichiers : bouton plus bas, ou Paramètres → « Modifier automatiquement les métadonnées ».")
@@ -78,14 +79,14 @@ struct TrackEditView: View {
                     if let p = lib.project(of: track), lib.members(of: p).count > 1 {
                         Field(label: "Nom de la version", text: $version, placeholder: Names.versionLabel(track.title, base: p.base))
                     }
-                    ArtistPicker(label: "Artistes de ce son", selection: $artists)
+                    ArtistPicker(label: "Artistes de cette version", selection: $artists)
                     Text("Pour tout le projet : Modifier → Le projet, ou toucher le nom de l'artiste au lecteur.").font(.system(size: 12)).opacity(0.55)
                     HStack(spacing: 12) {
                         Field(label: "BPM", text: $bpm, numeric: true)
                         Field(label: "Tonalité", text: $key, placeholder: "ex : G min")
                     }
-                    Field(label: "Projet", text: $project, placeholder: lib.project(of: track)?.name ?? "")
-                    Text("Le projet regroupe les versions : donne le même nom à plusieurs sons pour les réunir.").font(.system(size: 12)).opacity(0.55)
+                    pillButton("Ajouter à un projet…") { apply(); joining = JoinItem(track: track, whole: false) }
+                    Text("Projet actuel : « \(lib.project(of: track)?.name ?? "") ». Pour ranger cette version dans un autre projet.").font(.system(size: 12)).opacity(0.55)
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Notes").font(.system(size: 13, weight: .semibold)).opacity(0.7)
                         TextField("Idées, artiste visé, version…", text: $notes, axis: .vertical).lineLimit(3...8)
@@ -121,6 +122,9 @@ struct TrackEditView: View {
         }
         .preferredColorScheme(.dark)
         .edgeBack { dismiss() }
+        .sheet(item: $joining) { j in
+            AttachView(item: j) { msg in project = lib.meta(track).project ?? ""; outDone = nil; message = msg }
+        }
         .onAppear {
             let m = lib.meta(track)
             title = m.title ?? track.title; artists = m.artistList; version = m.version ?? ""; bpm = (m.bpm ?? track.bpm).map { fmtBpmPlain($0) } ?? ""
@@ -319,7 +323,7 @@ struct AddToPlaylistView: View {
                     } label: {
                         HStack {
                             Image(systemName: "music.note.list").frame(width: 40, height: 40).background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
-                            VStack(alignment: .leading) { Text(p.name).font(.system(size: 16, weight: .semibold)); Text("\(p.ids.count) son\(p.ids.count > 1 ? "s" : "")").font(.system(size: 13)).opacity(0.55) }
+                            VStack(alignment: .leading) { Text(p.name).font(.system(size: 16, weight: .semibold)); Text("\(p.ids.count) version\(p.ids.count > 1 ? "s" : "")").font(.system(size: 13)).opacity(0.55) }
                             Spacer()
                             Image(systemName: all ? "checkmark.circle.fill" : "circle").font(.system(size: 22)).foregroundStyle(all ? Theme.main : .white.opacity(0.4))
                         }
@@ -384,7 +388,7 @@ struct SmartPlaylistView: View {
                 HStack(spacing: 12) { Field(label: "BPM min", text: $bpmMin, numeric: true); Field(label: "BPM max", text: $bpmMax, numeric: true) }
                 HStack(spacing: 12) { Field(label: "Nom contient", text: $rule.text, placeholder: "ex : GNTK"); Field(label: "Tonalité contient", text: $rule.key, placeholder: "ex : min") }
                 let n = lib.tracks(of: Playlist(id: "", name: "", ids: [], smart: current, created: Date())).count
-                Text("\(n) son\(n > 1 ? "s" : "") correspondent").font(.system(size: 13)).opacity(0.6)
+                Text("\(n) version\(n > 1 ? "s" : "") correspondent").font(.system(size: 13)).opacity(0.6)
             }
             .padding(20)
         }
@@ -415,11 +419,11 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 12) {
                 SheetHead(title: "Paramètres", left: nil, onRight: { dismiss() })
                 toggle("Normaliser le volume par défaut", $prefs.autoNorm)
-                hint("Chaque son est monté à −0,3 dB de crête (exports trop faibles). Un réglage manuel du volume reste prioritaire.")
+                hint("Chaque version est montée à −0,3 dB de crête (exports trop faibles). Un réglage manuel du volume reste prioritaire.")
                 toggle("Loop activée par défaut", $prefs.loopDefault)
-                hint("Sur tous les sons dont le BPM est connu : dans le nom, d'après les autres versions, ou détecté. Si tu coupes la Loop sur un son, elle reste coupée.")
+                hint("Sur toutes les versions dont le BPM est connu : dans le nom, d'après les autres versions, ou détecté. Si tu coupes la Loop sur une version, elle reste coupée.")
                 toggle("Détecter le BPM automatiquement", $prefs.autoBpm)
-                hint("Pour les sons sans BPM dans le nom. Corrige-le avec ÷2, ×2 ou en le tapant dans Edit → Loop.")
+                hint("Pour les versions sans BPM dans le nom. Corrige-le en touchant le BPM au lecteur (÷2, ×2 ou à la main).")
                 toggle("Modifier automatiquement les métadonnées", $prefs.writeTags)
                 hint("Platine écrit le titre, l'artiste, le BPM, la tonalité et la pochette dans tes fichiers (WAV, MP3, M4A) dès que tu les changes, pour les retrouver dans FL Studio, le Finder ou Musique. Le son n'est pas touché et la date du fichier est gardée.")
                 WriteAllRow()
@@ -447,7 +451,7 @@ struct SettingsView: View {
                 }
                 .sheet(isPresented: $lab) { CDLab() }
                 label("Catégories affichées")
-                ForEach([("projets", "Projets", "une ligne par prod"), ("dossiers", "Dossiers", "comme dans iCloud"), ("tous", "Tous", "tous les sons"), ("playlists", "Playlists", "tes sélections")], id: \.0) { k, n, s in
+                ForEach([("projets", "Projets", "une ligne par prod"), ("dossiers", "Dossiers", "comme dans iCloud"), ("tous", "Tous", "tous les fichiers"), ("playlists", "Playlists", "tes sélections")], id: \.0) { k, n, s in
                     Toggle(isOn: Binding(get: { prefs.tabOn(k) }, set: { v in
                         var t = prefs.tabs; t[k] = v
                         if t.values.filter({ $0 }).count + ["projets", "dossiers", "tous", "playlists"].filter({ t[$0] == nil }).count == 0 { return }   // au moins une
@@ -467,7 +471,7 @@ struct SettingsView: View {
                 }
                 pillButton("+ Ajouter un dossier", accent: true) { addingFolder = true }
                 label("Bibliothèque")
-                hint("\(lib.tracks.count) sons · \(lib.projects.count) projets · \(lib.playlists.count) playlists")
+                hint("\(lib.tracks.count) fichiers · \(lib.projects.count) projets · \(lib.playlists.count) playlists")
                 label("Journal de synchro")
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(lib.syncLog.prefix(30), id: \.self) { Text($0).font(.system(size: 12).monospaced()).opacity(0.7) }
@@ -600,17 +604,17 @@ struct WriteAllRow: View {
                     .font(.system(size: 12)).opacity(0.55)
             } else {
                 Button { asking = true } label: {
-                    HStack { Text("Écrire tout"); Spacer(); Text("\(count) sons ›").foregroundStyle(Theme.accent) }
+                    HStack { Text("Écrire tout"); Spacer(); Text("\(count) fichiers ›").foregroundStyle(Theme.accent) }
                 }
                 .disabled(count == 0)
             }
         }
         .padding(16).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
-        .confirmationDialog("Écrire les infos de Platine dans les \(count) sons ?", isPresented: $asking, titleVisibility: .visible) {
-            Button("Écrire dans les \(count) sons") { tagger.writeLibrary() }
+        .confirmationDialog("Écrire les infos de Platine dans les \(count) fichiers ?", isPresented: $asking, titleVisibility: .visible) {
+            Button("Écrire dans les \(count) fichiers") { tagger.writeLibrary() }
             Button("Annuler", role: .cancel) {}
         } message: {
-            Text("Titre, artiste, BPM, tonalité et pochette, dans chaque WAV, MP3 et M4A. Les sons déjà à jour sont passés. Ceux qui ne sont pas encore sur l'iPhone seront téléchargés d'iCloud, puis renvoyés : ça peut prendre du temps et de la place.")
+            Text("Titre, artiste, BPM, tonalité et pochette, dans chaque WAV, MP3 et M4A. Les fichiers déjà à jour sont passés. Ceux qui ne sont pas encore sur l'iPhone seront téléchargés d'iCloud, puis renvoyés : ça peut prendre du temps et de la place.")
         }
     }
 }

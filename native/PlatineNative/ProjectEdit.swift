@@ -98,7 +98,7 @@ struct ProjectEditView: View {
                         if let m = message { Text(m).font(.system(size: 13)).foregroundStyle(Theme.main) }
                         Text("La pochette vaut pour toutes les versions du projet.").font(.system(size: 12)).opacity(0.55)
                         Field(label: "Nom du projet", text: $name, placeholder: "Nom automatique (tiré des fichiers)")
-                        Text("Laisse vide pour revenir au nom tiré des fichiers. Le BPM se règle son par son (Modifier, dans le lecteur).")
+                        Text("Laisse vide pour revenir au nom tiré des fichiers. Le BPM se règle version par version (toucher le BPM au lecteur).")
                             .font(.system(size: 12)).opacity(0.55)
                         ArtistPicker(label: "Artistes du projet", selection: $artists)
                         Text("Ajouter ou retirer ici le fait sur toutes les versions. Chaque version peut aussi avoir ses propres artistes : + et × sous son nom.")
@@ -347,5 +347,132 @@ struct ProjectEditView: View {
         if let p, name.trimmingCharacters(in: .whitespaces) != startName.trimmingCharacters(in: .whitespaces) { lib.renameProject(p, name) }
         Deck.shared.refreshTrack()
         dismiss()
+    }
+}
+
+// MARK: - Ajouter à un projet
+/// Ce qu'on ajoute : tout le projet de ce fichier (fusion), ou ce fichier seul
+struct JoinItem: Identifiable {
+    let id = UUID()
+    let track: Track
+    let whole: Bool
+}
+
+/// Choisir le projet d'arrivée : les plus proches (même BPM, même tonalité) d'abord, recherche, écoute, confirmation
+struct AttachView: View {
+    let item: JoinItem
+    var done: (String) -> Void = { _ in }
+    @ObservedObject private var lib = Library.shared
+    @ObservedObject private var deck = Deck.shared
+    @Environment(\.dismiss) private var dismiss
+    @State private var search = ""
+    @State private var target: Project?
+
+    private var from: Project? { lib.project(of: item.track) }
+    private var whole: Bool { item.whole && (from.map { $0.list.count + $0.hiddenList.count } ?? 1) > 1 }
+    private var what: String {
+        if item.whole, let f = from { return f.name }
+        return from.map { $0.list.count > 1 ? $0.label(item.track) : $0.name } ?? lib.displayTitle(item.track)
+    }
+    private var count: Int { whole ? (from.map { $0.list.count + $0.hiddenList.count } ?? 1) : 1 }
+    private var others: [Project] { lib.projects.filter { $0.main.id != from?.main.id } }
+    /// Proximité : même BPM (ou moitié / double), même tonalité
+    private func near(_ p: Project) -> Int {
+        var s = 0
+        if let a = item.track.bpm, let b = p.bpm, a > 0, b > 0 {
+            let r = max(a, b) / min(a, b)
+            if abs(a - b) < 1.5 || abs(r - 2) < 0.03 { s += 2 }
+        }
+        if let k = item.track.key, k == p.main.key { s += 1 }
+        return s
+    }
+    private func matches(_ p: Project) -> Bool {
+        let q = Names.deaccent(search.lowercased()).trimmingCharacters(in: .whitespaces)
+        if q.isEmpty { return true }
+        if Names.deaccent(p.name.lowercased()).contains(q) { return true }
+        return p.list.contains { Names.deaccent(lib.displayTitle($0).lowercased()).contains(q) }
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 10) {
+                    SheetHead(title: "Ajouter à un projet", left: nil, right: "Annuler", onRight: { dismiss() })
+                    Text(whole ? "Les \(count) versions de « \(what) » rejoignent le projet que tu choisis."
+                               : "« \(what) » rejoint le projet que tu choisis, comme une nouvelle version.")
+                        .font(.system(size: 15, weight: .medium))
+                    Text("Le projet choisi garde son nom, sa pochette et sa favorite. Tes fichiers ne bougent pas.")
+                        .font(.system(size: 12.5)).opacity(0.55)
+                    HStack(spacing: 8) {
+                        Image(systemName: "magnifyingglass").opacity(0.5)
+                        TextField("Chercher un projet", text: $search).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    }
+                    .padding(.horizontal, 14).frame(height: 44)
+                    .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+                    .padding(.top, 4)
+                    let all = others.filter(matches)
+                    let close = search.isEmpty ? Array(all.filter { near($0) > 0 }.sorted { near($0) > near($1) }.prefix(5)) : []
+                    let rest = all.filter { p in !close.contains { $0.id == p.id } }
+                    if !close.isEmpty {
+                        head("Les plus proches (même BPM ou tonalité)")
+                        ForEach(close) { row($0) }
+                        if !rest.isEmpty { head("Les autres projets") }
+                    }
+                    ForEach(rest) { row($0) }
+                    if all.isEmpty { Text("Aucun projet trouvé").font(.system(size: 14)).opacity(0.5).padding(.top, 20) }
+                }
+                .padding(20)
+            }
+            .scrollDismissesKeyboard(.immediately)
+            .foregroundStyle(.white)
+            .background(Theme.bg.ignoresSafeArea())
+        }
+        .preferredColorScheme(.dark)
+        .confirmationDialog(target.map { "Ajouter « \(what) » à « \($0.name) » ?" } ?? "", isPresented: Binding(get: { target != nil }, set: { if !$0 { target = nil } }),
+                            titleVisibility: .visible, presenting: target) { p in
+            Button(whole ? "Ajouter les \(count) versions" : "Ajouter") {
+                let msg = "« \(what) » ajouté à « \(p.name) »"
+                lib.attach(item.track, whole: item.whole, to: p)
+                done(msg)
+                dismiss()
+            }
+            Button("Annuler", role: .cancel) {}
+        } message: { p in
+            Text(whole ? "Le projet « \(what) » disparaît de la liste : ses versions sont maintenant dans « \(p.name) ». Pour en retirer une : Sortir du projet."
+                       : (from.map { $0.list.count > 1 } ?? false) ? "Cette version quitte « \(from?.name ?? "") ». Pour revenir en arrière : Sortir du projet."
+                       : "Pour revenir en arrière : Sortir du projet.")
+        }
+    }
+
+    private func head(_ s: String) -> some View {
+        Text(s).font(.system(size: 13, weight: .semibold)).opacity(0.6).padding(.top, 10)
+    }
+    private func row(_ p: Project) -> some View {
+        let current = deck.track.map { p.list.contains($0) } ?? false
+        let n = p.list.count + p.hiddenList.count
+        let sub = ["\(n) version\(n > 1 ? "s" : "")", fmtBpm(p.bpm), p.main.key].compactMap { $0 }.joined(separator: " · ")
+        return HStack(spacing: 12) {
+            Button { target = p } label: {
+                HStack(spacing: 12) {
+                    CDThumb(cover: p.cover, size: 46)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(p.name).font(.system(size: 16, weight: .semibold)).lineLimit(1)
+                        Text(sub).font(.system(size: 13)).opacity(0.55).lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            Button {
+                if current { deck.toggle() } else { deck.load(p.main, in: [p.main], autoplay: true) }
+            } label: {
+                Image(systemName: current && deck.isPlaying ? "pause.fill" : "play.fill")
+                    .font(.system(size: 14, weight: .bold)).frame(width: 38, height: 38)
+                    .background(.white.opacity(0.1), in: Circle())
+            }
+            .buttonStyle(Snap())
+        }
+        .padding(.vertical, 4)
     }
 }

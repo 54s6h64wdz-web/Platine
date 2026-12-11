@@ -650,7 +650,7 @@ final class Deck: ObservableObject {
     func saveSpeed() {
         if s.rate == 1 && !s.reverse && !s.tempo { s.savedSpeed = nil; say("Rien à enregistrer : vitesse 100 %, sans Reverse"); return }
         s.savedSpeed = SavedSpeed(rate: s.rate, reverse: s.reverse, tempo: s.tempo)
-        say("Enregistré : ce son démarrera à \(fmtPct(s.rate))\(s.reverse ? " en Reverse" : "")")
+        say("Enregistré : cette version démarrera à \(fmtPct(s.rate))\(s.reverse ? " en Reverse" : "")")
     }
     func setGainDb(_ db: Double) { s.gainDb = max(-24, min(12, db)) }
     func resetGain() {
@@ -665,7 +665,7 @@ final class Deck: ObservableObject {
             // sans BPM : boucle libre sur tout le son
             if s.a != nil { s.a = nil; s.b = nil; say("Loop coupée"); return }
             s.a = 0; s.b = duration
-            say("Loop sur tout le son. Indique le BPM (Edit → Loop) pour boucler en mesures", 3.5)
+            say("Loop sur toute la version. Touche « BPM ? » pour l'indiquer et boucler en mesures", 3.5)
             return
         }
         var n = s
