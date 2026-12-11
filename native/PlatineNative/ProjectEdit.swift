@@ -133,7 +133,7 @@ struct ProjectEditView: View {
 
     }
 
-    private static let rowH: CGFloat = 80
+    private static let rowH: CGFloat = 112
     private func versions(_ p: Project) -> some View {
         let all = (p.list + p.hiddenList).sorted { lib.rank($0, $1) }
         let byId = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
@@ -152,8 +152,6 @@ struct ProjectEditView: View {
                 if openArtists == t.id {
                     VStack(alignment: .leading, spacing: 8) {
                         ArtistPicker(label: "Ajouter à « \(many(p) ? p.vname(t) : lib.displayTitle(t)) »", selection: binding(t), autoFocus: true, showChips: false)
-                        Button("Fermer") { withAnimation(.easeOut(duration: 0.15)) { openArtists = nil } }
-                            .font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.lime)
                     }
                     .padding(12)
                     .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))
@@ -165,100 +163,114 @@ struct ProjectEditView: View {
                 if p.dupeCount > 0 {
                     Text("\(p.dupeCount) doublon\(p.dupeCount > 1 ? "s" : "") (même audio, autre nom ou autre qualité) rangé\(p.dupeCount > 1 ? "s" : "") avec leur version : seul le meilleur fichier est montré.")
                 }
-                Text("▶ écouter (même mesure que la version en cours) · ≡ glisser pour changer l'ordre · ★ favorite (se lance par défaut) · œil : masquer (reste dans Dossiers et Tous) · Sortir : rangé ici par erreur, redevient un projet à part.")
+                Text("▶ écouter (même mesure que la version en cours) · ≡ glisser pour changer l'ordre · ★ favorite (se lance par défaut) · « … » : renommer, masquer (reste dans Dossiers et Tous) ou sortir du projet (rangé ici par erreur).")
             }
             .font(.system(size: 12)).opacity(0.55).padding(.top, 10)
         }
     }
+    /// Une version = une petite carte : ligne du haut (écouter, nom, favorite, menu « … »),
+    /// ligne du bas en pleine largeur pour ses artistes (× retire, « + Artiste » ajoute)
     private func row(_ t: Track, _ p: Project, ids: [String]) -> some View {
         let hidden = lib.hiddenV.contains(t.id)
         let lastShown = !hidden && p.list.count == 1
         let many = p.list.count + p.hiddenList.count > 1
         let cur = deck.track == t
         let fav = t == p.main
-        return HStack(spacing: 8) {
+        return HStack(spacing: 6) {
             if many { handle(t, ids: ids).opacity(openArtists == nil ? 1 : 0.2).allowsHitTesting(openArtists == nil) }
-            Button { listen(t, p) } label: {
-                Image(systemName: cur && deck.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 14, weight: .bold))
-                    .frame(width: 38, height: 38)
-                    .foregroundStyle(cur ? Theme.bg : .white)
-                    .background(cur ? Theme.lime : .white.opacity(0.1), in: Circle())
-                    .contentTransition(.identity)
-            }
-            .buttonStyle(Snap())
-            VStack(alignment: .leading, spacing: 3) {
-                Menu {
-                    Button { renaming = t } label: { Label("Renommer la version", systemImage: "pencil") }
-                } label: {
-                    HStack(spacing: 6) {
-                        Text(many ? p.vname(t) : lib.displayTitle(t))
-                            .font(.system(size: 15, weight: .semibold)).lineLimit(1)
-                        Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).opacity(0.4)
-                        if hidden { Text("masquée").font(.system(size: 12, weight: .semibold)).foregroundStyle(.orange) }
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 10) {
+                    Button { listen(t, p) } label: {
+                        Image(systemName: cur && deck.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 14, weight: .bold))
+                            .frame(width: 38, height: 38)
+                            .foregroundStyle(cur ? Theme.bg : .white)
+                            .background(cur ? Theme.lime : .white.opacity(0.1), in: Circle())
+                            .contentTransition(.identity)
                     }
-                    .foregroundStyle(.white)
+                    .buttonStyle(Snap())
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text(many ? p.vname(t) : lib.displayTitle(t))
+                                .font(.system(size: 16, weight: .semibold)).lineLimit(1)
+                            if hidden { Text("masquée").font(.system(size: 12, weight: .semibold)).foregroundStyle(.orange) }
+                        }
+                        Text("\(t.stem).\(t.url.pathExtension) · \(t.folder)")
+                            .font(.system(size: 12)).opacity(0.45).lineLimit(1)
+                    }
+                    .opacity(hidden ? 0.55 : 1)
+                    Spacer(minLength: 2)
+                    if many {
+                        Button { if !fav { lib.setMain(t); message = "« \(p.vname(t)) » se lance par défaut" } } label: {
+                            Image(systemName: fav ? "star.fill" : "star").font(.system(size: 16, weight: .semibold))
+                                .frame(width: 36, height: 38).foregroundStyle(fav ? Theme.lime : .white.opacity(0.75))
+                        }
+                        .accessibilityLabel(fav ? "Version favorite" : "En faire la version favorite")
+                    }
+                    Menu {
+                        Button { renaming = t } label: { Label("Renommer la version", systemImage: "pencil") }
+                        if !(lastShown || fav) {
+                            Button { lib.setHidden(t, !hidden) } label: {
+                                Label(hidden ? "Afficher cette version" : "Masquer cette version", systemImage: hidden ? "eye" : "eye.slash")
+                            }
+                        }
+                        if many {
+                            Button(role: .destructive) { out(t, p) } label: { Label("Sortir du projet (erreur)", systemImage: "arrow.up.forward.square") }
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis").font(.system(size: 16, weight: .bold))
+                            .frame(width: 38, height: 38).background(.white.opacity(0.1), in: Circle())
+                    }
+                    .accessibilityLabel("Autres actions sur cette version")
                 }
                 versionArtists(t)
-                Text("\(t.stem).\(t.url.pathExtension) · \(t.folder)")
-                    .font(.system(size: 12)).opacity(0.45).lineLimit(1)
             }
-            .opacity(hidden ? 0.5 : 1)
-            Spacer(minLength: 2)
-            if many {
-                Button { if !fav { lib.setMain(t); message = "« \(p.vname(t)) » se lance par défaut" } } label: {
-                    Image(systemName: fav ? "star.fill" : "star").font(.system(size: 15, weight: .semibold))
-                        .frame(width: 34, height: 36).foregroundStyle(fav ? Theme.lime : .white.opacity(0.75))
-                }
-                .accessibilityLabel(fav ? "Version favorite" : "En faire la version favorite")
-            }
-            Button { lib.setHidden(t, !hidden) } label: {
-                Image(systemName: hidden ? "eye" : "eye.slash").font(.system(size: 14, weight: .semibold))
-                    .frame(width: 36, height: 34).background(.white.opacity(0.1), in: Capsule())
-            }
-            .disabled(lastShown || fav).opacity(lastShown || fav ? 0.3 : 1)
-            .accessibilityLabel(hidden ? "Afficher cette version" : "Masquer cette version")
-            if many {
-                Button { out(t, p) } label: {
-                    Text("Sortir").font(.system(size: 13, weight: .semibold)).padding(.horizontal, 10).frame(height: 34)
-                        .background(.white.opacity(0.1), in: Capsule())
-                }
-            }
+            .padding(.horizontal, 12).padding(.vertical, 10)
+            .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
-        .padding(.horizontal, 4)
+        .padding(.vertical, 4)
     }
     private func many(_ p: Project) -> Bool { p.list.count + p.hiddenList.count > 1 }
     private func binding(_ t: Track) -> Binding<[String]> {
         Binding(get: { vArtists[t.id] ?? [] }, set: { vArtists[t.id] = $0 })
     }
-    /// Artistes d'une version, sous son nom : × pour retirer, + pour ajouter (sans quitter l'écran)
+    /// Artistes d'une version, sur toute la largeur de la carte : × pour retirer, « + Artiste » pour ajouter
     private func versionArtists(_ t: Track) -> some View {
         let list = vArtists[t.id] ?? []
-        return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 5) {
-                ForEach(list, id: \.self) { a in
-                    Button { withAnimation(.easeOut(duration: 0.15)) { vArtists[t.id]?.removeAll { $0 == a } } } label: {
-                        HStack(spacing: 4) {
-                            Text(a).font(.system(size: 12, weight: .semibold)).lineLimit(1)
-                            Image(systemName: "xmark").font(.system(size: 8, weight: .bold)).opacity(0.6)
+        let open = openArtists == t.id
+        return HStack(spacing: 6) {
+            if !list.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(list, id: \.self) { a in
+                            Button { withAnimation(.easeOut(duration: 0.15)) { vArtists[t.id]?.removeAll { $0 == a } } } label: {
+                                HStack(spacing: 6) {
+                                    Text(a).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                                    Image(systemName: "xmark").font(.system(size: 9, weight: .heavy)).opacity(0.7)
+                                }
+                                .padding(.leading, 12).padding(.trailing, 10).frame(height: 32)
+                                .foregroundStyle(Theme.lime).background(Theme.lime.opacity(0.14), in: Capsule())
+                            }
+                            .accessibilityLabel("\(a), retirer de cette version")
                         }
-                        .padding(.horizontal, 8).frame(height: 22)
-                        .foregroundStyle(Theme.lime).background(Theme.lime.opacity(0.14), in: Capsule())
                     }
-                    .accessibilityLabel("\(a), retirer de cette version")
                 }
-                Button { withAnimation(.easeOut(duration: 0.15)) { openArtists = openArtists == t.id ? nil : t.id } } label: {
-                    HStack(spacing: 3) {
-                        Image(systemName: "plus").font(.system(size: 9, weight: .bold))
-                        if list.isEmpty { Text("artiste").font(.system(size: 12, weight: .semibold)) }
-                    }
-                    .padding(.horizontal, 8).frame(minWidth: 26).frame(height: 22)
-                    .foregroundStyle(.white.opacity(0.8))
-                    .background(.white.opacity(openArtists == t.id ? 0.22 : 0.1), in: Capsule())
-                }
-                .accessibilityLabel("Ajouter un artiste à cette version")
+                .scrollClipDisabled(false)
             }
+            // bouton d'ajout toujours visible au bout de la ligne
+            Button { withAnimation(.easeOut(duration: 0.15)) { openArtists = open ? nil : t.id } } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: open ? "chevron.up" : "plus").font(.system(size: 11, weight: .bold))
+                    if list.isEmpty || open { Text(open ? "Fermer" : "Artiste").font(.system(size: 14, weight: .semibold)) }
+                }
+                .padding(.horizontal, list.isEmpty || open ? 12 : 0).frame(minWidth: 32).frame(height: 32)
+                .foregroundStyle(.white.opacity(0.85))
+                .background(.white.opacity(open ? 0.16 : 0.04), in: Capsule())
+                .overlay(Capsule().strokeBorder(.white.opacity(0.3), style: StrokeStyle(lineWidth: 1, dash: open ? [] : [4, 3])))
+            }
+            .accessibilityLabel(open ? "Fermer l'ajout d'artiste" : "Ajouter un artiste à cette version")
+            if list.isEmpty { Spacer(minLength: 0) }
         }
-        .frame(height: 22)
+        .frame(height: 32)
     }
     /// Ce qu'on ajoute / retire aux artistes du projet est ajouté / retiré sur chaque version
     private func spread(_ old: [String], _ new: [String]) {

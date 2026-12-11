@@ -432,6 +432,10 @@ Images/s : 79–110 avant, 118–120 après. Mémoire dans la bibliothèque : 10
     direct sur chaque version (`spread` : une version qui avait la même liste suit, ordre compris ; sinon ajout / retrait seulement).
     Tout est enregistré d'un coup avec OK (Annuler = rien). Lignes de version passées à 80 pt ; la poignée d'ordre est grisée pendant
     un ajout. Vu au simulateur (retrait au projet → version à jour, + , ×, OK).
+  - 3e demande (« l'espace est vraiment petit ») : chaque version est une carte (`rowH` 112) : en haut ▶, nom + fichier, ★, menu « … »
+    (Renommer, Masquer/Afficher, Sortir du projet) ; en bas, les artistes sur toute la largeur (pastilles 32 pt qui défilent), bouton
+    « + » fixé au bout de la ligne, sous le « … » (« + Artiste » quand la version n'en a pas, « Fermer » quand l'ajout est ouvert).
+    Œil et « Sortir » ne sont plus des boutons visibles. Vu au simulateur avec 3 versions (projet de test « ZOOMOUT TEST »).
 
 ### Reste à faire
 
