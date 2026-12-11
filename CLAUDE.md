@@ -416,6 +416,10 @@ Images/s : 79–110 avant, 118–120 après. Mémoire dans la bibliothèque : 10
     portrait) est coupé en bas (lecture, transport, SPEED invisibles), l'en-tête de la bibliothèque reste visible au-dessus du lecteur.
     **Voie 2 faite le 11 déc. : Mac Catalyst** (même projet, mêmes fichiers ; réglages `SUPPORTS_MACCATALYST` YES et
     `DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER` NO dans `project.xcproj` : même identifiant `com.genetic.PlatineNative`).
+    **Installée dans `/Applications/Platine N.app`** (11 déc., demande de Mounir ; à côté de `Platine.app` = l'app Electron de la V1,
+    à ne pas écraser). Signée avec le certificat de développement, sans profil intégré : durée de vie à voir (7 jours ?).
+    **Après chaque série de changements testée au Mac** : quitter « Platine N », puis
+    `ditto <DerivedData>/Build/Products/Debug-maccatalyst/PlatineNative.app "/Applications/Platine N.app"` (après `rm -rf` de l'ancienne copie).
     Lancer : Xcode → destination « My Mac (Mac Catalyst) » → ▶ (outils MCP xcode : `XcodeSwitchRunDestination` puis `RunProject`),
     puis remettre « iMounir Air ». Compiler sans signer pour vérifier : `-destination 'platform=macOS,variant=Mac Catalyst'
     CODE_SIGNING_ALLOWED=NO`. Sur le Mac : **bibliothèque à gauche, lecteur en panneau de 440 pt à droite** (comme l'app Mac de la V1,
