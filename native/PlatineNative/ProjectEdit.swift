@@ -401,7 +401,8 @@ struct AttachView: View {
                     Text(whole ? "Les \(count) versions de « \(what) » rejoignent le projet que tu choisis."
                                : "« \(what) » rejoint le projet que tu choisis, comme une nouvelle version.")
                         .font(.system(size: 15, weight: .medium))
-                    Text("Le projet choisi garde son nom, sa pochette et sa favorite. Tes fichiers ne bougent pas.")
+                    Text(whole ? "Elles prennent le nom, les artistes et la pochette du projet choisi, qui garde aussi sa favorite. Tes fichiers ne bougent pas."
+                               : "Elle prend le nom, les artistes et la pochette du projet choisi. Tes fichiers ne bougent pas.")
                         .font(.system(size: 12.5)).opacity(0.55)
                     HStack(spacing: 8) {
                         Image(systemName: "magnifyingglass").opacity(0.5)
@@ -433,14 +434,14 @@ struct AttachView: View {
             Button(whole ? "Ajouter les \(count) versions" : "Ajouter") {
                 let msg = "« \(what) » ajouté à « \(p.name) »"
                 lib.attach(item.track, whole: item.whole, to: p)
+                deck.refreshTrack(); deck.reloadCover()
                 done(msg)
                 dismiss()
             }
             Button("Annuler", role: .cancel) {}
         } message: { p in
-            Text(whole ? "Le projet « \(what) » disparaît de la liste : ses versions sont maintenant dans « \(p.name) ». Pour en retirer une : Sortir du projet."
-                       : (from.map { $0.list.count > 1 } ?? false) ? "Cette version quitte « \(from?.name ?? "") ». Pour revenir en arrière : Sortir du projet."
-                       : "Pour revenir en arrière : Sortir du projet.")
+            Text(whole ? "Le projet « \(what) » disparaît : ses versions prennent le nom, les artistes et la pochette de « \(p.name) ». Pour en retirer une : Sortir du projet."
+                       : "Cette version prend le nom, les artistes et la pochette de « \(p.name) ». Pour la retirer : Sortir du projet.")
         }
     }
 

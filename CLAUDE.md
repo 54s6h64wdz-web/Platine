@@ -480,6 +480,10 @@ Images/s : 79–110 avant, 118–120 après. Mémoire dans la bibliothèque : 10
       moitié/double, même tonalité), recherche, ▶ pour écouter, confirmation. Depuis : appui long sur un projet (tout le projet = fusion)
       ou sur une ligne de Tous/Dossiers (ce fichier), lecteur → Modifier → « Ajouter le projet à un autre projet… », appui long sur une
       pastille → « Ajouter cette version à un autre projet… », Modifier la version (remplace l'ancien champ « Projet »).
+      **Assimilation** (2e demande) : les versions ajoutées prennent l'identité du projet hôte : champ « Projet » vidé, artistes = ceux
+      de la favorite de l'hôte, pochette = celle de l'hôte (même fichier choisi, ou copie de la pochette intégrée), écrits dans les
+      fichiers si le réglage est allumé. Le BPM, la tonalité, le titre et les notes de chaque version restent. Sortir ne remet pas
+      les anciens artistes ni l'ancienne pochette.
       Stockage : `Library.joins` ([fichier ajouté, favorite du projet d'arrivée], clé `platine.native.joins`, dans Platine.json),
       toujours suivis dans `Library.group` (même un fichier « sorti »). Le projet d'arrivée garde nom, identité (ambiance) et favorite :
       nom et `natural` calculés sans les fichiers ajoutés (`core`) ; les étoiles des fichiers ajoutés sont retirées. Une version seule

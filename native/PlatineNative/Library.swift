@@ -240,14 +240,30 @@ final class Library: ObservableObject {
         var moving = whole ? members(of: from) : [t]
         if !whole, members(of: from).count > 1, let d = detach(t) { moving = tracks.filter { d.ids.contains($0.id) } }
         let anchor = p.main.id
+        // les versions ajoutées prennent l'identité du projet hôte : nom, artistes, pochette
+        let hostArtists = artists(p.main)
+        var coverFile = chosen[p.main.id]
+        if coverFile == nil, let u = p.cover, let d = try? Data(contentsOf: u) {
+            let name = UUID().uuidString + ".jpg"
+            if (try? d.write(to: Self.coverDir.appendingPathComponent(name), options: .atomic)) != nil { coverFile = name }
+        }
         for u in moving {
             joins.removeAll { $0.first == u.id }
             joins.append([u.id, anchor])
             starred.remove(u.id)            // la favorite reste celle du projet d'arrivée
+            var m = metas[u.id] ?? TrackMeta()
+            m.project = nil                 // l'ancien nom de projet disparaît
+            m.setArtists(hostArtists)
+            metas[u.id] = m.isEmpty ? nil : m
+            chosen[u.id] = coverFile
         }
         UserDefaults.standard.set(Array(starred), forKey: "platine.native.star")
+        UserDefaults.standard.set(chosen, forKey: "platine.native.covers")
+        coverStamp += 1
         saveEdits()
         regroup()
+        let ids = Set(moving.map(\.id))
+        Tagger.shared.changed(tracks.filter { ids.contains($0.id) })
         slog("« \(whole ? from.name : displayTitle(t)) » ajouté au projet « \(p.name) »")
     }
     /// Annuler une sortie de projet
