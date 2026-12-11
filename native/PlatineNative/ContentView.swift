@@ -35,39 +35,32 @@ struct ContentView: View {
     @State private var newName = ""
     @State private var smart = false
     @State private var paint = Prefs.shared.mainColor
+    @State private var textScale = Prefs.shared.textScale
+    @AppStorage("mac.playerW") private var macPlayerW: Double = 440
     private var visibleTabs: [LibTab] { LibTab.allCases.filter { prefs.tabOn($0.key) } }
 
     var body: some View {
-        if Mac.on {
-            // Mac : bibliothèque à gauche, lecteur toujours visible à droite (comme l'app Mac de la V1)
-            HStack(spacing: 0) {
-                library
-                if deck.track != nil && showPlayer {
-                    PlayerView(deck: deck) { withAnimation(.easeOut(duration: 0.2)) { showPlayer = false } }
-                        .frame(width: 440)
-                        .clipped()
-                        .transition(.move(edge: .trailing))
-                }
-            }
-            .animation(.easeOut(duration: 0.2), value: showPlayer)
-            .background(Theme.bg.ignoresSafeArea())
-        } else {
-            library
-        }
-    }
-
-    private var library: some View {
-        NavigationStack {
+        HStack(spacing: 0) {
+            NavigationStack {
             root
                 .navigationDestination(item: $openList) { p in CollectionView(playlist: p, deck: deck, showPlayer: $showPlayer) }
                 .toolbar(.hidden, for: .navigationBar)
+            }
+            // Mac : lecteur dans une carte arrondie à droite, posée au-dessus de l'app (comme l'app Mac de la V1)
+            if Mac.on && deck.track != nil && showPlayer {
+                MacPlayerCard(deck: deck, width: $macPlayerW) { withAnimation(.easeOut(duration: 0.2)) { showPlayer = false } }
+                    .id(textScale)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
         }
-        .id(paint)          // couleur principale changée : on redessine la bibliothèque en fermant Paramètres
+        .animation(.easeOut(duration: 0.2), value: showPlayer)
+        .background { if Mac.on { Theme.bg.ignoresSafeArea() } }
+        .id(paint + "\(textScale)")   // couleur principale ou taille du texte changée : on redessine en fermant Paramètres
         .background { if Mac.on { MacKeys(deck: deck) } }
         .overlay(alignment: .topTrailing) { if prefs.monitor { MonitorOverlay().padding(.trailing, 12).padding(.top, 2) } }
         // fond transparent : quand on fait glisser le lecteur (bord gauche ou vers le bas), la bibliothèque apparaît derrière
-        .fullScreenCover(isPresented: Binding(get: { showPlayer && !Mac.on }, set: { showPlayer = $0 })) { PlayerView(deck: deck) { showPlayer = false }.presentationBackground(.clear) }
-        .sheet(isPresented: $settings, onDismiss: { paint = prefs.mainColor }) { SettingsView() }
+        .fullScreenCover(isPresented: Mac.on ? .constant(false) : $showPlayer) { PlayerView(deck: deck) { showPlayer = false }.presentationBackground(.clear) }
+        .sheet(isPresented: $settings, onDismiss: { paint = prefs.mainColor; textScale = prefs.textScale }) { SettingsView() }
         .sheet(item: $editTrack) { t in TrackEditView(track: t) }
         .sheet(item: $editProject) { t in ProjectEditView(anchor: t) }
         .sheet(item: $joinItem) { j in AttachView(item: j) { deck.say($0) } }
@@ -152,7 +145,7 @@ struct ContentView: View {
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Platine").font(Theme.display(30)).foregroundStyle(Theme.main)
-                    Text("BY GENETIC").font(.system(size: 7, weight: .semibold)).kerning(1.6).foregroundStyle(Theme.mainSub.opacity(0.85))
+                    Text("BY GENETIC").font(.system(size: Theme.fs * 7, weight: .semibold)).kerning(1.6).foregroundStyle(Theme.mainSub.opacity(0.85))
                 }
                 Spacer()
                 // les trois boutons en verre partagent un seul calcul (GlassEffectContainer : moins de travail graphique)
@@ -166,7 +159,7 @@ struct ContentView: View {
                 }
             }
             if lib.hasRoots {
-                Text(syncText).font(.system(size: 14)).foregroundStyle(.white.opacity(0.5))
+                Text(syncText).font(.system(size: Theme.fs * 14)).foregroundStyle(.white.opacity(0.5))
             }
         }
         .padding(.top, 10).padding(.bottom, 18)
@@ -183,7 +176,7 @@ struct ContentView: View {
             HStack(spacing: 6) {
                 ForEach(visibleTabs, id: \.self) { t in
                     Button { withAnimation(.easeOut(duration: 0.15)) { tab = t } } label: {
-                        Text(t.rawValue).font(.system(size: 15, weight: tab == t ? .semibold : .medium))
+                        Text(t.rawValue).font(.system(size: Theme.fs * 15, weight: tab == t ? .semibold : .medium))
                             .padding(.horizontal, 15).frame(height: 38)
                             .foregroundStyle(tab == t ? Theme.bg : .white.opacity(0.75))
                             .background(tab == t ? Theme.main : .clear, in: Capsule())
@@ -194,7 +187,7 @@ struct ContentView: View {
                 HStack(spacing: 4) {
                     ForEach(ProjSort.allCases, id: \.self) { s in
                         Button { sort = s } label: {
-                            Text(s.rawValue).font(.system(size: 14, weight: .medium))
+                            Text(s.rawValue).font(.system(size: Theme.fs * 14, weight: .medium))
                                 .padding(.horizontal, 13).frame(height: 32)
                                 .foregroundStyle(sort == s ? .white : .white.opacity(0.6))
                                 .background(sort == s ? Color.white.opacity(0.12) : .clear, in: Capsule())
@@ -232,7 +225,7 @@ struct ContentView: View {
             }
             .padding(.horizontal, 14).frame(height: 44)
             .background(Color.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 14))
-            Button("Annuler", action: closeSearch).font(.system(size: 16, weight: .medium)).foregroundStyle(Theme.main)
+            Button("Annuler", action: closeSearch).font(.system(size: Theme.fs * 16, weight: .medium)).foregroundStyle(Theme.main)
         }
         .foregroundStyle(.white)
     }
@@ -244,7 +237,7 @@ struct ContentView: View {
         let sons = sorted(lib.tracks.filter(hit), allSort)
         return LazyVStack(alignment: .leading, spacing: 2) {
             if projs.isEmpty && sons.isEmpty {
-                Text("Rien ne correspond à « \(search) ».").font(.system(size: 15)).opacity(0.55).padding(.vertical, 24)
+                Text("Rien ne correspond à « \(search) ».").font(.system(size: Theme.fs * 15)).opacity(0.55).padding(.vertical, 24)
             }
             if !projs.isEmpty {
                 sectionTitle("Projets", projs.count)
@@ -260,7 +253,7 @@ struct ContentView: View {
         .foregroundStyle(.white)
     }
     private func sectionTitle(_ s: String, _ n: Int) -> some View {
-        Text("\(s) · \(n)").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white.opacity(0.5))
+        Text("\(s) · \(n)").font(.system(size: Theme.fs * 13, weight: .semibold)).foregroundStyle(.white.opacity(0.5))
             .padding(.bottom, 4)
     }
 
@@ -268,7 +261,7 @@ struct ContentView: View {
         HStack(spacing: 4) {
             ForEach(AllSort.allCases, id: \.self) { s in
                 Button { b.wrappedValue = s } label: {
-                    Text(s.rawValue).font(.system(size: 14, weight: .medium))
+                    Text(s.rawValue).font(.system(size: Theme.fs * 14, weight: .medium))
                         .padding(.horizontal, 13).frame(height: 32)
                         .foregroundStyle(b.wrappedValue == s ? .white : .white.opacity(0.6))
                         .background(b.wrappedValue == s ? Color.white.opacity(0.12) : .clear, in: Capsule())
@@ -298,23 +291,23 @@ struct ContentView: View {
             .padding(.bottom, 8)
             if lib.playlists.isEmpty {
                 Text("Aucune playlist. Ajoute des versions depuis la platine (bouton liste) ou par un appui long sur une ligne.")
-                    .font(.system(size: 14)).opacity(0.55).padding(.vertical, 20)
+                    .font(.system(size: Theme.fs * 14)).opacity(0.55).padding(.vertical, 20)
             }
             ForEach(lib.playlists) { p in
                 let n = lib.tracks(of: p).count
                 Button { openList = p } label: {
                     HStack(spacing: 14) {
-                        Image(systemName: p.smart != nil ? "sparkles" : "music.note.list").font(.system(size: 22)).foregroundStyle(Theme.main)
+                        Image(systemName: p.smart != nil ? "sparkles" : "music.note.list").font(.system(size: Theme.fs * 22)).foregroundStyle(Theme.main)
                             .frame(width: 54, height: 54).background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
                         VStack(alignment: .leading, spacing: 3) {
                             HStack(spacing: 6) {
-                                Text(p.name).font(.system(size: 17, weight: .semibold)).lineLimit(1)
-                                if p.smart != nil { Text("AUTO").font(.system(size: 10, weight: .heavy)).padding(.horizontal, 6).padding(.vertical, 2).foregroundStyle(Theme.bg).background(Theme.main, in: Capsule()) }
+                                Text(p.name).font(.system(size: Theme.fs * 17, weight: .semibold)).lineLimit(1)
+                                if p.smart != nil { Text("AUTO").font(.system(size: Theme.fs * 10, weight: .heavy)).padding(.horizontal, 6).padding(.vertical, 2).foregroundStyle(Theme.bg).background(Theme.main, in: Capsule()) }
                             }
-                            Text("\(n) version\(n > 1 ? "s" : "")").font(.system(size: 14)).foregroundStyle(.white.opacity(0.55))
+                            Text("\(n) version\(n > 1 ? "s" : "")").font(.system(size: Theme.fs * 14)).foregroundStyle(.white.opacity(0.55))
                         }
                         Spacer()
-                        Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).opacity(0.35)
+                        Image(systemName: "chevron.right").font(.system(size: Theme.fs * 13, weight: .semibold)).opacity(0.35)
                     }
                     .padding(.vertical, 8).contentShape(Rectangle())
                 }
@@ -373,7 +366,7 @@ struct ContentView: View {
                     HStack(spacing: 6) {
                         Button { folderPath = [] } label: { Chip(text: "Tous les dossiers") }
                         ForEach(Array(folderPath.enumerated()), id: \.offset) { i, name in
-                            Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).opacity(0.4)
+                            Image(systemName: "chevron.right").font(.system(size: Theme.fs * 10, weight: .bold)).opacity(0.4)
                             Button { folderPath = Array(folderPath.prefix(i + 1)) } label: { Chip(text: name, on: i == folderPath.count - 1) }
                         }
                     }
@@ -383,15 +376,15 @@ struct ContentView: View {
             ForEach(folders, id: \.key) { name, info in
                 Button { withAnimation(.easeOut(duration: 0.15)) { folderPath.append(name) } } label: {
                     HStack(spacing: 14) {
-                        Image(systemName: "folder.fill").font(.system(size: 24)).foregroundStyle(Theme.main.opacity(0.9))
+                        Image(systemName: "folder.fill").font(.system(size: Theme.fs * 24)).foregroundStyle(Theme.main.opacity(0.9))
                             .frame(width: 54, height: 54).background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(name).font(.system(size: 17, weight: .semibold)).lineLimit(1)
-                            Text("\(info.count) fichier\(info.count > 1 ? "s" : "")").font(.system(size: 14)).foregroundStyle(.white.opacity(0.55))
+                            Text(name).font(.system(size: Theme.fs * 17, weight: .semibold)).lineLimit(1)
+                            Text("\(info.count) fichier\(info.count > 1 ? "s" : "")").font(.system(size: Theme.fs * 14)).foregroundStyle(.white.opacity(0.55))
                         }
                         Spacer()
-                        Text(shortDate(info.date)).font(.system(size: 13)).foregroundStyle(.white.opacity(0.45))
-                        Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).opacity(0.35)
+                        Text(shortDate(info.date)).font(.system(size: Theme.fs * 13)).foregroundStyle(.white.opacity(0.45))
+                        Image(systemName: "chevron.right").font(.system(size: Theme.fs * 13, weight: .semibold)).opacity(0.35)
                     }
                     .padding(.vertical, 8).contentShape(Rectangle())
                 }
@@ -411,7 +404,7 @@ struct ContentView: View {
     private var allView: some View {
         let list = sorted(lib.tracks, allSort)
         return LazyVStack(spacing: 2) {
-            Text("\(list.count) fichier\(list.count > 1 ? "s" : "")").font(.system(size: 13)).foregroundStyle(.white.opacity(0.45))
+            Text("\(list.count) fichier\(list.count > 1 ? "s" : "")").font(.system(size: Theme.fs * 13)).foregroundStyle(.white.opacity(0.45))
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 4)
             ForEach(list) { t in
                 TrackRow(t: t, sub: t.folder, current: deck.track == t, playing: deck.isPlaying, menu: menu(t)) { play(t, in: list) }
@@ -427,11 +420,11 @@ struct ContentView: View {
     private var emptyState: some View {
         VStack(spacing: 18) {
             CDThumb(cover: nil, size: 180).padding(.top, 40)
-            Text("Choisis ton dossier de sons").font(.system(size: 20, weight: .bold))
+            Text("Choisis ton dossier de sons").font(.system(size: Theme.fs * 20, weight: .bold))
             Text("Par exemple iCloud Drive › AUDIO. Platine lit les sons directement dedans, sans les copier.")
-                .font(.system(size: 15)).multilineTextAlignment(.center).opacity(0.7).padding(.horizontal, 20)
+                .font(.system(size: Theme.fs * 15)).multilineTextAlignment(.center).opacity(0.7).padding(.horizontal, 20)
             Button { picking = true } label: {
-                Text("Choisir un dossier").font(.system(size: 17, weight: .bold))
+                Text("Choisir un dossier").font(.system(size: Theme.fs * 17, weight: .bold))
                     .padding(.horizontal, 26).padding(.vertical, 14)
                     .background(Theme.main, in: Capsule()).foregroundStyle(Theme.bg)
             }
@@ -454,9 +447,9 @@ struct ProjectRow: View {
             CDThumb(cover: p.cover, size: 58)
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(p.name).font(.system(size: 17, weight: .semibold)).lineLimit(1)
+                    Text(p.name).font(.system(size: Theme.fs * 17, weight: .semibold)).lineLimit(1)
                     Spacer(minLength: 6)
-                    Text(shortDate(p.date)).font(.system(size: 13)).foregroundStyle(.white.opacity(0.45))
+                    Text(shortDate(p.date)).font(.system(size: Theme.fs * 13)).foregroundStyle(.white.opacity(0.45))
                 }
                 meta
                 if p.list.count > 1 {
@@ -465,12 +458,12 @@ struct ProjectRow: View {
                     }
                     .allowsHitTesting(false)
                 } else {
-                    Text(p.main.folder).font(.system(size: 13)).foregroundStyle(.white.opacity(0.45)).lineLimit(1)
+                    Text(p.main.folder).font(.system(size: Theme.fs * 13)).foregroundStyle(.white.opacity(0.45)).lineLimit(1)
                 }
             }
             Button(action: onPlay) {
                 Image(systemName: current && playing ? "pause.fill" : "play.fill")
-                    .font(.system(size: 17, weight: .bold))
+                    .font(.system(size: Theme.fs * 17, weight: .bold))
                     .frame(width: 44, height: 44)
                     .foregroundStyle(current ? Theme.bg : .white)
                     .background(current ? Theme.main : .clear, in: Circle())
@@ -501,7 +494,7 @@ struct ProjectRow: View {
                 Text(rest).foregroundStyle(.white.opacity(0.55))
             }
         }
-        .font(.system(size: 14)).lineLimit(1)
+        .font(.system(size: Theme.fs * 14)).lineLimit(1)
     }
 }
 
@@ -516,14 +509,14 @@ struct TrackRow: View {
         HStack(spacing: 14) {
             CDThumb(cover: Library.shared.coverURL(for: t), size: 50)
             VStack(alignment: .leading, spacing: 3) {
-                Text(t.title).font(.system(size: 16, weight: .semibold)).lineLimit(1)
+                Text(t.title).font(.system(size: Theme.fs * 16, weight: .semibold)).lineLimit(1)
                 Text([fmtBpm(t.bpm), t.key, t.duration.map { fmtTime($0) }, sub].compactMap { $0 }.joined(separator: " · "))
-                    .font(.system(size: 13)).foregroundStyle(.white.opacity(0.5)).lineLimit(1)
+                    .font(.system(size: Theme.fs * 13)).foregroundStyle(.white.opacity(0.5)).lineLimit(1)
             }
             Spacer()
-            if t.cloud { Image(systemName: "icloud.and.arrow.down").font(.system(size: 14)).opacity(0.4) }
+            if t.cloud { Image(systemName: "icloud.and.arrow.down").font(.system(size: Theme.fs * 14)).opacity(0.4) }
             if current { Image(systemName: playing ? "waveform" : "pause.fill").foregroundStyle(Theme.main) }
-            else { Text(shortDate(t.modified)).font(.system(size: 12)).foregroundStyle(.white.opacity(0.4)) }
+            else { Text(shortDate(t.modified)).font(.system(size: Theme.fs * 12)).foregroundStyle(.white.opacity(0.4)) }
         }
         .foregroundStyle(.white)
         .padding(.vertical, 7)
@@ -543,8 +536,8 @@ struct MiniPlayer: View {
                 CDThumb(cover: deck.track.flatMap { Library.shared.coverURL(for: $0) }, size: 46).rotationEffect(.degrees(deck.time * 36))
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(deck.track.map { Library.shared.project(of: $0)?.name ?? $0.title } ?? "").font(.system(size: 15, weight: .semibold)).lineLimit(1)
-                Text(Library.shared.artistLine(deck.track)).font(.system(size: 12)).opacity(0.6).lineLimit(1)
+                Text(deck.track.map { Library.shared.project(of: $0)?.name ?? $0.title } ?? "").font(.system(size: Theme.fs * 15, weight: .semibold)).lineLimit(1)
+                Text(Library.shared.artistLine(deck.track)).font(.system(size: Theme.fs * 12)).opacity(0.6).lineLimit(1)
             }
             Spacer()
             TimelineView(.periodic(from: .now, by: 0.25)) { _ in
@@ -563,13 +556,13 @@ struct MiniPlayer: View {
             }
             .frame(width: 70, height: 26)
             Button { deck.toggle() } label: {
-                Image(systemName: deck.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 18, weight: .bold))
+                Image(systemName: deck.isPlaying ? "pause.fill" : "play.fill").font(.system(size: Theme.fs * 18, weight: .bold))
                     .frame(width: 44, height: 44).foregroundStyle(Theme.bg).background(Theme.main, in: Circle())
                     .contentTransition(.identity)
             }
             .buttonStyle(Snap())
             if let u = deck.track?.url {
-                ShareLink(item: u) { Image(systemName: "square.and.arrow.up").font(.system(size: 17, weight: .semibold)).frame(width: 36, height: 44) }
+                ShareLink(item: u) { Image(systemName: "square.and.arrow.up").font(.system(size: Theme.fs * 17, weight: .semibold)).frame(width: 36, height: 44) }
             }
         }
         .foregroundStyle(.white)
@@ -637,8 +630,8 @@ struct CollectionView: View {
                 HStack(spacing: 10) {
                     Button { dismiss() } label: { RoundIcon(name: "chevron.left") }
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(p.name).font(.system(size: 20, weight: .bold)).lineLimit(1)
-                        Text("\(list.count) version\(list.count > 1 ? "s" : "")").font(.system(size: 13)).opacity(0.55)
+                        Text(p.name).font(.system(size: Theme.fs * 20, weight: .bold)).lineLimit(1)
+                        Text("\(list.count) version\(list.count > 1 ? "s" : "")").font(.system(size: Theme.fs * 13)).opacity(0.55)
                     }
                     Spacer()
                     pillButton(selecting ? "Annuler" : "Choisir") { selecting.toggle(); picked = [] }
@@ -655,7 +648,7 @@ struct CollectionView: View {
                     ForEach(list) { t in
                         HStack(spacing: 10) {
                             if selecting {
-                                Image(systemName: picked.contains(t.id) ? "checkmark.circle.fill" : "circle").font(.system(size: 22))
+                                Image(systemName: picked.contains(t.id) ? "checkmark.circle.fill" : "circle").font(.system(size: Theme.fs * 22))
                                     .foregroundStyle(picked.contains(t.id) ? Theme.main : .white.opacity(0.4))
                             }
                             TrackRow(t: t, sub: t.folder, current: deck.track == t, playing: deck.isPlaying,
@@ -671,7 +664,7 @@ struct CollectionView: View {
                     HStack(spacing: 10) {
                         if p.smart != nil { pillButton("Modifier les règles") { editRules = true } }
                         else { pillButton("Renommer la playlist") { name = p.name; renaming = true } }
-                        Button("Supprimer") { confirmDelete = true }.foregroundStyle(Theme.accent).font(.system(size: 14, weight: .semibold))
+                        Button("Supprimer") { confirmDelete = true }.foregroundStyle(Theme.accent).font(.system(size: Theme.fs * 14, weight: .semibold))
                     }
                     .listRowBackground(Color.clear).listRowSeparator(.hidden).padding(.top, 14)
                     Color.clear.frame(height: 90).listRowBackground(Color.clear).listRowSeparator(.hidden)
@@ -682,11 +675,11 @@ struct CollectionView: View {
             .padding(.horizontal, 20).padding(.top, 8)
             if selecting {
                 HStack {
-                    Text("\(picked.count) choisi\(picked.count > 1 ? "s" : "")").font(.system(size: 15, weight: .semibold))
+                    Text("\(picked.count) choisi\(picked.count > 1 ? "s" : "")").font(.system(size: Theme.fs * 15, weight: .semibold))
                     pillButton("Tout") { picked = Set(list.map(\.id)) }
                     Spacer()
                     ShareLink(items: list.filter { picked.contains($0.id) }.map(\.url)) {
-                        Text("Partager").font(.system(size: 15, weight: .bold)).padding(.horizontal, 18).frame(height: 40)
+                        Text("Partager").font(.system(size: Theme.fs * 15, weight: .bold)).padding(.horizontal, 18).frame(height: 40)
                             .foregroundStyle(Theme.bg).background(Theme.main, in: Capsule())
                     }
                     .disabled(picked.isEmpty)

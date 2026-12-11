@@ -40,14 +40,14 @@ struct ArtistPicker: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(label).font(.system(size: 13, weight: .semibold)).opacity(0.7)
+            Text(label).font(.system(size: Theme.fs * 13, weight: .semibold)).opacity(0.7)
             if showChips && !selection.isEmpty {
                 Flow(spacing: 6) {
                     ForEach(selection, id: \.self) { a in
                         Button { withAnimation(.easeOut(duration: 0.15)) { selection.removeAll { $0 == a } } } label: {
                             HStack(spacing: 6) {
-                                Text(a).font(.system(size: 15, weight: .semibold)).lineLimit(1)
-                                Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).opacity(0.6)
+                                Text(a).font(.system(size: Theme.fs * 15, weight: .semibold)).lineLimit(1)
+                                Image(systemName: "xmark").font(.system(size: Theme.fs * 10, weight: .bold)).opacity(0.6)
                             }
                             .padding(.horizontal, 12).frame(height: 34)
                             .foregroundStyle(Theme.bg).background(Theme.main, in: Capsule())
@@ -101,8 +101,8 @@ struct ArtistPicker: View {
     private func suggestion(_ s: String, new: Bool, _ act: @escaping () -> Void) -> some View {
         Button(action: act) {
             HStack(spacing: 5) {
-                Image(systemName: "plus").font(.system(size: 11, weight: .bold)).opacity(0.7)
-                Text(s).font(.system(size: 15, weight: .medium)).lineLimit(1)
+                Image(systemName: "plus").font(.system(size: Theme.fs * 11, weight: .bold)).opacity(0.7)
+                Text(s).font(.system(size: Theme.fs * 15, weight: .medium)).lineLimit(1)
             }
             .padding(.horizontal, 12).frame(height: 34)
             .foregroundStyle(new ? Theme.main : .white)
@@ -142,21 +142,21 @@ struct ArtistsSheet: View {
             VStack(alignment: .leading, spacing: 16) {
                 SheetHead(title: single ? "Artistes de la version" : "Artistes", onLeft: { dismiss() }, onRight: save)
                 if single, let p = lib.project(of: track) {
-                    Text("« \(p.vname(track)) » · \(p.name)").font(.system(size: 14, weight: .semibold)).opacity(0.7)
+                    Text("« \(p.vname(track)) » · \(p.name)").font(.system(size: Theme.fs * 14, weight: .semibold)).opacity(0.7)
                 }
                 ArtistPicker(selection: $sel)
                 if !single && members.count > 1 {
                     Toggle(isOn: $all) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Toutes les versions du projet").font(.system(size: 15, weight: .semibold))
+                            Text("Toutes les versions du projet").font(.system(size: Theme.fs * 15, weight: .semibold))
                             Text(all ? "Les \(members.count) versions auront ces artistes." : "Seulement la version jouée.")
-                                .font(.system(size: 12)).opacity(0.55)
+                                .font(.system(size: Theme.fs * 12)).opacity(0.55)
                         }
                     }
                     .tint(Theme.main)
                 }
                 Text("Les artistes s'affichent sous le titre, sur le disque et dans la vidéo, et s'écrivent dans les fichiers si le réglage est allumé. Sans artiste : genetic.")
-                    .font(.system(size: 12)).opacity(0.55)
+                    .font(.system(size: Theme.fs * 12)).opacity(0.55)
             }
             .padding(20)
         }

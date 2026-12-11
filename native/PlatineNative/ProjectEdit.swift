@@ -20,7 +20,7 @@ struct CoverChooser: View {
             CDThumb(cover: lib.coverURL(for: track), size: 96).id(lib.coverStamp)
             VStack(alignment: .leading, spacing: 8) {
                 PhotosPicker(selection: $photo, matching: .images) {
-                    Text("Choisir une pochette").font(.system(size: 15, weight: .semibold)).padding(.horizontal, 14).frame(height: 38)
+                    Text("Choisir une pochette").font(.system(size: Theme.fs * 15, weight: .semibold)).padding(.horizontal, 14).frame(height: 38)
                         .foregroundStyle(Theme.bg).background(Theme.main, in: Capsule())
                 }
                 HStack(spacing: 6) {
@@ -95,14 +95,14 @@ struct ProjectEditView: View {
                     SheetHead(title: "Projet", onLeft: { dismiss() }, onRight: save)
                     if let p {
                         CoverChooser(track: anchor, title: name.isEmpty ? p.name : name, message: $message)
-                        if let m = message { Text(m).font(.system(size: 13)).foregroundStyle(Theme.main) }
-                        Text("La pochette vaut pour toutes les versions du projet.").font(.system(size: 12)).opacity(0.55)
+                        if let m = message { Text(m).font(.system(size: Theme.fs * 13)).foregroundStyle(Theme.main) }
+                        Text("La pochette vaut pour toutes les versions du projet.").font(.system(size: Theme.fs * 12)).opacity(0.55)
                         Field(label: "Nom du projet", text: $name, placeholder: "Nom automatique (tiré des fichiers)")
                         Text("Laisse vide pour revenir au nom tiré des fichiers. Le BPM se règle version par version (toucher le BPM au lecteur).")
-                            .font(.system(size: 12)).opacity(0.55)
+                            .font(.system(size: Theme.fs * 12)).opacity(0.55)
                         ArtistPicker(label: "Artistes du projet", selection: $artists)
                         Text("Ajouter ou retirer ici le fait sur toutes les versions. Chaque version peut aussi avoir ses propres artistes : + et × sous son nom.")
-                            .font(.system(size: 12)).opacity(0.55)
+                            .font(.system(size: Theme.fs * 12)).opacity(0.55)
                         versions(p)
                     }
                     if !undo.isEmpty { taken }
@@ -139,7 +139,7 @@ struct ProjectEditView: View {
         let byId = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let ids = drag?.ids ?? all.map(\.id)
         return VStack(alignment: .leading, spacing: 0) {
-            Text(all.count > 1 ? "\(all.count) VERSIONS" : "1 VERSION").font(.system(size: 13, weight: .bold)).opacity(0.6)
+            Text(all.count > 1 ? "\(all.count) VERSIONS" : "1 VERSION").font(.system(size: Theme.fs * 13, weight: .bold)).opacity(0.6)
                 .padding(.top, 8).padding(.bottom, 6)
             ForEach(ids.compactMap { byId[$0] }) { t in
                 let moving = drag?.id == t.id
@@ -165,7 +165,7 @@ struct ProjectEditView: View {
                 }
                 Text("▶ écouter (même mesure que la version en cours) · ≡ glisser pour changer l'ordre · ★ favorite (se lance par défaut) · « … » : renommer, masquer (reste dans Dossiers et Tous) ou sortir du projet (rangé ici par erreur).")
             }
-            .font(.system(size: 12)).opacity(0.55).padding(.top, 10)
+            .font(.system(size: Theme.fs * 12)).opacity(0.55).padding(.top, 10)
         }
     }
     /// Une version = une petite carte : ligne du haut (écouter, nom, favorite, menu « … »),
@@ -182,7 +182,7 @@ struct ProjectEditView: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 10) {
                     Button { listen(t, p) } label: {
-                        Image(systemName: cur && deck.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 14, weight: .bold))
+                        Image(systemName: cur && deck.isPlaying ? "pause.fill" : "play.fill").font(.system(size: Theme.fs * 14, weight: .bold))
                             .frame(width: 38, height: 38)
                             .foregroundStyle(cur ? Theme.bg : .white)
                             .background(cur ? Theme.main : .white.opacity(0.1), in: Circle())
@@ -192,17 +192,17 @@ struct ProjectEditView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 6) {
                             Text(many ? p.vname(t) : lib.displayTitle(t))
-                                .font(.system(size: 16, weight: .semibold)).lineLimit(1)
-                            if hidden { Text("masquée").font(.system(size: 12, weight: .semibold)).foregroundStyle(.orange) }
+                                .font(.system(size: Theme.fs * 16, weight: .semibold)).lineLimit(1)
+                            if hidden { Text("masquée").font(.system(size: Theme.fs * 12, weight: .semibold)).foregroundStyle(.orange) }
                         }
                         Text("\(t.stem).\(t.url.pathExtension) · \(t.folder)")
-                            .font(.system(size: 12)).opacity(0.45).lineLimit(1)
+                            .font(.system(size: Theme.fs * 12)).opacity(0.45).lineLimit(1)
                     }
                     .opacity(hidden ? 0.55 : 1)
                     Spacer(minLength: 2)
                     if many {
                         Button { if !fav { lib.setMain(t); message = "« \(p.vname(t)) » se lance par défaut" } } label: {
-                            Image(systemName: fav ? "star.fill" : "star").font(.system(size: 16, weight: .semibold))
+                            Image(systemName: fav ? "star.fill" : "star").font(.system(size: Theme.fs * 16, weight: .semibold))
                                 .frame(width: 36, height: 38).foregroundStyle(fav ? Theme.main : .white.opacity(0.75))
                         }
                         .accessibilityLabel(fav ? "Version favorite" : "En faire la version favorite")
@@ -218,7 +218,7 @@ struct ProjectEditView: View {
                             Button(role: .destructive) { out(t, p) } label: { Label("Sortir du projet (erreur)", systemImage: "arrow.up.forward.square") }
                         }
                     } label: {
-                        Image(systemName: "ellipsis").font(.system(size: 16, weight: .bold))
+                        Image(systemName: "ellipsis").font(.system(size: Theme.fs * 16, weight: .bold))
                             .frame(width: 38, height: 38).background(.white.opacity(0.1), in: Circle())
                     }
                     .accessibilityLabel("Autres actions sur cette version")
@@ -245,8 +245,8 @@ struct ProjectEditView: View {
                         ForEach(list, id: \.self) { a in
                             Button { withAnimation(.easeOut(duration: 0.15)) { vArtists[t.id]?.removeAll { $0 == a } } } label: {
                                 HStack(spacing: 6) {
-                                    Text(a).font(.system(size: 14, weight: .semibold)).lineLimit(1)
-                                    Image(systemName: "xmark").font(.system(size: 9, weight: .heavy)).opacity(0.7)
+                                    Text(a).font(.system(size: Theme.fs * 14, weight: .semibold)).lineLimit(1)
+                                    Image(systemName: "xmark").font(.system(size: Theme.fs * 9, weight: .heavy)).opacity(0.7)
                                 }
                                 .padding(.leading, 12).padding(.trailing, 10).frame(height: 32)
                                 .foregroundStyle(Theme.main).background(Theme.main.opacity(0.14), in: Capsule())
@@ -260,8 +260,8 @@ struct ProjectEditView: View {
             // bouton d'ajout toujours visible au bout de la ligne
             Button { withAnimation(.easeOut(duration: 0.15)) { openArtists = open ? nil : t.id } } label: {
                 HStack(spacing: 5) {
-                    Image(systemName: open ? "chevron.up" : "plus").font(.system(size: 11, weight: .bold))
-                    if list.isEmpty || open { Text(open ? "Fermer" : "Artiste").font(.system(size: 14, weight: .semibold)) }
+                    Image(systemName: open ? "chevron.up" : "plus").font(.system(size: Theme.fs * 11, weight: .bold))
+                    if list.isEmpty || open { Text(open ? "Fermer" : "Artiste").font(.system(size: Theme.fs * 14, weight: .semibold)) }
                 }
                 .padding(.horizontal, list.isEmpty || open ? 12 : 0).frame(minWidth: 32).frame(height: 32)
                 .foregroundStyle(.white.opacity(0.85))
@@ -287,7 +287,7 @@ struct ProjectEditView: View {
     }
     /// Poignée : on glisse la ligne, elle échange sa place avec la voisine à mi-hauteur
     private func handle(_ t: Track, ids: [String], pinned: String) -> some View {
-        Image(systemName: "line.3.horizontal").font(.system(size: 16, weight: .semibold)).opacity(0.6)
+        Image(systemName: "line.3.horizontal").font(.system(size: Theme.fs * 16, weight: .semibold)).opacity(0.6)
             .frame(width: 28, height: Self.rowH).contentShape(Rectangle())
             .highPriorityGesture(DragGesture(minimumDistance: 0, coordinateSpace: .global)
                 .onChanged { v in
@@ -321,10 +321,10 @@ struct ProjectEditView: View {
     /// Sons sortis pendant que la feuille est ouverte : on peut les remettre
     private var taken: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("SORTIS DU PROJET").font(.system(size: 13, weight: .bold)).opacity(0.6).padding(.top, 8)
+            Text("SORTIS DU PROJET").font(.system(size: Theme.fs * 13, weight: .bold)).opacity(0.6).padding(.top, 8)
             ForEach(undo) { d in
                 HStack {
-                    Text(lib.displayTitle(d.track)).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                    Text(lib.displayTitle(d.track)).font(.system(size: Theme.fs * 15, weight: .semibold)).lineLimit(1)
                     Spacer()
                     pillButton("Remettre") {
                         lib.reattach(d); undo.removeAll { $0.id == d.id }
@@ -400,10 +400,10 @@ struct AttachView: View {
                     SheetHead(title: "Ajouter à un projet", left: nil, right: "Annuler", onRight: { dismiss() })
                     Text(whole ? "Les \(count) versions de « \(what) » rejoignent le projet que tu choisis."
                                : "« \(what) » rejoint le projet que tu choisis, comme une nouvelle version.")
-                        .font(.system(size: 15, weight: .medium))
+                        .font(.system(size: Theme.fs * 15, weight: .medium))
                     Text(whole ? "Elles prennent le nom, les artistes et la pochette du projet choisi, qui garde aussi sa favorite. Tes fichiers ne bougent pas."
                                : "Elle prend le nom, les artistes et la pochette du projet choisi. Tes fichiers ne bougent pas.")
-                        .font(.system(size: 12.5)).opacity(0.55)
+                        .font(.system(size: Theme.fs * 12.5)).opacity(0.55)
                     HStack(spacing: 8) {
                         Image(systemName: "magnifyingglass").opacity(0.5)
                         TextField("Chercher un projet", text: $search).textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -420,7 +420,7 @@ struct AttachView: View {
                         if !rest.isEmpty { head("Les autres projets") }
                     }
                     ForEach(rest) { row($0) }
-                    if all.isEmpty { Text("Aucun projet trouvé").font(.system(size: 14)).opacity(0.5).padding(.top, 20) }
+                    if all.isEmpty { Text("Aucun projet trouvé").font(.system(size: Theme.fs * 14)).opacity(0.5).padding(.top, 20) }
                 }
                 .padding(20)
             }
@@ -446,7 +446,7 @@ struct AttachView: View {
     }
 
     private func head(_ s: String) -> some View {
-        Text(s).font(.system(size: 13, weight: .semibold)).opacity(0.6).padding(.top, 10)
+        Text(s).font(.system(size: Theme.fs * 13, weight: .semibold)).opacity(0.6).padding(.top, 10)
     }
     private func row(_ p: Project) -> some View {
         let current = deck.track.map { p.list.contains($0) } ?? false
@@ -457,8 +457,8 @@ struct AttachView: View {
                 HStack(spacing: 12) {
                     CDThumb(cover: p.cover, size: 46)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(p.name).font(.system(size: 16, weight: .semibold)).lineLimit(1)
-                        Text(sub).font(.system(size: 13)).opacity(0.55).lineLimit(1)
+                        Text(p.name).font(.system(size: Theme.fs * 16, weight: .semibold)).lineLimit(1)
+                        Text(sub).font(.system(size: Theme.fs * 13)).opacity(0.55).lineLimit(1)
                     }
                     Spacer(minLength: 0)
                 }
@@ -469,7 +469,7 @@ struct AttachView: View {
                 if current { deck.toggle() } else { deck.load(p.main, in: [p.main], autoplay: true) }
             } label: {
                 Image(systemName: current && deck.isPlaying ? "pause.fill" : "play.fill")
-                    .font(.system(size: 14, weight: .bold)).frame(width: 38, height: 38)
+                    .font(.system(size: Theme.fs * 14, weight: .bold)).frame(width: 38, height: 38)
                     .background(.white.opacity(0.1), in: Circle())
             }
             .buttonStyle(Snap())

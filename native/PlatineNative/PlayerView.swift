@@ -84,12 +84,12 @@ struct PlayerView: View {
                     bottomRow.padding(.top, 8)
                 }
                 .padding(.horizontal, 18)
-                .padding(.bottom, 6)
+                .padding(.bottom, Mac.on ? 22 : 6)
             }
             if let t = deck.toast {
                 VStack {
                     Spacer()
-                    Text(t).font(.system(size: 14, weight: .medium)).multilineTextAlignment(.center)
+                    Text(t).font(.system(size: Theme.fs * 14, weight: .medium)).multilineTextAlignment(.center)
                         .padding(.horizontal, 16).padding(.vertical, 10)
                         .background(.black.opacity(0.72), in: Capsule())
                         .padding(.bottom, 150).padding(.horizontal, 24)
@@ -100,7 +100,6 @@ struct PlayerView: View {
         .animation(.easeOut(duration: 0.2), value: deck.toast)
         .foregroundStyle(.white)
         .onGeometryChange(for: CGSize.self) { $0.size } action: { screenW = $0.width; screenH = $0.height }
-        .background { if Mac.on { MacKeys(deck: deck) } }
         .mask { RoundedRectangle(cornerRadius: min(34, max(0, dragDown) / 4)).ignoresSafeArea() }
         .scaleEffect(1 - min(max(0, dragDown), 400) / 4000)
         .offset(y: max(0, dragDown))
@@ -162,7 +161,17 @@ struct PlayerView: View {
     }
     private var topBarRow: some View {
         HStack(spacing: 10) {
-            Button(action: close) { roundIcon(Mac.on ? "sidebar.right" : "chevron.down") }
+            if Mac.on {
+                // Mac : rabattre le lecteur sur le côté (le mini-lecteur le rouvre)
+                Button(action: close) {
+                    HStack(spacing: 6) { Image(systemName: "chevron.right.2"); Text("Rabattre") }
+                        .font(.system(size: Theme.fs * 14, weight: .semibold)).padding(.horizontal, 14).frame(height: 40)
+                        .glass(Capsule())
+                }
+                .help("Rabattre le lecteur")
+            } else {
+                Button(action: close) { roundIcon("chevron.down") }
+            }
             Spacer()
             if let u = deck.track?.url {
                 Menu {
@@ -178,14 +187,14 @@ struct PlayerView: View {
                     Button { joinItem = JoinItem(track: t, whole: true) } label: { Label("Ajouter le projet à un autre projet…", systemImage: "arrow.triangle.merge") }
                 }
             } label: {
-                Text("Modifier").font(.system(size: 15, weight: .semibold))
+                Text("Modifier").font(.system(size: Theme.fs * 15, weight: .semibold))
                     .padding(.horizontal, 16).frame(height: 40)
                     .glass(Capsule(), fallback: 0.14)
             }
         }
     }
     private func roundIcon(_ n: String) -> some View {
-        Image(systemName: n).font(.system(size: 17, weight: .semibold))
+        Image(systemName: n).font(.system(size: Theme.fs * 17, weight: .semibold))
             .frame(width: 42, height: 42).glass(Circle(), fallback: 0.14)
     }
 
@@ -195,7 +204,7 @@ struct PlayerView: View {
                 .frame(height: 34)
             HStack(spacing: 6) {
                 Button { editingArtists = true } label: {
-                    Text(lib.artistLine(deck.track)).font(.system(size: 14, weight: .medium)).foregroundStyle(a.sub).lineLimit(1)
+                    Text(lib.artistLine(deck.track)).font(.system(size: Theme.fs * 14, weight: .medium)).foregroundStyle(a.sub).lineLimit(1)
                 }
                 .disabled(deck.track == nil)
                 .accessibilityHint("Choisir les artistes")
@@ -218,7 +227,7 @@ struct PlayerView: View {
                                 lib.setMain(t)
                                 deck.say("« \(p.label(t)) » se lance par défaut")
                             } label: {
-                                Image(systemName: fav ? "star.fill" : "star").font(.system(size: 15, weight: .semibold))
+                                Image(systemName: fav ? "star.fill" : "star").font(.system(size: Theme.fs * 15, weight: .semibold))
                                     .frame(width: 32, height: 30)
                                     .foregroundStyle(fav ? Theme.main : .white.opacity(0.75))
                                     .background(.white.opacity(fav ? 0 : 0.08), in: Capsule())
@@ -259,7 +268,7 @@ struct PlayerView: View {
                     .onAppear { if let id = deck.track?.id { sp.scrollTo(id, anchor: .center) } }
                 }
             }
-            if let e = deck.error { Text(e).font(.system(size: 13)).foregroundStyle(.orange) }
+            if let e = deck.error { Text(e).font(.system(size: Theme.fs * 13)).foregroundStyle(.orange) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -419,8 +428,8 @@ struct PlayerView: View {
                     }
                     .onEnded { _ in pinchBase = nil; deck.kickUI(0.8) })
                 HStack(spacing: 14) {
-                    Button { zoom.by(2, max: maxWindow); deck.kickUI(0.8) } label: { Text("−").font(.system(size: 18, weight: .semibold)) }
-                    Button { zoom.by(0.5, max: maxWindow); deck.kickUI(0.8) } label: { Text("+").font(.system(size: 18, weight: .semibold)) }
+                    Button { zoom.by(2, max: maxWindow); deck.kickUI(0.8) } label: { Text("−").font(.system(size: Theme.fs * 18, weight: .semibold)) }
+                    Button { zoom.by(0.5, max: maxWindow); deck.kickUI(0.8) } label: { Text("+").font(.system(size: Theme.fs * 18, weight: .semibold)) }
                 }
                 .foregroundStyle(.white.opacity(0.55)).offset(y: -26)
             }
@@ -535,7 +544,7 @@ struct PlayerView: View {
         HStack(spacing: 8) {
             abButton("A", on: deck.loopRange != nil) { deck.mark("a", at: viewDrag?.cur) }
             Button { deck.downbeatButton() } label: {
-                Text(deck.dbCand != nil ? "OK" : "Downbeat").font(.system(size: 14, weight: .semibold))
+                Text(deck.dbCand != nil ? "OK" : "Downbeat").font(.system(size: Theme.fs * 14, weight: .semibold))
                     .padding(.horizontal, 14).frame(height: 40)
                     .foregroundStyle(deck.dbCand != nil ? Theme.bg : .white)
                     .glass(Capsule(), tint: deck.dbCand != nil ? Theme.main : nil, fallback: 0.14)
@@ -547,7 +556,7 @@ struct PlayerView: View {
                     Text("/").opacity(0.4)
                     Text(fmtTime(deck.duration)).opacity(0.75)
                 }
-                .font(.system(size: 15).monospacedDigit())
+                .font(.system(size: Theme.fs * 15).monospacedDigit())
             }
             Spacer()
             abButton("B", on: deck.loopRange != nil) { deck.mark("b", at: viewDrag?.cur) }
@@ -555,7 +564,7 @@ struct PlayerView: View {
     }
     private func abButton(_ s: String, on: Bool, _ act: @escaping () -> Void) -> some View {
         Button(action: act) {
-            Text(s).font(.system(size: 16, weight: .bold))
+            Text(s).font(.system(size: Theme.fs * 16, weight: .bold))
                 .frame(width: 42, height: 42)
                 .foregroundStyle(on ? .white : Theme.accent)
                 .glass(Circle(), tint: on ? Theme.accent : nil, fallback: 0.06)
@@ -567,17 +576,17 @@ struct PlayerView: View {
     private func transport(_ a: Ambiance) -> some View {
         HStack {        // pas de GlassGroup : le bouton play change à chaque toucher
             Button { deck.s.reverse.toggle() } label: {
-                Image(systemName: "backward.fill").font(.system(size: 17, weight: .bold))
+                Image(systemName: "backward.fill").font(.system(size: Theme.fs * 17, weight: .bold))
                     .frame(width: 46, height: 46)
                     .foregroundStyle(deck.s.reverse ? .white : .white.opacity(0.8))
                     .glass(Circle(), tint: deck.s.reverse ? Theme.rev : nil)
             }
             Spacer()
-            Button { deck.prev() } label: { Image(systemName: "backward.end.fill").font(.system(size: 28)) }
+            Button { deck.prev() } label: { Image(systemName: "backward.end.fill").font(.system(size: Theme.fs * 28)) }
             Spacer()
             Button { deck.toggle() } label: {
                 Image(systemName: deck.isPlaying ? "pause.fill" : "play.fill")
-                    .font(.system(size: 30, weight: .bold))
+                    .font(.system(size: Theme.fs * 30, weight: .bold))
                     .foregroundStyle(a.playFg)
                     .frame(width: 80, height: 80)
                     .background(a.play, in: Circle())
@@ -587,10 +596,10 @@ struct PlayerView: View {
             }
             .buttonStyle(Snap())
             Spacer()
-            Button { deck.next() } label: { Image(systemName: "forward.end.fill").font(.system(size: 28)) }
+            Button { deck.next() } label: { Image(systemName: "forward.end.fill").font(.system(size: Theme.fs * 28)) }
             Spacer()
             Button { deck.toggleLoop() } label: {
-                Image(systemName: "repeat").font(.system(size: 17, weight: .bold))
+                Image(systemName: "repeat").font(.system(size: Theme.fs * 17, weight: .bold))
                     .frame(width: 46, height: 46)
                     .foregroundStyle(deck.loopRange != nil ? .white : .white.opacity(0.8))
                     .glass(Circle(), tint: deck.loopRange != nil ? Theme.accent : nil)
@@ -602,7 +611,7 @@ struct PlayerView: View {
     private var bottomRow: some View {
         GlassGroup(spacing: 10) { HStack(spacing: 10) {
             Button { addingToPlaylist = true } label: {
-                Image(systemName: "text.badge.plus").font(.system(size: 17, weight: .semibold))
+                Image(systemName: "text.badge.plus").font(.system(size: Theme.fs * 17, weight: .semibold))
                     .frame(width: 44, height: 44).foregroundStyle(.white.opacity(0.8))
                     .glass(Circle(), fallback: 0.1)
             }
@@ -611,7 +620,7 @@ struct PlayerView: View {
             Spacer()
             SpeedPad(deck: deck) { editPage = .speed }
             Button { editPage = .volume } label: {
-                Image(systemName: deck.s.gainDb == nil ? "speaker.wave.2.fill" : "speaker.wave.3.fill").font(.system(size: 16, weight: .semibold))
+                Image(systemName: deck.s.gainDb == nil ? "speaker.wave.2.fill" : "speaker.wave.3.fill").font(.system(size: Theme.fs * 16, weight: .semibold))
                     .frame(width: 44, height: 44).foregroundStyle(.white.opacity(0.8))
                     .glass(Circle(), fallback: 0.1)
             }
@@ -678,7 +687,7 @@ struct MuteButton: View {
                 }
             }
             Image(systemName: "speaker.slash.fill")     // logo mute, toujours le même : la couleur dit l'état
-                .font(.system(size: 16, weight: .semibold))
+                .font(.system(size: Theme.fs * 16, weight: .semibold))
                 .foregroundStyle(held ? Theme.bg : deck.mute == .off ? .white.opacity(0.8) : Theme.accent)
         }
         .frame(width: 44, height: 44)
@@ -773,9 +782,9 @@ struct SpeedPad: View {
                 .accessibilityLabel("Un demi-ton plus bas")
             Button(action: open) {
                 VStack(spacing: 0) {
-                    Text("SPEED").font(.system(size: 9, weight: .heavy)).kerning(1).opacity(0.55)
+                    Text("SPEED").font(.system(size: Theme.fs * 9, weight: .heavy)).kerning(1).opacity(0.55)
                     Text(changed ? (st != 0 && abs(pow(2, Double(st) / 12) - r) < 0.001 ? (st > 0 ? "+\(st) st" : "\(st) st") : fmtPct(r)) : "100 %")
-                        .font(.system(size: 14, weight: .bold).monospacedDigit())
+                        .font(.system(size: Theme.fs * 14, weight: .bold).monospacedDigit())
                         .foregroundStyle(changed ? Theme.main : .white)
                 }
                 .frame(minWidth: 52)
@@ -784,7 +793,7 @@ struct SpeedPad: View {
             Button { deck.semitone(1) } label: { Image(systemName: "plus").frame(width: 38, height: 44) }
                 .accessibilityLabel("Un demi-ton plus haut")
         }
-        .font(.system(size: 15, weight: .bold))
+        .font(.system(size: Theme.fs * 15, weight: .bold))
         .foregroundStyle(.white.opacity(0.85))
         .padding(.horizontal, 2)
         .glass(Capsule(), fallback: 0.1)
@@ -803,10 +812,10 @@ struct EditSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(page.title).font(.system(size: 20, weight: .bold))
+                Text(page.title).font(.system(size: Theme.fs * 20, weight: .bold))
                 Spacer()
                 Button { dismiss() } label: {
-                    Text("OK").font(.system(size: 16, weight: .bold)).padding(.horizontal, 18).frame(height: 40)
+                    Text("OK").font(.system(size: Theme.fs * 16, weight: .bold)).padding(.horizontal, 18).frame(height: 40)
                         .foregroundStyle(accentFg).background(accent, in: Capsule())
                 }
             }
@@ -831,31 +840,31 @@ struct EditSheet: View {
             Picker("", selection: $deck.s.tempo) { Text("Varispeed").tag(false); Text("Tempo").tag(true) }
                 .pickerStyle(.segmented)
             Text(deck.s.tempo ? "La vitesse change, la tonalité reste la même." : "Vitesse et tonalité bougent ensemble, comme sur une platine.")
-                .font(.system(size: 14)).opacity(0.7)
+                .font(.system(size: Theme.fs * 14)).opacity(0.7)
             card {
                 HStack {
                     Text("Vitesse").opacity(0.8)
                     Spacer()
-                    Text(fmtPct(deck.s.rate)).font(.system(size: 22, weight: .bold).monospacedDigit())
+                    Text(fmtPct(deck.s.rate)).font(.system(size: Theme.fs * 22, weight: .bold).monospacedDigit())
                     pill("Réinitialiser") { deck.setRate(1); deck.say("Vitesse remise à 100 %") }
                 }
                 Slider(value: Binding(get: { deck.s.rate * 100 }, set: { v in deck.setRate((abs(v - 100) < 1.2 ? 100 : v) / 100) }), in: 50...150, step: 0.1)
                     .tint(accent)
-                if let b = deck.bpm { Text("≈ \(Int((b * deck.s.rate).rounded())) BPM").font(.system(size: 13)).opacity(0.6) }
+                if let b = deck.bpm { Text("≈ \(Int((b * deck.s.rate).rounded())) BPM").font(.system(size: Theme.fs * 13)).opacity(0.6) }
             }
             row("Tonalité") {
                 pill("−1 st") { deck.semitone(-1) }
-                Text("\(Int((12 * log2(deck.s.rate)).rounded())) st").font(.system(size: 16, weight: .bold).monospacedDigit()).frame(minWidth: 44)
+                Text("\(Int((12 * log2(deck.s.rate)).rounded())) st").font(.system(size: Theme.fs * 16, weight: .bold).monospacedDigit()).frame(minWidth: 44)
                 pill("+1 st") { deck.semitone(1) }
             }
             Toggle("Reverse", isOn: $deck.s.reverse).tint(Theme.rev)
                 .padding(.horizontal, 4)
             Button { deck.saveSpeed() } label: {
                 Text(deck.speedSaved ? "Enregistré pour cette version ✓" : "Enregistrer pour cette version")
-                    .font(.system(size: 15, weight: .semibold)).frame(maxWidth: .infinity).frame(height: 46)
+                    .font(.system(size: Theme.fs * 15, weight: .semibold)).frame(maxWidth: .infinity).frame(height: 46)
                     .background(.white.opacity(deck.speedSaved ? 0.06 : 0.12), in: RoundedRectangle(cornerRadius: 14))
             }
-            Text("Sans enregistrement, chaque lancement repart à 100 %, à l'endroit.").font(.system(size: 13)).opacity(0.55)
+            Text("Sans enregistrement, chaque lancement repart à 100 %, à l'endroit.").font(.system(size: Theme.fs * 13)).opacity(0.55)
         }
     }
 
@@ -866,7 +875,7 @@ struct EditSheet: View {
                 HStack {
                     Text("Gain").opacity(0.8)
                     Spacer()
-                    Text("\(fmtDb(deck.gainDb)) dB").font(.system(size: 22, weight: .bold).monospacedDigit())
+                    Text("\(fmtDb(deck.gainDb)) dB").font(.system(size: Theme.fs * 22, weight: .bold).monospacedDigit())
                     pill("Réinitialiser") { deck.resetGain() }
                 }
                 Slider(value: Binding(get: { deck.gainDb }, set: { deck.setGainDb($0) }), in: -24...12, step: 0.5).tint(accent)
@@ -874,14 +883,14 @@ struct EditSheet: View {
             HStack(spacing: 8) {
                 ForEach([0.0, 3, 6, 9], id: \.self) { g in pill(g == 0 ? "0 dB" : "+\(Int(g))") { deck.setGainDb(g) } }
                 Button { deck.normalize() } label: {
-                    Text("Normaliser").font(.system(size: 14, weight: .bold)).padding(.horizontal, 12).frame(height: 34)
+                    Text("Normaliser").font(.system(size: Theme.fs * 14, weight: .bold)).padding(.horizontal, 12).frame(height: 34)
                         .foregroundStyle(accentFg).background(accent, in: Capsule())
                 }
             }
             Text(deck.s.gainDb == nil
                  ? (Prefs.shared.autoNorm ? "Normalisation auto : crête à −0,3 dB (Paramètres)." : "Volume d'origine.")
                  : "Réglage manuel, prioritaire sur la normalisation.")
-                .font(.system(size: 13)).opacity(0.6)
+                .font(.system(size: Theme.fs * 13)).opacity(0.6)
         }
     }
 
@@ -895,16 +904,16 @@ struct EditSheet: View {
                     pill("−") { deck.setBpm((deck.bpm ?? 121) - 1) }
                     TextField("–", text: $bpmText)
                         .keyboardType(.decimalPad).multilineTextAlignment(.center)
-                        .font(.system(size: 18, weight: .bold)).frame(width: 70)
+                        .font(.system(size: Theme.fs * 18, weight: .bold)).frame(width: 70)
                         .onSubmit { commitBpm() }
                         .onChange(of: bpmText) { _, v in if v.count >= 2, let b = Double(v.replacingOccurrences(of: ",", with: ".")), b >= 40, b <= 250, b != deck.bpm { deck.setBpm(b) } }
                     pill("+") { deck.setBpm((deck.bpm ?? 119) + 1) }
-                    Button("Tap") { tap() }.font(.system(size: 14, weight: .bold))
+                    Button("Tap") { tap() }.font(.system(size: Theme.fs * 14, weight: .bold))
                         .padding(.horizontal, 14).frame(height: 34).background(.white.opacity(0.14), in: Capsule())
                 }
                 HStack(spacing: 8) {
                     Button { deck.detectTempoNow() } label: {
-                        Text("Détecter le tempo").font(.system(size: 14, weight: .bold)).padding(.horizontal, 12).frame(height: 34)
+                        Text("Détecter le tempo").font(.system(size: Theme.fs * 14, weight: .bold)).padding(.horizontal, 12).frame(height: 34)
                             .foregroundStyle(accentFg).background(accent, in: Capsule())
                     }
                     pill("÷2") { if let b = deck.bpm { deck.setBpm(b / 2, enableLoop: false) } }
@@ -913,28 +922,28 @@ struct EditSheet: View {
             }
             Toggle("Loop", isOn: Binding(get: { deck.loopRange != nil }, set: { deck.setLoopOn($0) })).tint(accent)
                 .padding(.horizontal, 4)
-            Text(loopHint).font(.system(size: 13)).opacity(0.65)
+            Text(loopHint).font(.system(size: Theme.fs * 13)).opacity(0.65)
             Button { deck.testJoin() } label: {
-                Text("▶ Tester la jonction (3 s avant la fin)").font(.system(size: 15, weight: .semibold))
+                Text("▶ Tester la jonction (3 s avant la fin)").font(.system(size: Theme.fs * 15, weight: .semibold))
                     .frame(maxWidth: .infinity).frame(height: 44)
                     .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
             }
             if deck.loopInfo != nil {
                 row("Mesures") {
                     pill("−1") { deck.setBars(-1) }
-                    Text(deck.loopInfo.map { "\($0.bars)" } ?? "–").font(.system(size: 16, weight: .bold).monospacedDigit()).frame(minWidth: 36)
+                    Text(deck.loopInfo.map { "\($0.bars)" } ?? "–").font(.system(size: Theme.fs * 16, weight: .bold).monospacedDigit()).frame(minWidth: 36)
                     pill("+1") { deck.setBars(1) }
                 }
                 card {
                     HStack {
                         Text("Downbeat").opacity(0.8)
                         Spacer()
-                        Text(String(format: "%.3f s", deck.s.downbeat).replacingOccurrences(of: ".", with: ",")).font(.system(size: 17, weight: .semibold).monospacedDigit())
+                        Text(String(format: "%.3f s", deck.s.downbeat).replacingOccurrences(of: ".", with: ",")).font(.system(size: Theme.fs * 17, weight: .semibold).monospacedDigit())
                         pill("Auto") { deck.downAuto() }
                     }
                     HStack(spacing: 8) {
                         Button { deck.downHere() } label: {
-                            Text("Poser ici").font(.system(size: 14, weight: .bold)).padding(.horizontal, 12).frame(height: 34)
+                            Text("Poser ici").font(.system(size: Theme.fs * 14, weight: .bold)).padding(.horizontal, 12).frame(height: 34)
                                 .foregroundStyle(accentFg).background(accent, in: Capsule())
                         }
                         pill("−10 ms") { deck.nudgeDown(-0.01) }
@@ -975,7 +984,7 @@ struct EditSheet: View {
 
     private func pill(_ s: String, _ act: @escaping () -> Void) -> some View {
         Button(action: act) {
-            Text(s).font(.system(size: 14, weight: .semibold)).padding(.horizontal, 12).frame(height: 34)
+            Text(s).font(.system(size: Theme.fs * 14, weight: .semibold)).padding(.horizontal, 12).frame(height: 34)
                 .background(.white.opacity(0.12), in: Capsule())
         }
     }
@@ -1013,23 +1022,23 @@ struct DiscSettingsView: View {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
                     Button("Défaut") { prefs.disc = DiscConfig() }
-                        .font(.system(size: 15, weight: .semibold)).padding(.horizontal, 14).frame(height: 38).background(.white.opacity(0.12), in: Capsule())
+                        .font(.system(size: Theme.fs * 15, weight: .semibold)).padding(.horizontal, 14).frame(height: 38).background(.white.opacity(0.12), in: Capsule())
                     Spacer()
-                    Text("Platine").font(.system(size: 17, weight: .bold))
+                    Text("Platine").font(.system(size: Theme.fs * 17, weight: .bold))
                     Spacer()
                     Button("OK") { dismiss() }
-                        .font(.system(size: 15, weight: .bold)).padding(.horizontal, 18).frame(height: 38).foregroundStyle(Theme.bg).background(Theme.main, in: Capsule())
+                        .font(.system(size: Theme.fs * 15, weight: .bold)).padding(.horizontal, 18).frame(height: 38).foregroundStyle(Theme.bg).background(Theme.main, in: Capsule())
                 }
                 ForEach(items.indices, id: \.self) { i in
                     let it = items[i]
                     let v = prefs.disc[keyPath: it.k]
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
-                            Text(it.name).font(.system(size: 15, weight: .semibold))
+                            Text(it.name).font(.system(size: Theme.fs * 15, weight: .semibold))
                             Spacer()
-                            Text(val(it, v) + (v == DiscConfig()[keyPath: it.k] ? " · défaut" : "")).font(.system(size: 14, weight: .bold).monospacedDigit())
+                            Text(val(it, v) + (v == DiscConfig()[keyPath: it.k] ? " · défaut" : "")).font(.system(size: Theme.fs * 14, weight: .bold).monospacedDigit())
                         }
-                        Text(it.hint).font(.system(size: 12)).opacity(0.6)
+                        Text(it.hint).font(.system(size: Theme.fs * 12)).opacity(0.6)
                         Slider(value: Binding(get: { prefs.disc[keyPath: it.k] }, set: { prefs.disc[keyPath: it.k] = $0 }), in: it.lo...it.hi, step: it.step).tint(Theme.main)
                     }
                     .padding(14).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
@@ -1037,8 +1046,8 @@ struct DiscSettingsView: View {
                 Button("Copier mes réglages") {
                     UIPasteboard.general.string = "Réglages platine : " + items.map { "\($0.name) \(val($0, prefs.disc[keyPath: $0.k]))" }.joined(separator: " · ")
                 }
-                .font(.system(size: 14, weight: .semibold)).padding(.horizontal, 14).frame(height: 36).background(.white.opacity(0.12), in: Capsule())
-                Text("Les réglages s'appliquent tout de suite : fais tourner le disque au-dessus pour tester.").font(.system(size: 12)).opacity(0.6)
+                .font(.system(size: Theme.fs * 14, weight: .semibold)).padding(.horizontal, 14).frame(height: 36).background(.white.opacity(0.12), in: Capsule())
+                Text("Les réglages s'appliquent tout de suite : fais tourner le disque au-dessus pour tester.").font(.system(size: Theme.fs * 12)).opacity(0.6)
             }
             .padding(20)
         }
@@ -1095,9 +1104,9 @@ struct MarkSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline) {
-                Text(edit.old == nil ? "Nouveau marqueur" : "Marqueur").font(.system(size: 20, weight: .bold))
+                Text(edit.old == nil ? "Nouveau marqueur" : "Marqueur").font(.system(size: Theme.fs * 20, weight: .bold))
                 Spacer()
-                Text(place).font(.system(size: 14).monospacedDigit()).foregroundStyle(.white.opacity(0.5))
+                Text(place).font(.system(size: Theme.fs * 14).monospacedDigit()).foregroundStyle(.white.opacity(0.5))
             }
             HStack(spacing: 8) {
                 TextField("Nom : couplet, refrain, piano…", text: $name)
@@ -1105,7 +1114,7 @@ struct MarkSheet: View {
                     .padding(.horizontal, 14).frame(height: 44)
                     .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
                 Button(action: save) {
-                    Text("OK").font(.system(size: 15, weight: .bold)).foregroundStyle(.black)
+                    Text("OK").font(.system(size: Theme.fs * 15, weight: .bold)).foregroundStyle(.black)
                         .padding(.horizontal, 16).frame(height: 44).background(Theme.main, in: RoundedRectangle(cornerRadius: 14))
                 }
                 .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -1115,7 +1124,7 @@ struct MarkSheet: View {
                 ForEach(Mark.suggestions, id: \.self) { n in
                     let on = edit.old?.name == n
                     Button { name = n; save() } label: {
-                        Text(n).font(.system(size: 15, weight: .semibold))
+                        Text(n).font(.system(size: Theme.fs * 15, weight: .semibold))
                             .padding(.horizontal, 14).frame(height: 36)
                             .foregroundStyle(on ? .black : .white)
                             .background(on ? Theme.main : .white.opacity(0.1), in: Capsule())
@@ -1125,7 +1134,7 @@ struct MarkSheet: View {
             }
             if let old = edit.old {
                 Button(role: .destructive) { deck.removeMark(old); dismiss() } label: {
-                    Label("Supprimer le marqueur", systemImage: "trash").font(.system(size: 15, weight: .semibold))
+                    Label("Supprimer le marqueur", systemImage: "trash").font(.system(size: Theme.fs * 15, weight: .semibold))
                         .frame(maxWidth: .infinity).frame(height: 44)
                         .background(Color.red.opacity(0.14), in: RoundedRectangle(cornerRadius: 14))
                 }

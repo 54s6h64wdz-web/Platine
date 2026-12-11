@@ -15,7 +15,9 @@ enum Theme {
     static let muted = Color(red: 0.55, green: 0.55, blue: 0.57)          // #8c8c92
 
     /// Titre « Platine » : large et gras, dans l'esprit de la police Unbounded du prototype
-    static func display(_ size: CGFloat) -> Font { .system(size: size, weight: .heavy).width(.expanded) }
+    /// Taille des caractères (Paramètres) : multiplie toutes les tailles de texte de l'app
+    nonisolated(unsafe) static var fs: CGFloat = CGFloat(UserDefaults.standard.object(forKey: "p.textScale") as? Double ?? 1)
+    static func display(_ size: CGFloat) -> Font { .system(size: size * fs, weight: .heavy).width(.expanded) }
 }
 
 /// Date courte : « à l'instant », « 3 h », « 3 j », « 24 nov. »
@@ -90,7 +92,7 @@ struct RoundIcon: View {
     var name: String
     var accent = false
     var body: some View {
-        Image(systemName: name).font(.system(size: 18, weight: .semibold))
+        Image(systemName: name).font(.system(size: Theme.fs * 18, weight: .semibold))
             .frame(width: 46, height: 46)
             .foregroundStyle(accent ? Theme.bg : .white)
             // Liquid Glass (essai du 10 déc.) : verre clair, ou teinté citron pour le bouton principal
@@ -122,7 +124,7 @@ struct Chip: View {
     var text: String
     var on = false
     var body: some View {
-        Text(text).font(.system(size: 13, weight: .medium)).lineLimit(1)
+        Text(text).font(.system(size: Theme.fs * 13, weight: .medium)).lineLimit(1)
             .padding(.horizontal, 10).padding(.vertical, 5)
             .foregroundStyle(on ? Theme.bg : .white.opacity(0.85))
             .background(on ? Theme.main : Color.white.opacity(0.08), in: Capsule())

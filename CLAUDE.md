@@ -112,7 +112,7 @@ Pour lire le code de la V1 sans le dépôt : `curl` de https://54s6h64wdz-web.gi
 | `PlatineFile.swift` | Fichier `Platine.json` à la racine du dossier de sons, partagé entre l'iPhone et le Mac (voir session 4). |
 | `KeyPiano.swift` | Bulle de la tonalité au lecteur : `RootNote.of` (tonalité → root note FL Studio pour jouer sur les blanches, C5 = 60), `KeyChip` (popover iOS, en verre sur iOS 26), `KeyBubble` (piano d'une octave, root allumée en citron). |
 | `Artists.swift` | **Artistes** : `ArtistPicker` (pastilles des artistes choisis, recherche rapide parmi ceux déjà utilisés, « Ajouter « … » »), `ArtistsSheet` (toucher l'artiste au lecteur : ce son ou tout le projet), `VersionRename` (renommer une version), `Flow` (rangée de pastilles qui passe à la ligne). |
-| `Mac.swift` | **Version Mac (Mac Catalyst)** : `Mac.on` (vrai seulement sur le Mac), taille mini de la fenêtre (880 × 620), `MacKeys` (espace = lecture / pause, ← / → = version précédente / suivante). |
+| `Mac.swift` | **Version Mac (Mac Catalyst)** : `Mac.on` (vrai seulement sur le Mac), taille mini de la fenêtre (900 × 640), `MacKeys` (espace = lecture / pause, ← / → = version précédente / suivante), `MacPlayerCard` (lecteur en carte arrondie à droite, poignée à gauche pour la largeur 360–820 pt, double-clic = 440, clé `mac.playerW`), `Hosted` (le lecteur dans son propre `UIHostingController`). |
 | `Bench.swift` | Banc de mesure, seulement avec l'argument `-PlatineBench` : 5 scènes de 24 s (bibliothèque, lecteur en pause, lecture, mini-lecteur…), son coupé, résultats dans `Documents/bench-<nom>.json` de l'app. |
 
 Code de référence de la V1 dans `index.html` : `analyzeLoop`, `buildLoopBuffer`, `detectTempo`,
@@ -423,6 +423,15 @@ Images/s : 79–110 avant, 118–120 après. Mémoire dans la bibliothèque : 10
     mini-lecteur revient) ; pas de geste vers le bas ni de bord gauche au Mac. Dossier iCloud Drive › AUDIO pris tout seul si aucun
     n'est choisi (`Roots.init`). Le lecteur passe en disposition « paysage » si sa place est plus large que haute. Vérifié sur le Mac :
     bibliothèque, panneau, lecture, espace = pause. `Deck.swift` importe `CoreAudio` (nécessaire au Mac).
+    2e retour (11 déc.) : bande noire au-dessus du lecteur (le `.clipped()` coupait sous la barre de titre) → **carte arrondie**
+    posée au-dessus de l'app (marges 10 pt, ombre), **poignée** pour la largeur ; bouton « ›› Rabattre » en haut à gauche du lecteur ;
+    commandes du bas remontées (marge 22 pt au Mac). **Piège** : avec le lecteur dans la même vue que la bibliothèque, les `.sheet`
+    de la bibliothèque (Paramètres, Modifier…) ne s'ouvraient plus du tout (rien dans la console) ; réglé en mettant le lecteur
+    dans son propre `UIHostingController` (`Hosted`). Le plein écran du lecteur est coupé au Mac (`.constant(false)`).
+    **Taille des caractères** (Paramètres, Petite 90 % / Normale / Grande 115 % / Très grande 130 %, clé `p.textScale`, propre à
+    chaque appareil, pas dans Platine.json) : `Theme.fs` multiplie toutes les `.system(size:)` de l'interface (195 remplacées par
+    un script) et `Theme.display` ; pas le disque, la vidéo ni l'Atelier reflets. Redessin en fermant Paramètres (`.id`).
+    Vu au simulateur (130 % : onglets tronqués « Dossi… » sur iPhone) et au Mac (carte, poignée, Paramètres qui s'ouvrent).
   - **Fichier « Platine.json »** (11 déc., choix de Mounir : un seul fichier à la racine d'AUDIO) : `PlatineFile.swift`. Compte
     gratuit = pas de conteneur ni de clé-valeur iCloud, d'où un fichier visible. Contient les préférences partagées (liste `fixed` :
     infos modifiées, étoiles, playlists, liens et refus de familles, versions masquées, sorties, ordre, paramètres, Atelier reflets,

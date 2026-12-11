@@ -55,12 +55,12 @@ struct KeyBubble: View {
         VStack(alignment: .leading, spacing: 0) {
             piano
             HStack(alignment: .firstTextBaseline) {
-                Text("Root note FL Studio").font(.system(size: 13, weight: .semibold))
+                Text("Root note FL Studio").font(.system(size: Theme.fs * 13, weight: .semibold))
                 Spacer(minLength: 12)
-                Text(root.name).font(.system(size: 20, weight: .heavy))
+                Text(root.name).font(.system(size: Theme.fs * 20, weight: .heavy))
             }
             .padding(.top, 10)
-            Text(sub).font(.system(size: 12)).opacity(0.85).padding(.top, 2)
+            Text(sub).font(.system(size: Theme.fs * 12)).opacity(0.85).padding(.top, 2)
         }
         .foregroundStyle(.white)
         .shadow(color: .black.opacity(0.3), radius: 1, y: 1)
@@ -85,7 +85,7 @@ struct KeyBubble: View {
                         .fill(lit ? Theme.main : Color.white.opacity(0.82))
                         .shadow(color: lit ? Theme.main.opacity(0.9) : .clear, radius: 9)
                         .overlay(alignment: .bottom) {
-                            if lit { Text(label).font(.system(size: 12, weight: .heavy)).foregroundStyle(Theme.bg).padding(.bottom, 6) }
+                            if lit { Text(label).font(.system(size: Theme.fs * 12, weight: .heavy)).foregroundStyle(Theme.bg).padding(.bottom, 6) }
                         }
                         .frame(width: ww - 2, height: h)
                 }
@@ -96,7 +96,7 @@ struct KeyBubble: View {
                     .fill(lit ? Theme.main : Color(white: 0.07).opacity(0.88))
                     .shadow(color: lit ? Theme.main.opacity(0.9) : .clear, radius: 9)
                     .overlay(alignment: .bottom) {
-                        if lit { Text(label).font(.system(size: 9, weight: .heavy)).foregroundStyle(Theme.bg).padding(.bottom, 4) }
+                        if lit { Text(label).font(.system(size: Theme.fs * 9, weight: .heavy)).foregroundStyle(Theme.bg).padding(.bottom, 4) }
                     }
                     .frame(width: 18, height: 44)
                     .offset(x: CGFloat(b.after) * ww - 10)
