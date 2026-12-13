@@ -164,6 +164,9 @@ Images/s : 79–110 avant, 118–120 après. Mémoire dans la bibliothèque : 10
   sinon elle « vibre ».
 - Fil audio : pas d'allocation ni de libération ; les tampons appartiennent à `PCM`
   (gardés 2 s après une bascule).
+- Queue de la loop (`DeckCore.tailOn`) : recollée au début de la loop seulement après un vrai retour B → A
+  (pas au lancement, ni après un seek, ni en arrivant de l'avant de A ; 13 déc., demande de Mounir). La vidéo la garde au départ
+  (elle reboucle sans fin).
 - Nouveaux champs de réglages : toujours optionnels (`Codable` lit les anciens réglages sans erreur).
 - Un geste attaché à une vue qu'on déplace avec `.offset` : mesurer en `coordinateSpace: .global`,
   sinon la translation est faussée par le déplacement lui-même.
@@ -420,6 +423,7 @@ Images/s : 79–110 avant, 118–120 après. Mémoire dans la bibliothèque : 10
     à ne pas écraser). Signée avec le certificat de développement, sans profil intégré : durée de vie à voir (7 jours ?).
     **Après chaque série de changements testée au Mac** : quitter « Platine N », puis
     `ditto <DerivedData>/Build/Products/Debug-maccatalyst/PlatineNative.app "/Applications/Platine N.app"` (après `rm -rf` de l'ancienne copie).
+    Depuis le 13 déc., `xcodebuild … -destination 'platform=macOS,variant=Mac Catalyst' -allowProvisioningUpdates build` signe bien.
     Lancer : Xcode → destination « My Mac (Mac Catalyst) » → ▶ (outils MCP xcode : `XcodeSwitchRunDestination` puis `RunProject`),
     puis remettre « iMounir Air ». Compiler sans signer pour vérifier : `-destination 'platform=macOS,variant=Mac Catalyst'
     CODE_SIGNING_ALLOWED=NO`. Sur le Mac : **bibliothèque à gauche, lecteur en panneau de 440 pt à droite** (comme l'app Mac de la V1,

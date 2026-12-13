@@ -31,6 +31,7 @@ final class DeckCore {
     var speed: Double = 1
     private(set) var loopA: Double = -1, loopB: Double = -1
     private var tailF = 0            // queue recollée au début de la boucle (échantillons, 0 = coupée)
+    private var tailOn = false       // la queue ne s'entend qu'après un vrai retour de B vers A (pas au lancement)
     var cfg = DiscConfig()
     var gain: Float = 1
     var reachedEnd = false
@@ -149,9 +150,11 @@ final class DeckCore {
                 mode = .spin
             case .seek(let s):
                 pos = max(0, min(Double(frames - 2), s * sr)); hostPos = pos
+                tailOn = false
                 if mode != .play { mode = .play }
                 reachedEnd = false
             case .loop(let l):
+                if l.a != loopA { tailOn = false }
                 loopA = l.a; loopB = l.b; tailF = l.tail
             case .mute(let m, let u):
                 muteMode = m; muteTarget = u
@@ -254,8 +257,8 @@ final class DeckCore {
             // boucle : on ne saute que si on la traverse (placé après la boucle, le son continue)
             var wrapped = false
             if hasLoop && mode != .follow {
-                if v > 0, prev < lb, pos >= lb { pos -= (lb - la); wrapped = true }
-                else if v < 0, prev >= la, pos < la { pos += (lb - la); wrapped = true }
+                if v > 0, prev < lb, pos >= lb { pos -= (lb - la); wrapped = true; tailOn = true }
+                else if v < 0, prev >= la, pos < la { pos += (lb - la); wrapped = true; tailOn = false }
             }
             // mute jusqu'à la mesure suivante (ou retour au début de la boucle)
             if muteMode == 1 && (wrapped || (v >= 0 ? pos >= muteTarget : pos <= muteTarget)) { muteMode = 0 }
@@ -273,7 +276,8 @@ final class DeckCore {
                 let j = pos - la
                 if tail > 0 {
                     // queue de reverb recollée au début de la boucle, en fondu
-                    if j >= 0 && j < Double(tail) {
+                    if !(j >= 0 && j < Double(tail)) { tailOn = false }
+                    else if tailOn {
                         let q = pos - la + lb, qi = Int(q)
                         if qi + 1 < frames {
                             let g = Float(0.5 + 0.5 * cos(Double.pi * j / Double(tail)))
