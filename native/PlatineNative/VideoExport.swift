@@ -23,6 +23,8 @@ struct VideoJob {
     var title: String
     var artist: String
     var showTitle = false
+    /// fréquence du son donné à VideoFrames quand ce n'est pas celle du fichier (son enregistré à la sortie)
+    var rate: Double? = nil
 
     /// Prépare l'export depuis la platine : depuis le début de la loop (s'il y en a une et qu'on l'a choisie), sinon depuis le début du son
     @MainActor static func from(_ deck: Deck, seconds: Double, whole: Bool, fromLoop: Bool = true, amb: Ambiance, print: UIImage, title: String, artist: String) -> VideoJob? {
@@ -128,10 +130,15 @@ struct VideoJob {
     private let turns: Double                               // tours entiers du disque sur toute la vidéo
     private let duration: Double
     let ctx = CIContext(options: [.cacheIntermediates: false])
+    /// Vidéo miroir : la caméra selfie se reflète sur le disque argent (sans autocollant) ; t (s) → image, angle (radians)
+    struct Mirror { var cam: (Double) -> CIImage?; var angle: (Double) -> Double }
+    var mirror: Mirror?
+    private lazy var plain: CIImage = { DiscArt.plainBase(disc / 3).cgImage.map { CIImage(cgImage: $0) } ?? .empty() }()
 
     init(job: VideoJob, audio: (L: [Float], R: [Float])) {
         self.job = job
-        duration = Double(audio.L.count) / job.pcm.sr
+        let sr = job.rate ?? job.pcm.sr
+        duration = Double(audio.L.count) / sr
         turns = max(1, (duration / 6).rounded())               // environ un tour toutes les 6 s
         discY = CGFloat(Self.H) * 0.55
         let d = disc / 3                                       // DiscArt travaille en points (×3)
@@ -157,7 +164,7 @@ struct VideoJob {
         var mono = [Float](repeating: 0, count: n)
         for i in 0..<n { mono[i] = 0.5 * (audio.L[i] + audio.R[i]) }
         // forme d'onde : une barre toutes les ~55 ms, sur une grille qui tombe juste sur la fin (la vidéo reboucle sans saut)
-        let bars = max(1, Int((Double(n) / (0.055 * job.pcm.sr)).rounded()))
+        let bars = max(1, Int((Double(n) / (0.055 * sr)).rounded()))
         barDur = duration / Double(bars)
         var pk = [Float](repeating: 0, count: bars), pmax: Float = 0.0001
         for b in 0..<bars {
@@ -169,7 +176,6 @@ struct VideoJob {
         let floor = pk.sorted()[pk.count / 10]                  // le 10e centile devient le bas : les attaques ressortent
         peaks = pk.map { pow(max(0, ($0 - floor) / max(0.0001, pmax - floor)), 1.4) }
         // basses (filtre passe-bas ~120 Hz) et niveau global, une valeur par image
-        let sr = job.pcm.sr
         let lp = Float(1 - exp(-2 * Double.pi * 120 / sr))
         var low: Float = 0
         var bass = [Float](repeating: 0, count: n)
@@ -239,8 +245,24 @@ struct VideoJob {
         }
         let angle = -2 * Double.pi * turns * t / max(0.001, duration)     // sens des aiguilles d'une montre
         img = centered(shadow, disc + 2 * DiscArt.shadowPad * 3).composited(over: img)
-        img = centered(base, disc).composited(over: img)
-        img = centered(print, disc, rot: angle).composited(over: img)
+        if let m = mirror {
+            // disque miroir : argent, puis le reflet de la caméra (un peu terni, forme du disque avec son trou), impression sans pochette
+            let silver = centered(plain, disc)
+            img = silver.composited(over: img)
+            if let cam = m.cam(t) {
+                let e = cam.extent, s = disc / max(1, min(e.width, e.height))
+                let c = cam.transformed(by: CGAffineTransform(translationX: -e.midX, y: -e.midY)
+                    .concatenating(CGAffineTransform(scaleX: s, y: s)).concatenating(CGAffineTransform(translationX: W / 2, y: discY)))
+                    .applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 0.88, kCIInputBrightnessKey: -0.02, kCIInputContrastKey: 1.04])
+                    .applyingFilter("CIColorMatrix", parameters: ["inputAVector": CIVector(x: 0, y: 0, z: 0, w: 0.82)])
+                    .applyingFilter("CIBlendWithAlphaMask", parameters: [kCIInputBackgroundImageKey: CIImage.empty(), kCIInputMaskImageKey: silver])
+                img = c.composited(over: img)
+            }
+            img = centered(print, disc, rot: m.angle(t)).composited(over: img)
+        } else {
+            img = centered(base, disc).composited(over: img)
+            img = centered(print, disc, rot: angle).composited(over: img)
+        }
         img = centered(sheen, disc).composited(over: img)
         // 4. titre (masqué par défaut), forme d'onde qui défile, « powered by PLATINE »
         if job.showTitle {
@@ -321,38 +343,8 @@ struct VideoJob {
 
             // 2. les images
             let frames = VideoFrames(job: job, audio: audio)
-            let total = frames.frameCount
-            let writer = try AVAssetWriter(outputURL: videoURL, fileType: .mp4)
-            let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
-                AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: VideoFrames.W, AVVideoHeightKey: VideoFrames.H,
-                AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 10_000_000, AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
-                                                  AVVideoExpectedSourceFrameRateKey: VideoFrames.fps, AVVideoMaxKeyFrameIntervalKey: VideoFrames.fps * 2]])
-            input.expectsMediaDataInRealTime = false
-            let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
-                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
-                kCVPixelBufferWidthKey as String: VideoFrames.W, kCVPixelBufferHeightKey as String: VideoFrames.H,
-                kCVPixelBufferMetalCompatibilityKey as String: true])
-            writer.add(input)
-            guard writer.startWriting() else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
-            writer.startSession(atSourceTime: .zero)
-            let srgb = CGColorSpace(name: CGColorSpace.sRGB)!
-            for i in 0..<total {
-                if cancelled { writer.cancelWriting(); progress = nil; return }
-                while !input.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 2_000_000) }
-                guard let pool = adaptor.pixelBufferPool else { throw CocoaError(.fileWriteUnknown) }
-                var pb: CVPixelBuffer?
-                CVPixelBufferPoolCreatePixelBuffer(nil, pool, &pb)
-                guard let pb else { throw CocoaError(.fileWriteUnknown) }
-                autoreleasepool {
-                    frames.ctx.render(frames.frame(i), to: pb, bounds: CGRect(x: 0, y: 0, width: VideoFrames.W, height: VideoFrames.H), colorSpace: srgb)
-                }
-                adaptor.append(pb, withPresentationTime: CMTime(value: CMTimeValue(i), timescale: CMTimeScale(VideoFrames.fps)))
-                progress = 0.05 + 0.9 * Double(i + 1) / Double(total)
-                await Task.yield()
-            }
-            input.markAsFinished()
-            await writer.finishWriting()
-            if writer.status != .completed { throw writer.error ?? CocoaError(.fileWriteUnknown) }
+            try await Self.encode(frames, to: videoURL, cancelled: { [unowned self] in cancelled }) { [unowned self] f in progress = 0.05 + 0.9 * f }
+            if cancelled { progress = nil; return }
 
             // 3. image + son dans un seul fichier
             try await Self.mux(video: videoURL, audio: audioURL, to: out)
@@ -363,6 +355,42 @@ struct VideoJob {
             progress = nil
             self.error = "Vidéo non créée : \(error.localizedDescription)"
         }
+    }
+
+    /// Toutes les images de `frames` dans un fichier H.264 (arrêt si `cancelled`)
+    static func encode(_ frames: VideoFrames, to videoURL: URL, cancelled: () -> Bool, progress: (Double) -> Void) async throws {
+        let total = frames.frameCount
+        let writer = try AVAssetWriter(outputURL: videoURL, fileType: .mp4)
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: VideoFrames.W, AVVideoHeightKey: VideoFrames.H,
+            AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 10_000_000, AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
+                                              AVVideoExpectedSourceFrameRateKey: VideoFrames.fps, AVVideoMaxKeyFrameIntervalKey: VideoFrames.fps * 2]])
+        input.expectsMediaDataInRealTime = false
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferWidthKey as String: VideoFrames.W, kCVPixelBufferHeightKey as String: VideoFrames.H,
+            kCVPixelBufferMetalCompatibilityKey as String: true])
+        writer.add(input)
+        guard writer.startWriting() else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
+        writer.startSession(atSourceTime: .zero)
+        let srgb = CGColorSpace(name: CGColorSpace.sRGB)!
+        for i in 0..<total {
+            if cancelled() { writer.cancelWriting(); return }
+            while !input.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 2_000_000) }
+            guard let pool = adaptor.pixelBufferPool else { throw CocoaError(.fileWriteUnknown) }
+            var pb: CVPixelBuffer?
+            CVPixelBufferPoolCreatePixelBuffer(nil, pool, &pb)
+            guard let pb else { throw CocoaError(.fileWriteUnknown) }
+            autoreleasepool {
+                frames.ctx.render(frames.frame(i), to: pb, bounds: CGRect(x: 0, y: 0, width: VideoFrames.W, height: VideoFrames.H), colorSpace: srgb)
+            }
+            adaptor.append(pb, withPresentationTime: CMTime(value: CMTimeValue(i), timescale: CMTimeScale(VideoFrames.fps)))
+            progress(Double(i + 1) / Double(total))
+            await Task.yield()
+        }
+        input.markAsFinished()
+        await writer.finishWriting()
+        if writer.status != .completed { throw writer.error ?? CocoaError(.fileWriteUnknown) }
     }
 
     nonisolated static func writeAudio(_ a: (L: [Float], R: [Float]), sr: Double, to url: URL) throws {

@@ -35,6 +35,7 @@ struct PlayerView: View {
     @State private var joinItem: JoinItem?
     @State private var draggingChip: String?
     @State private var exportingVideo = false
+    @ObservedObject private var mirror = MirrorRec.shared
     @State private var dragDown: CGFloat = 0
     @State private var downDir = 0                     // grand geste vers le bas : 0 pas décidé, 1 vers le bas, -1 autre sens
     @State private var waveMode = 0                    // geste sur la forme d'onde : 0 pas encore décidé, 1 défiler, 2 fermer (vers le bas)
@@ -139,6 +140,10 @@ struct PlayerView: View {
             VideoExportView(deck: deck, amb: amb, print: printImage, title: project?.name ?? deck.track?.title ?? "Platine",
                             artist: lib.artistLine(deck.track))
         }
+        .sheet(isPresented: Binding(get: { mirror.showsResult }, set: { if !$0 { mirror.leave() } })) {
+            MirrorResultView()
+        }
+        .onDisappear { mirror.leave() }
         .preferredColorScheme(.dark)
     }
 
@@ -173,9 +178,16 @@ struct PlayerView: View {
                 Button(action: close) { roundIcon("chevron.down") }
             }
             Spacer()
+            if mirror.on {
+                // vidéo miroir : seulement Enregistrer / Arrêter et Quitter
+                MirrorControls {
+                    mirror.record(amb: amb, title: project?.name ?? deck.track?.title ?? "Platine", artist: lib.artistLine(deck.track), print: printPlain)
+                }
+            } else {
             if let u = deck.track?.url {
                 Menu {
                     Button { exportingVideo = true } label: { Label("Vidéo pour les réseaux (9:16)", systemImage: "film") }
+                    Button { mirror.enter() } label: { Label("Vidéo miroir (caméra selfie)", systemImage: "person.crop.circle") }
                     ShareLink(item: u) { Label("Partager le fichier audio", systemImage: "waveform") }
                 } label: { roundIcon("square.and.arrow.up") }
             }
@@ -190,6 +202,7 @@ struct PlayerView: View {
                 Text("Modifier").font(.system(size: Theme.fs * 15, weight: .semibold))
                     .padding(.horizontal, 16).frame(height: 40)
                     .glass(Capsule(), fallback: 0.14)
+            }
             }
         }
     }
@@ -280,6 +293,13 @@ struct PlayerView: View {
         return DiscPrint.image(title: project?.name ?? t?.title ?? "Platine", artist: lib.artistLine(t), bpm: deck.bpm, year: year,
                                cover: deck.cover, coverKey: (t?.coverURL?.path ?? project?.cover?.path ?? "") + "\(lib.coverStamp)")
     }
+    /// L'impression sans pochette (vidéo miroir : pas d'autocollant)
+    private var printPlain: UIImage {
+        let t = deck.track
+        let year = Calendar.current.component(.year, from: t?.modified ?? Date())
+        return DiscPrint.image(title: project?.name ?? t?.title ?? "Platine", artist: lib.artistLine(t), bpm: deck.bpm, year: year,
+                               cover: nil, coverKey: "")
+    }
     /// Taille du disque comme la V1 : 74 % de la largeur, 320 pt maximum
     /// Mac : pas de plafond, le disque suit la taille du lecteur (largeur et hauteur)
     private var discMax: CGFloat {
@@ -295,11 +315,23 @@ struct PlayerView: View {
                 Image(uiImage: DiscArt.shadow(d)).resizable()
                     .frame(width: d + 2 * DiscArt.shadowPad, height: d + 2 * DiscArt.shadowPad)
                     .allowsHitTesting(false)
+                if mirror.on {
+                    // vidéo miroir : disque argent sans autocollant, la caméra selfie s'y reflète
+                    Image(uiImage: DiscArt.plainBase(d)).resizable().frame(width: d, height: d)
+                    CameraMirror(session: mirror.session)
+                        .frame(width: d, height: d).saturation(0.88).opacity(0.82)
+                        .mask { Image(uiImage: DiscArt.plainBase(d)).resizable() }
+                        .allowsHitTesting(false)
+                    TimelineView(.animation(paused: !deck.animating)) { _ in
+                        PrintLayer(image: printPlain, d: d, angle: currentAngle(), sticker: false)
+                    }
+                } else {
                 // expérimental : arc-en-ciel calculé comme un vrai CD, qui suit l'inclinaison
                 DiscBaseLayer(d: d)
                 // seule l'impression tourne (120 images/s), et seulement quand le disque bouge
                 TimelineView(.animation(paused: !deck.animating)) { _ in
                     PrintLayer(image: img, d: d, angle: currentAngle(), sticker: deck.cover != nil)
+                }
                 }
                 Image(uiImage: DiscArt.sheen(d)).resizable().frame(width: d, height: d).allowsHitTesting(false)
             }

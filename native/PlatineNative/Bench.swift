@@ -18,6 +18,31 @@ enum Bench {
 
     private static var started = false
     static let videoTest = ProcessInfo.processInfo.arguments.contains("-PlatineVideoTest")
+    /// Vidéo miroir sans caméra (simulateur) : 8 s de prise, puis fabrication → Documents/mirror-test.mp4 et .txt
+    static let mirrorTest = ProcessInfo.processInfo.arguments.contains("-PlatineMirrorTest")
+    @MainActor static func runMirrorTest() async {
+        let lib = Library.shared, deck = Deck.shared, rec = MirrorRec.shared
+        for _ in 0..<60 where lib.tracks.isEmpty { try? await Task.sleep(nanoseconds: 500_000_000) }
+        guard let t = lib.tracks.first(where: { !$0.cloud }) else { return }
+        deck.load(t, in: [t], autoplay: false)
+        for _ in 0..<60 where deck.currentPCM == nil { try? await Task.sleep(nanoseconds: 500_000_000) }
+        let img = DiscPrint.image(title: t.title, artist: "genetic", bpm: deck.bpm, year: 2026, cover: nil, coverKey: "")
+        rec.testReady()
+        rec.record(amb: Ambiance.forKey(t.id), title: t.title, artist: "genetic", print: img)
+        try? await Task.sleep(nanoseconds: 4_000_000_000)
+        deck.seek(1)                                   // un saut au milieu : le disque ne doit pas sauter
+        try? await Task.sleep(nanoseconds: 4_000_000_000)
+        let t0 = Date()
+        rec.stop()
+        while rec.phase == .rendering { try? await Task.sleep(nanoseconds: 200_000_000) }
+        deck.pause()
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let dst = docs.appendingPathComponent("mirror-test.mp4")
+        try? FileManager.default.removeItem(at: dst)
+        if let u = rec.output { try? FileManager.default.copyItem(at: u, to: dst) }
+        let txt = "phase \(rec.phase), fabrication \(Date().timeIntervalSince(t0)) s, message \(rec.message ?? "aucun")"
+        try? txt.write(to: docs.appendingPathComponent("mirror-test.txt"), atomically: true, encoding: .utf8)
+    }
     /// Essai de l'export vidéo : un son, 10 s, le fichier et le temps mis dans Documents
     @MainActor static func runVideoTest() async {
         let lib = Library.shared, deck = Deck.shared
@@ -42,6 +67,7 @@ enum Bench {
     }
     static func start() {
         if videoTest && !started { started = true; Task { @MainActor in await runVideoTest() }; return }
+        if mirrorTest && !started { started = true; Task { @MainActor in await runMirrorTest() }; return }
         guard on, !started else { return }
         started = true
         UIApplication.shared.isIdleTimerDisabled = true

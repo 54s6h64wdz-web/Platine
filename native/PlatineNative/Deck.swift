@@ -503,6 +503,20 @@ final class Deck: ObservableObject {
         c.playing = true; isPlaying = true; updateNowPlaying(); kickUI()
     }
     func pause() { core?.playing = false; isPlaying = false; updateNowPlaying() }
+
+    // MARK: enregistrement de ce qu'on entend (vidéo miroir)
+    /// Le moteur reste allumé pendant un enregistrement (pas de veille après 30 s)
+    private var holdAwake = false
+    /// Format de ce qui sort de la platine (après vitesse, gain et mute)
+    var outputFormat: AVAudioFormat { engine.mainMixerNode.outputFormat(forBus: 0) }
+    /// Reçoit chaque bloc de son qui sort de la platine (`nil` = arrêter). Appelé hors du fil audio.
+    func tapOutput(_ block: AVAudioNodeTapBlock?) {
+        engine.mainMixerNode.removeTap(onBus: 0)
+        holdAwake = block != nil
+        guard let block else { return }
+        if !engine.isRunning { try? engine.start() }
+        engine.mainMixerNode.installTap(onBus: 0, bufferSize: 2048, format: nil, block: block)
+    }
     func toggle() { isPlaying ? pause() : play() }
     func seek(_ t: Double) { wake(); core?.seek(max(0, min(duration, t))); updateNowPlaying(); kickUI() }
     /// Rallume le moteur audio s'il était en veille (les messages au moteur sont lus pendant la lecture)
@@ -786,7 +800,7 @@ final class Deck: ObservableObject {
         if moving != animating { animating = moving }
         guard let c = core else { return }
         // moteur audio en veille après 30 s sans lecture (batterie), relancé au besoin
-        if c.playing || c.scratching { idleSince = nil }
+        if c.playing || c.scratching || holdAwake { idleSince = nil }
         else if idleSince == nil { idleSince = Date() }
         else if let d = idleSince, Date().timeIntervalSince(d) > 30, engine.isRunning { engine.pause() }
         if c.reachedEnd {
