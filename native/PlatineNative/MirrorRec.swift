@@ -18,8 +18,12 @@ import Combine
     let prog = Progress()
     private(set) var startDate = Date()
     static let maxSeconds = 180.0
-    /// caméra en portrait sur l'iPhone ; la caméra du Mac est déjà dans le bon sens
-    static let rot: CGFloat = Mac.on ? 0 : 90
+    /// sens de la caméra : donné par iOS (`RotationCoordinator`), qui suit la façon dont on tient le téléphone
+    private var device: AVCaptureDevice?
+    private var dataOut: AVCaptureVideoDataOutput?
+    private var coord: AVCaptureDevice.RotationCoordinator?
+    private var watch: [NSKeyValueObservation] = []
+    private weak var previewLayer: AVCaptureVideoPreviewLayer?
 
     let session = AVCaptureSession()
     private let cam = CamRecorder()
@@ -46,9 +50,11 @@ import Combine
                 Deck.shared.say("Caméra refusée : Réglages → Platine → Caméra", 3.5); return
             }
             if !configured {
-                guard Self.configure(session, cam, rot: Self.rot) else { Deck.shared.say("Pas de caméra trouvée"); return }
+                guard let (d, o) = Self.configure(session, cam) else { Deck.shared.say("Pas de caméra trouvée"); return }
+                device = d; dataOut = o
                 configured = true
             }
+            Orientation.portraitOnly(true)          // la vidéo est en 9:16 : le mode miroir reste en portrait
             output = nil; message = nil
             phase = .ready
             startCamera()
@@ -66,6 +72,32 @@ import Combine
         phase = .off
         Task { _ = await cam.finish() }
         stopCamera()
+        Orientation.portraitOnly(false)
+    }
+
+    /// Le disque du lecteur montre la caméra : iOS dit dans quel sens la tourner
+    func attach(_ layer: AVCaptureVideoPreviewLayer) {
+        guard let device, layer !== previewLayer else { applyRotation(); return }
+        previewLayer = layer
+        let c = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: layer)
+        coord = c
+        watch = [
+            c.observe(\.videoRotationAngleForHorizonLevelPreview, options: [.new]) { _, _ in
+                DispatchQueue.main.async { MirrorRec.shared.applyRotation() } },
+            c.observe(\.videoRotationAngleForHorizonLevelCapture, options: [.new]) { _, _ in
+                DispatchQueue.main.async { MirrorRec.shared.applyRotation() } },
+        ]
+        applyRotation()
+    }
+    func applyRotation() {
+        guard let c = coord else { return }
+        let p = c.videoRotationAngleForHorizonLevelPreview
+        if let pc = previewLayer?.connection, pc.isVideoRotationAngleSupported(p), pc.videoRotationAngle != p { pc.videoRotationAngle = p }
+        // pendant une prise, l'image enregistrée garde son sens (sinon le fichier change de taille en route)
+        let k = c.videoRotationAngleForHorizonLevelCapture
+        if phase != .recording, let oc = dataOut?.connection(with: .video), oc.isVideoRotationAngleSupported(k), oc.videoRotationAngle != k {
+            oc.videoRotationAngle = k
+        }
     }
 
     /// Refaire une prise
@@ -194,7 +226,7 @@ import Combine
     }
 
     // MARK: caméra
-    nonisolated private static func configure(_ s: AVCaptureSession, _ cam: CamRecorder, rot: CGFloat) -> Bool {
+    nonisolated private static func configure(_ s: AVCaptureSession, _ cam: CamRecorder) -> (AVCaptureDevice, AVCaptureVideoDataOutput)? {
         s.beginConfiguration()
         defer { s.commitConfiguration() }
         #if !targetEnvironment(macCatalyst)
@@ -202,18 +234,17 @@ import Combine
         #endif
         if s.canSetSessionPreset(.hd1280x720) { s.sessionPreset = .hd1280x720 }
         guard let dev = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .front) ?? AVCaptureDevice.default(for: .video),
-              let input = try? AVCaptureDeviceInput(device: dev), s.canAddInput(input) else { return false }
+              let input = try? AVCaptureDeviceInput(device: dev), s.canAddInput(input) else { return nil }
         s.addInput(input)
         let out = AVCaptureVideoDataOutput()
         out.alwaysDiscardsLateVideoFrames = true
         out.setSampleBufferDelegate(cam, queue: cam.queue)
-        guard s.canAddOutput(out) else { return false }
+        guard s.canAddOutput(out) else { return nil }
         s.addOutput(out)
-        if let c = out.connection(with: .video) {
-            if c.isVideoRotationAngleSupported(rot) { c.videoRotationAngle = rot }
-            if c.isVideoMirroringSupported { c.automaticallyAdjustsVideoMirroring = false; c.isVideoMirrored = true }   // comme un miroir
+        if let c = out.connection(with: .video), c.isVideoMirroringSupported {
+            c.automaticallyAdjustsVideoMirroring = false; c.isVideoMirrored = true      // comme un miroir
         }
-        return true
+        return (dev, out)
     }
     private func startCamera() {
         let s = session
@@ -351,9 +382,7 @@ struct CameraMirror: UIViewRepresentable {
         var preview: AVCaptureVideoPreviewLayer { layer as! AVCaptureVideoPreviewLayer }
         override func layoutSubviews() {
             super.layoutSubviews()
-            if let c = preview.connection, c.isVideoRotationAngleSupported(MirrorRec.rot), c.videoRotationAngle != MirrorRec.rot {
-                c.videoRotationAngle = MirrorRec.rot
-            }
+            if window != nil { MirrorRec.shared.attach(preview) }
         }
     }
 }
@@ -435,5 +464,27 @@ struct MirrorResultView: View {
         .foregroundStyle(.white)
         .background(Theme.bg.ignoresSafeArea())
         .interactiveDismissDisabled(rec.phase == .rendering)
+    }
+}
+
+/// Bloquer l'écran en portrait (mode miroir) ou le libérer
+@MainActor enum Orientation {
+    static var mask: UIInterfaceOrientationMask = .allButUpsideDown
+    static func portraitOnly(_ on: Bool) {
+        if Mac.on { return }
+        mask = on ? .portrait : .allButUpsideDown
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { _ in }
+            for w in scene.windows {
+                var vc = w.rootViewController
+                while let v = vc { v.setNeedsUpdateOfSupportedInterfaceOrientations(); vc = v.presentedViewController }
+            }
+        }
+    }
+}
+
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        MainActor.assumeIsolated { Orientation.mask }
     }
 }
