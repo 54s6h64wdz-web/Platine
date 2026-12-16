@@ -13,6 +13,7 @@ struct ContentView: View {
     @StateObject private var lib = Library.shared
     @StateObject private var deck = Deck.shared
     @State private var showPlayer = false
+    @State private var pendingFile: URL?          // fichier ouvert pendant la lecture des dossiers
     @State private var picking = false
     @State private var search = ""
     @State private var searching = false               // barre de recherche ouverte (bouton loupe)
@@ -137,6 +138,9 @@ struct ContentView: View {
         .edgeBack(tab == .dossiers && !folderPath.isEmpty, slideOut: false) { withAnimation(.easeOut(duration: 0.2)) { _ = folderPath.removeLast() } }
         .preferredColorScheme(.dark)
         .onAppear { lib.rescan(); Bench.start() }
+        .onOpenURL { openFile($0) }                     // « Ouvrir avec Platine » (Fichiers, Finder, partager)
+        .handlesExternalEvents(preferring: ["*"], allowing: ["*"])   // Mac : dans la fenêtre ouverte, pas une nouvelle
+        .onChange(of: lib.scanning) { _, busy in if !busy, let u = pendingFile { pendingFile = nil; openFile(u, waited: true) } }
         .onReceive(NotificationCenter.default.publisher(for: Bench.showPlayer)) { n in showPlayer = (n.object as? Bool) ?? false }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in lib.rescan() }
         .sheet(isPresented: $picking) {
@@ -415,6 +419,32 @@ struct ContentView: View {
                 TrackRow(t: t, sub: t.folder, current: deck.track == t, playing: deck.isPlaying, menu: menu(t)) { play(t, in: list) }
             }
         }
+    }
+
+    /// Fichier audio ouvert depuis Fichiers, le Finder ou un partage : joué dans son projet s'il est dans la bibliothèque, sinon tout seul
+    private func openFile(_ u: URL, waited: Bool = false) {
+        guard u.isFileURL else { return }
+        _ = u.startAccessingSecurityScopedResource()        // gardé ouvert : le son peut être relu
+        let path = { (x: URL) in x.standardizedFileURL.resolvingSymlinksInPath().path }
+        let k = path(u)
+        if let t = lib.tracks.first(where: { path($0.url) == k }) {
+            if deck.track != t { deck.load(t, in: sortedProjects.map(\.main), autoplay: true) }
+            showPlayer = true
+            return
+        }
+        // au lancement, les dossiers ne sont pas encore lus : on attend la fin (8 s au plus)
+        if !waited && (lib.scanning || (lib.tracks.isEmpty && !Roots.shared.urls.isEmpty)) {
+            pendingFile = u
+            DispatchQueue.main.asyncAfter(deadline: .now() + 8) { if pendingFile == u { pendingFile = nil; openFile(u, waited: true) } }
+            return
+        }
+        let stem = u.deletingPathExtension().lastPathComponent
+        let m = Names.meta(stem)
+        let date = (try? u.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? Date()
+        let t = Track(id: k, url: u, title: stem, stem: stem, folder: u.deletingLastPathComponent().lastPathComponent, modified: date,
+                      coverURL: nil, bpm: m.bpm, key: m.key, duration: nil)
+        deck.load(t, in: [t], autoplay: true)
+        showPlayer = true
     }
 
     private func play(_ t: Track, in list: [Track]) {

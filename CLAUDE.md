@@ -540,6 +540,13 @@ Images/s : 79–110 avant, 118–120 après. Mémoire dans la bibliothèque : 10
     - Pas de limiteur ni de compresseur dans l'app native (essayé puis retiré à la demande de Mounir : « s'il n'y en avait pas, ne le
       mets pas »). La sortie = son × gain × mute.
 
+- **Ouvrir avec Platine** (16 déc., demande de Mounir) : `Info.plist` déclare les fichiers audio (`public.audio`, rang `Default`,
+  ouverts sur place sans copie). `ContentView.openFile` (`.onOpenURL`) : un fichier de la bibliothèque est joué dans son projet (au
+  lancement, on attend la fin de la lecture des dossiers, 8 s au plus), sinon il est joué seul (BPM et tonalité lus dans le nom).
+  iPhone : iOS ne laisse pas choisir d'app par défaut pour l'audio ; dans Fichiers, toucher un son ouvre l'aperçu d'Apple avec un
+  bouton « Platine » en bas, ou appui long → Ouvrir avec → Platine. Vu au simulateur (son du projet, son hors bibliothèque).
+  Mac : Finder → Lire les informations → Ouvrir avec → Platine N → Tout modifier (par type : .wav, .mp3…).
+
 ### Reste à faire
 
 1. Police Unbounded (titres) : l'ajouter à l'app (fichier de police + Info.plist) ; Inter est
