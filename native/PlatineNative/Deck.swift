@@ -419,6 +419,7 @@ final class Deck: ObservableObject {
             if !engine.isRunning { try? engine.start() }
             if autoplay == nil && was { c.playing = true }
         }
+        core?.snap = true                    // nouveau morceau ou autre version : départ net, sans tape start
         if let a = autoplay { if a { play() } else { pause() } }
         updateNowPlaying()
         if let t = track { schedulePrefetch(t); autoDetectTempo(t, p) }
@@ -498,7 +499,7 @@ final class Deck: ObservableObject {
     // MARK: commandes
     func play() {
         guard let c = core else { return }
-        if c.reachedEnd || (!s.reverse && c.time >= duration - 0.05) { c.seek(loopRange?.0 ?? 0) }
+        if c.reachedEnd || (!s.reverse && c.time >= duration - 0.05) { c.seek(loopRange?.0 ?? 0); c.snap = true }
         if !engine.isRunning { try? engine.start() }
         c.playing = true; isPlaying = true; updateNowPlaying(); kickUI()
     }

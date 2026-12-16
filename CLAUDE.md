@@ -168,6 +168,10 @@ Images/s : 79–110 avant, 118–120 après. Mémoire dans la bibliothèque : 10
 - Queue de la loop (`DeckCore.tailOn`) : recollée au début de la loop seulement après un vrai retour B → A
   (pas au lancement, ni après un seek, ni en arrivant de l'avant de A ; 13 déc., demande de Mounir). La vidéo la garde au départ
   (elle reboucle sans fin).
+- Départ d'un morceau (`DeckCore.snap`, 16 déc., demande de Mounir) : nouveau morceau, autre version ou reparti du début =
+  vitesse pleine d'un coup ; le tape start (rampe `kStart`) ne sert qu'à la reprise après une pause.
+- Couleurs des reflets (`CDLight.metal`, `pastel`) : celles de l'ancien disque (lavande, cyan, menthe, jaune, rose, pas de rouge),
+  à la place du spectre (16 déc.). Xcode 27.3 avait perdu la Metal Toolchain : `xcodebuild -downloadComponent MetalToolchain`.
 - Nouveaux champs de réglages : toujours optionnels (`Codable` lit les anciens réglages sans erreur).
 - Un geste attaché à une vue qu'on déplace avec `.offset` : mesurer en `coordinateSpace: .global`,
   sinon la translation est faussée par le déplacement lui-même.

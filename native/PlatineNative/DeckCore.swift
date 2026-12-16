@@ -36,6 +36,8 @@ final class DeckCore {
     var gain: Float = 1
     var reachedEnd = false
     private var lastSpeed: Double = 1, gliding = false   // changement de vitesse en cours : courbe douce
+    /// nouveau morceau (ou reparti du début) : il démarre d'un coup, sans tape start ; le tape start reste pour une reprise après pause
+    var snap = false
 
     enum Mode { case play, hold, follow, spin }
     private(set) var mode: Mode = .play
@@ -214,6 +216,7 @@ final class DeckCore {
             switch mode {
             case .play:
                 let tv = playing ? speed : 0
+                if snap && tv != 0 { v = tv; snap = false; gliding = false }
                 if gliding && (tv == 0 || abs(tv - v) < 1e-5) { gliding = false }
                 v += (tv - v) * (gliding ? kGlide : abs(tv) > abs(v) ? kStart : kStop)
                 pos += v

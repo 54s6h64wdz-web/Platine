@@ -25,6 +25,20 @@ static float3 spectral(float w) {
     return bump3y(c1 * (x - x1), y1) + bump3y(c2 * (x - x2), y2);
 }
 
+/// Même chemin de 400 à 700 nm, mais avec les couleurs pastel de l'ancien disque (demande de Mounir, 16 déc. :
+/// lavande, cyan, menthe, jaune, rose ; pas de rouge), qui s'effacent aux deux bouts comme le spectre
+static float3 pastel(float w) {
+    float x = saturate((w - 400.0) / 300.0);
+    const float3 c[5] = { float3(0.788, 0.659, 1.0), float3(0.498, 0.890, 1.0), float3(0.612, 0.961, 0.627),
+                          float3(1.0, 0.941, 0.541), float3(1.0, 0.612, 0.800) };
+    const float s[5] = { 0.05, 0.27, 0.47, 0.65, 0.85 };
+    float3 col = c[0];
+    for (int i = 0; i < 4; i++) {
+        if (x > s[i]) col = mix(c[i], c[i + 1], saturate((x - s[i]) / (s[i + 1] - s[i])));
+    }
+    return col * smoothstep(0.0, 0.12, x) * smoothstep(1.0, 0.88, x);
+}
+
 /// Position de la lampe (mm, repère du disque) : direction + décalage, déplacée par l'inclinaison
 static float3 lampAt(float2 tilt, float lightH, float lightAng, float lightDist, float gain) {
     return float3(cos(lightAng) * lightDist + tilt.x * gain, sin(lightAng) * lightDist + tilt.y * gain, lightH);
@@ -52,7 +66,7 @@ static float3 lampAt(float2 tilt, float lightH, float lightAng, float lightDist,
         float3 d = float3(0.0);
         for (int n = 1; n <= 8; n++) {
             if (float(n) > orders) break;
-            d += spectral(u * spacing / float(n));
+            d += pastel(u * spacing / float(n));
         }
         col += d * intensity;
         col += exp(-pow(u / 0.035, 2.0)) * spec;           // reflet blanc (lumière renvoyée tout droit)
@@ -69,7 +83,7 @@ static float3 lampAt(float2 tilt, float lightH, float lightAng, float lightDist,
             float c = rot + float(k) * 360.0 / float(count);
             float dphi = fmod(phi - c + 540.0, 360.0) - 180.0; // écart à l'axe du cône, de -180 à 180
             float t = dphi / w;                              // -1 … 1 dans le cône
-            if (abs(t) < 1.0) col += spectral(400.0 + (t + 1.0) * 150.0) * wInt;
+            if (abs(t) < 1.0) col += pastel(400.0 + (t + 1.0) * 150.0) * wInt;
         }
     }
 
