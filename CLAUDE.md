@@ -22,7 +22,7 @@ et où on en est (9 décembre 2026, 3e session). Mets-le à jour à la fin de ch
 | Version | Où | État |
 | --- | --- | --- |
 | PWA (V1, la référence) | ce dépôt, racine : `index.html`, `sw.js`, `scratch-worklet.js` ; en ligne sur https://54s6h64wdz-web.github.io/Platine/ | Build 101 (5.7.1), stable |
-| App Mac (Electron) | `mac/` ; `.dmg` dans la release `mac` du dépôt | 1.2.3 |
+| App Mac (Electron) | `mac/` ; `.dmg` dans la release `mac` du dépôt | 1.2.3, plus installée sur le Mac de Mounir (16 déc.) |
 | App iOS hybride (la PWA dans une WKWebView) | `ios/` ; projet Xcode `~/iOS App Dev/Platine` | Mise de côté |
 | **Platine N (iOS natif, SwiftUI)** | projet Xcode `~/iOS App Dev/PlatineNative` ; copie de sauvegarde dans `native/` | **En cours** |
 
@@ -414,7 +414,7 @@ Images/s : 79–110 avant, 118–120 après. Mémoire dans la bibliothèque : 10
     fichiers. Clés `platine.native.keys` / `keysSig` ; empreintes `.fp3` (160 octets d'en-tête), `Families.version` v4 (tout est
     réanalysé une fois, ~2 min sur l'iPhone). Banc : scratchpad `keycheck/` (copie `enum SoundPrint` de Families.swift).
   - La **liste des fonctions de la V1 est close** (« la version native est significativement meilleure, objectif accompli »).
-    La V1 (PWA / app Mac Electron) reste : Mounir l'utilise sur le Mac.
+    La V1 (PWA / app Mac Electron) reste en ligne et dans le dépôt ; le 16 déc. Mounir a retiré l'app Electron de son Mac (« je ne m'en servirai plus »).
   - **Prochaine étape (12 déc.) : version Mac native** en parallèle.
     **11 déc. : voie choisie par Mounir** (la moins chère) : 1) l'app iPhone telle quelle sur le Mac (« My Mac (Designed for iPad) »),
     puis 2) Mac Catalyst si ça lui plaît ; une app Mac 100 % native seulement si Catalyst ne suffit pas.
@@ -424,10 +424,10 @@ Images/s : 79–110 avant, 118–120 après. Mémoire dans la bibliothèque : 10
     portrait) est coupé en bas (lecture, transport, SPEED invisibles), l'en-tête de la bibliothèque reste visible au-dessus du lecteur.
     **Voie 2 faite le 11 déc. : Mac Catalyst** (même projet, mêmes fichiers ; réglages `SUPPORTS_MACCATALYST` YES et
     `DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER` NO dans `project.xcproj` : même identifiant `com.genetic.PlatineNative`).
-    **Installée dans `/Applications/Platine N.app`** (11 déc., demande de Mounir ; à côté de `Platine.app` = l'app Electron de la V1,
-    à ne pas écraser). Signée avec le certificat de développement, sans profil intégré : durée de vie à voir (7 jours ?).
-    **Après chaque série de changements testée au Mac** : quitter « Platine N », puis
-    `ditto <DerivedData>/Build/Products/Debug-maccatalyst/PlatineNative.app "/Applications/Platine N.app"` (après `rm -rf` de l'ancienne copie).
+    **Installée dans `/Applications/Platine.app`** (depuis le 16 déc. ; avant : `Platine N.app`, à côté de l'app Electron de la V1, mise à la corbeille le 16 déc.,
+    raccourci `~/Desktop/Platine`). Signée avec le certificat de développement, sans profil intégré : durée de vie à voir (7 jours ?).
+    **Après chaque série de changements testée au Mac** : quitter « Platine », puis
+    `ditto <DerivedData>/Build/Products/Debug-maccatalyst/PlatineNative.app "/Applications/Platine.app"` (après `rm -rf` de l'ancienne copie).
     Depuis le 13 déc., `xcodebuild … -destination 'platform=macOS,variant=Mac Catalyst' -allowProvisioningUpdates build` signe bien.
     Lancer : Xcode → destination « My Mac (Mac Catalyst) » → ▶ (outils MCP xcode : `XcodeSwitchRunDestination` puis `RunProject`),
     puis remettre « iMounir Air ». Compiler sans signer pour vérifier : `-destination 'platform=macOS,variant=Mac Catalyst'
@@ -545,7 +545,7 @@ Images/s : 79–110 avant, 118–120 après. Mémoire dans la bibliothèque : 10
   lancement, on attend la fin de la lecture des dossiers, 8 s au plus), sinon il est joué seul (BPM et tonalité lus dans le nom).
   iPhone : iOS ne laisse pas choisir d'app par défaut pour l'audio ; dans Fichiers, toucher un son ouvre l'aperçu d'Apple avec un
   bouton « Platine » en bas, ou appui long → Ouvrir avec → Platine. Vu au simulateur (son du projet, son hors bibliothèque).
-  Mac : Finder → Lire les informations → Ouvrir avec → Platine N → Tout modifier (par type : .wav, .mp3…).
+  Mac : Finder → Lire les informations → Ouvrir avec → Platine → Tout modifier (par type : .wav, .mp3…).
 
 ### Reste à faire
 
