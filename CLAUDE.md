@@ -9,7 +9,7 @@ et où on en est (9 décembre 2026, 3e session). Mets-le à jour à la fin de ch
   développeur : il comprend la structure, mais pas le code.
 - Réponds **en français**, simplement, étape par étape. Quand il doit agir (Xcode, réglages), dis
   exactement où cliquer.
-- Il teste sur son iPhone (« iMounir Air ») et envoie des captures. Ses retours sont courts :
+- Il teste sur son iPhone (« iMounir 18 Pro », iPhone 18 Pro, depuis le 19 déc. ; avant : « iMounir Air ») et envoie des captures. Ses retours sont courts :
   reformule ce que tu as compris si c'est ambigu, sinon fais.
 - **Pas d'usine à gaz** (demande de Mounir, 9 déc.) : à chaque décision, préférer le plus léger — rien qui
   tourne en fond sans raison, pas d'animation continue inutile, pas de fichier ajouté dans ses dossiers.
@@ -73,15 +73,17 @@ Pour lire le code de la V1 sans le dépôt : `curl` de https://54s6h64wdz-web.gi
 - La compilation en Debug est en `-O` (réglage `SWIFT_OPTIMIZATION_LEVEL`) pour que le son et
   l'interface soient fluides depuis Xcode.
 - En ligne de commande : **ça marche** (vérifié le 8 déc., la signature passe par le compte Apple de
-  Xcode). iPhone = `00008150-001E18102620401C`, app = `com.genetic.PlatineNative`. Après l'installation :
+  Xcode). iPhone = `00008160-001154883E880036` (iMounir 18 Pro ; l'ancien iPhone Air était `00008150-001E18102620401C`), app = `com.genetic.PlatineNative`. Après l'installation :
   `xcrun devicectl device process launch --device <id> com.genetic.PlatineNative`.
   ```
   cd ~/iOS\ App\ Dev/PlatineNative
-  xcodebuild -project PlatineNative.xcodeproj -scheme PlatineNative -destination 'platform=iOS,name=iMounir Air' -allowProvisioningUpdates build
+  xcodebuild -project PlatineNative.xcodeproj -scheme PlatineNative -destination 'platform=iOS,name=iMounir 18 Pro' -allowProvisioningUpdates build
   xcrun devicectl list devices
   xcrun devicectl device install app --device <id> <chemin du .app dans DerivedData>
   ```
-  Si la signature échoue, demander à Mounir d'appuyer sur ▶ dans Xcode (appareil « iMounir Air »).
+  Si la signature échoue, demander à Mounir d'appuyer sur ▶ dans Xcode (appareil « iMounir 18 Pro »). Si xcodebuild dit « No Accounts » : Mounir se reconnecte dans Xcode → Réglages → Comptes
+  (arrivé le 19 déc. après une mise à jour de Xcode). Un nouvel iPhone doit être ajouté avec `-allowProvisioningDeviceRegistration`,
+  puis Mounir fait confiance au compte sur l'iPhone (Réglages → Général → VPN et gestion de l'appareil).
 - Pour vérifier sans iPhone : simulateur « iPhone Air (27.2) ».
 - Les aperçus Xcode (#Preview) ne marchent pas : le Debug est en `-O`. Pour voir un visuel, le copier
   dans un petit programme Mac (`swiftc`) qui fait un `ImageRenderer` → PNG (fait pour `AuraBackground`).
@@ -123,9 +125,9 @@ Code de référence de la V1 dans `index.html` : `analyzeLoop`, `buildLoopBuffer
 ## Mesurer les performances (banc de mesure)
 
 ```
-xcrun xctrace record --template 'Time Profiler' --device 00008150-001E18102620401C --time-limit 135s \
+xcrun xctrace record --template 'Time Profiler' --device 00008160-001154883E880036 --time-limit 135s \
   --output mesure.trace --launch -- com.genetic.PlatineNative -PlatineBench -PlatineBenchLabel nom
-xcrun devicectl device copy from --device 00008150-001E18102620401C --domain-type appDataContainer \
+xcrun devicectl device copy from --device 00008160-001154883E880036 --domain-type appDataContainer \
   --domain-identifier com.genetic.PlatineNative --source Documents/bench-nom.json --destination nom.json
 ```
 Essai de l'export vidéo sans toucher l'iPhone : lancer avec `-- -PlatineVideoTest` (10 s du premier projet
@@ -420,7 +422,7 @@ Images/s : 79–110 avant, 118–120 après. Mémoire dans la bibliothèque : 10
     puis 2) Mac Catalyst si ça lui plaît ; une app Mac 100 % native seulement si Catalyst ne suffit pas.
     Voie 1 essayée : ça marche (bibliothèque, pochettes, lecteur). En ligne de commande la signature échoue pour le Mac (« No Accounts »,
     Mac absent du profil) ; passer par Xcode (outils MCP xcode : `XcodeSwitchRunDestination` « My Mac (Designed for iPad) » puis
-    `RunProject`), puis remettre la destination sur « iMounir Air ». Défauts vus : fenêtre en paysage 1024 × 800, le lecteur (pensé en
+    `RunProject`), puis remettre la destination sur « iMounir 18 Pro ». Défauts vus : fenêtre en paysage 1024 × 800, le lecteur (pensé en
     portrait) est coupé en bas (lecture, transport, SPEED invisibles), l'en-tête de la bibliothèque reste visible au-dessus du lecteur.
     **Voie 2 faite le 11 déc. : Mac Catalyst** (même projet, mêmes fichiers ; réglages `SUPPORTS_MACCATALYST` YES et
     `DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER` NO dans `project.xcproj` : même identifiant `com.genetic.PlatineNative`).
@@ -430,7 +432,7 @@ Images/s : 79–110 avant, 118–120 après. Mémoire dans la bibliothèque : 10
     `ditto <DerivedData>/Build/Products/Debug-maccatalyst/PlatineNative.app "/Applications/Platine.app"` (après `rm -rf` de l'ancienne copie).
     Depuis le 13 déc., `xcodebuild … -destination 'platform=macOS,variant=Mac Catalyst' -allowProvisioningUpdates build` signe bien.
     Lancer : Xcode → destination « My Mac (Mac Catalyst) » → ▶ (outils MCP xcode : `XcodeSwitchRunDestination` puis `RunProject`),
-    puis remettre « iMounir Air ». Compiler sans signer pour vérifier : `-destination 'platform=macOS,variant=Mac Catalyst'
+    puis remettre « iMounir 18 Pro ». Compiler sans signer pour vérifier : `-destination 'platform=macOS,variant=Mac Catalyst'
     CODE_SIGNING_ALLOWED=NO`. Sur le Mac : **bibliothèque à gauche, lecteur en panneau de 440 pt à droite** (comme l'app Mac de la V1,
     demande de Mounir ; `ContentView.body`), ouvert dès qu'on lance un son, refermé par le bouton en haut à gauche du lecteur (le
     mini-lecteur revient) ; pas de geste vers le bas ni de bord gauche au Mac. Dossier iCloud Drive › AUDIO pris tout seul si aucun
