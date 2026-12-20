@@ -215,6 +215,7 @@ struct PlayerView: View {
         VStack(alignment: .leading, spacing: 6) {
             Marquee(text: project?.name ?? deck.track.map { lib.displayTitle($0) } ?? "—", font: Theme.display(26), color: a.title)
                 .frame(height: 34)
+                .macFileDrag { deck.track }          // Mac : attraper le titre = glisser la version jouée
             HStack(spacing: 6) {
                 Button { editingArtists = true } label: {
                     Text(lib.artistLine(deck.track)).font(.system(size: Theme.fs * 14, weight: .medium)).foregroundStyle(a.sub).lineLimit(1)

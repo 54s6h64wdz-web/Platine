@@ -512,6 +512,7 @@ struct ProjectRow: View {
         .contentShape(Rectangle())
         .onTapGesture(perform: open)
         .rowMenu(menu, corner: 18)
+        .macFileDrag { p.main }                      // Mac : glisser la favorite vers FL Studio, le Finder…
     }
     private var meta: some View {
         var parts: [String] = []
@@ -558,6 +559,7 @@ struct TrackRow: View {
         .contentShape(Rectangle())
         .onTapGesture(perform: open)
         .rowMenu(menu)
+        .macFileDrag { t }
     }
 }
 

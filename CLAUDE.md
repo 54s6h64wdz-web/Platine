@@ -549,6 +549,12 @@ Images/s : 79–110 avant, 118–120 après. Mémoire dans la bibliothèque : 10
   bouton « Platine » en bas, ou appui long → Ouvrir avec → Platine. Vu au simulateur (son du projet, son hors bibliothèque).
   Mac : Finder → Lire les informations → Ouvrir avec → Platine → Tout modifier (par type : .wav, .mp3…).
 
+- **Glisser un son hors de Platine** (20 déc., Mac seulement, pour FL Studio) : `Mac.fileDrag` / `.macFileDrag` (Mac.swift).
+  On attrape une ligne de Tous / Dossiers (ce fichier), une ligne de projet (la favorite) ou le titre au lecteur (la version jouée).
+  Le fichier part sur place, sans copie (`registerFileRepresentation` openInPlace + `NSURL`) : le receveur voit `public.file-url` et
+  `NSFilenamesPboardType` vers le vrai fichier d'iCloud Drive, comme un glisser depuis le Finder (vérifié avec une fenêtre d'essai).
+  Pas sur l'iPhone (le menu par appui long reste). Les pastilles de version du lecteur gardent leur glisser pour l'ordre.
+
 ### Reste à faire
 
 1. Police Unbounded (titres) : l'ajouter à l'app (fichier de police + Info.plist) ; Inter est

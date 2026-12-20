@@ -1,6 +1,7 @@
 // Version Mac (Mac Catalyst) : le même code que l'iPhone, avec quelques réglages propres au Mac.
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 enum Mac {
     #if targetEnvironment(macCatalyst)
@@ -51,6 +52,27 @@ struct MacKeys: View {
 }
 
 /// Mac : les deux grandes zones (bibliothèque, lecteur) sont des cartes arrondies sur fond noir, séparées de 8 pt.
+/// Mac : glisser un son hors de Platine (FL Studio, Finder, Ableton…). C'est le fichier lui-même qui part, sans copie,
+/// comme un glisser depuis le Finder.
+extension Mac {
+    static func fileDrag(_ t: Track?) -> NSItemProvider {
+        guard let t else { return NSItemProvider() }
+        let p = NSItemProvider()
+        p.suggestedName = t.url.deletingPathExtension().lastPathComponent
+        let type = UTType(filenameExtension: t.url.pathExtension) ?? .audio
+        p.registerFileRepresentation(for: type, visibility: .all, openInPlace: true) { done in done(t.url, true, nil); return nil }
+        p.registerObject(t.url as NSURL, visibility: .all)      // adresse du fichier, pour les apps qui lisent le chemin (FL Studio)
+        return p
+    }
+}
+
+extension View {
+    /// Sur le Mac seulement : on peut attraper le son et le déposer dans une autre app
+    @ViewBuilder func macFileDrag(_ t: @escaping () -> Track?) -> some View {
+        if Mac.on { onDrag { Mac.fileDrag(t()) } } else { self }
+    }
+}
+
 enum MacLook {
     static let radius: CGFloat = 12
     static let gap: CGFloat = 8
