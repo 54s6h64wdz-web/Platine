@@ -310,10 +310,11 @@ struct DiscSheen: View {
 enum DiscPrint {
     private static var cache: [String: UIImage] = [:]
 
-    @MainActor static func image(title: String, artist: String, bpm: Double?, year: Int, cover: UIImage?, coverKey: String) -> UIImage {
-        let key = "\(title)|\(artist)|\(bpm ?? 0)|\(year)|\(coverKey)"
+    @MainActor static func image(title: String, artist: String, bpm: Double?, year: Int, cover: UIImage?, coverKey: String, file: String = "") -> UIImage {
+        let genetic = GeneticLogo.mentioned(in: [artist, title, file])
+        let key = "\(title)|\(artist)|\(bpm ?? 0)|\(year)|\(coverKey)|\(genetic)"
         if let i = cache[key] { return i }
-        let r = ImageRenderer(content: PrintView(title: title, artist: artist, bpm: bpm, year: year, cover: cover).frame(width: 552, height: 552))
+        let r = ImageRenderer(content: PrintView(title: title, artist: artist, bpm: bpm, year: year, cover: cover, genetic: genetic).frame(width: 552, height: 552))
         r.scale = 2
         let img = r.uiImage ?? UIImage()
         cache[key] = img
@@ -323,6 +324,7 @@ enum DiscPrint {
     struct PrintView: View {
         let title: String, artist: String, bpm: Double?, year: Int
         let cover: UIImage?
+        let genetic: Bool
         var body: some View {
             ZStack {
                 if let cover {
@@ -368,6 +370,7 @@ enum DiscPrint {
             // logos
             loopDisc(&ctx, CGRect(x: (printed ? 196 : 202) * k, y: 147.5 * k, width: (printed ? 54 : 56) * k, height: 19.5 * k), ink)
             lll(&ctx, CGRect(x: (printed ? 44 : 40) * k, y: 148 * k, width: 34 * k, height: 17.9 * k), ink)
+            if genetic { geneticLogo(&ctx, CGPoint(x: c.x, y: (printed ? 224 : 226) * k), width: 68 * k, ink) }
         }
 
         /// Texte posé sur un cercle (départ en haut, sens des aiguilles) ; `fill` étire sur tout le tour, sinon centré en haut
@@ -434,6 +437,12 @@ enum DiscPrint {
             // posé sur sa ligne de base (comme en SVG) et pas sur le bas de la boîte du texte
             let box = r.measure(in: CGSize(width: 2000, height: 200))
             c.draw(r, at: CGPoint(x: 0, y: -r.firstBaseline(in: box)), anchor: .topLeading)
+        }
+        /// Logo GENETIC, en bas du disque (morceaux qui mentionnent « genetic »)
+        func geneticLogo(_ ctx: inout GraphicsContext, _ center: CGPoint, width: CGFloat, _ col: Color) {
+            let s = width / GeneticLogo.size.width
+            let t = CGAffineTransform(translationX: center.x - width / 2, y: center.y - GeneticLogo.size.height * s / 2).scaledBy(x: s, y: s)
+            ctx.fill(GeneticLogo.path.applying(t), with: .color(col))
         }
         /// Logo « LLL · LOOPED LAYERED LOUD »
         func lll(_ ctx: inout GraphicsContext, _ rect: CGRect, _ col: Color) {

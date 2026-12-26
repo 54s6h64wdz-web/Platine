@@ -116,6 +116,7 @@ Pour lire le code de la V1 sans le dépôt : `curl` de https://54s6h64wdz-web.gi
 | `Artists.swift` | **Artistes** : `ArtistPicker` (pastilles des artistes choisis, recherche rapide parmi ceux déjà utilisés, « Ajouter « … » »), `ArtistsSheet` (toucher l'artiste au lecteur : ce son ou tout le projet), `VersionRename` (renommer une version), `Flow` (rangée de pastilles qui passe à la ligne). |
 | `Mac.swift` | **Version Mac (Mac Catalyst)** : `Mac.on` (vrai seulement sur le Mac), taille mini de la fenêtre (900 × 640), `MacKeys` (espace = lecture / pause, ← / → = version précédente / suivante), `MacLook` + `macCard` (bibliothèque et lecteur = deux cartes arrondies de 12 pt sur fond noir, écart 8 pt, comme Spotify), `MacPlayerCard` (lecteur à droite ; séparation invisible qui montre un trait blanc au survol, la flèche de la souris devient ◁|▷ (`Mac.cursor` : NSCursor par le runtime ObjC, `pointerStyle` n'existe pas sur Catalyst), glisser = largeur de 360 pt à « fenêtre − 420 », double-clic = 440, clé `mac.playerW`), `Hosted` (le lecteur dans son propre `UIHostingController`). |
 | `MirrorRec.swift` | **Vidéo miroir** (15 déc.) : lecteur → partager → « Vidéo miroir (caméra selfie) ». `MirrorRec` : caméra avant (`AVCaptureSession`, 720p, en miroir ; sens donné par `AVCaptureDevice.RotationCoordinator` pour l'aperçu et l'enregistrement, figé pendant une prise ; un angle fixe de 90° donnait une image couchée), écran bloqué en portrait pendant le mode (`Orientation.portraitOnly`, `AppDelegate`), disque argent sans autocollant au lecteur (`CameraMirror` = `AVCaptureVideoPreviewLayer` masqué par `DiscArt.plainBase`, impression sans pochette). « Enregistrer » lance la lecture et enregistre : le son qui sort de la platine (`Deck.tapOutput`, robinet sur `mainMixerNode`, jamais le micro ; moteur gardé éveillé), la caméra (`CamRecorder`, H.264) et la position du son 30 fois/s (minuterie en mode `.common`). Arrêt (ou 3 min) : vidéo fabriquée comme l'export (`VideoFrames.mirror` : reflet terni à 82 %, disque qui tourne comme il a tourné, scratch compris ; un saut > 0,5 s ne fait pas sauter le disque), `VideoExporter.encode` partagé. `MirrorResultView` : aperçu, partager, refaire. Essai sans caméra : `-PlatineMirrorTest` (simulateur, 8 s → `Documents/mirror-test.mp4`). Permission `NSCameraUsageDescription` dans `project.xcproj`. |
+| `GeneticLogo.swift` | Logo GENETIC imprimé sur le CD (tracé + règle « mentionne genetic »). |
 | `Bench.swift` | Banc de mesure, seulement avec l'argument `-PlatineBench` : 5 scènes de 24 s (bibliothèque, lecteur en pause, lecture, mini-lecteur…), son coupé, résultats dans `Documents/bench-<nom>.json` de l'app. |
 
 Code de référence de la V1 dans `index.html` : `analyzeLoop`, `buildLoopBuffer`, `detectTempo`,
@@ -554,6 +555,11 @@ Images/s : 79–110 avant, 118–120 après. Mémoire dans la bibliothèque : 10
   Le fichier part sur place, sans copie (`registerFileRepresentation` openInPlace + `NSURL`) : le receveur voit `public.file-url` et
   `NSFilenamesPboardType` vers le vrai fichier d'iCloud Drive, comme un glisser depuis le Finder (vérifié avec une fenêtre d'essai).
   Pas sur l'iPhone (le menu par appui long reste). Les pastilles de version du lecteur gardent leur glisser pour l'ordre.
+
+- **Logo GENETIC sur le CD** (26 déc., logo fourni par Mounir, `GENETIC-logo.svg`) : `GeneticLogo.swift` (tracé du SVG lu une fois en
+  `Path`) ; imprimé en bas du disque, même encre que LOOP DISC et LLL (`PrintView.geneticLogo`), quand l'artiste, le titre / nom du
+  projet ou le nom du fichier contient « genetic » (sans tenir compte de la casse). Un son sans artiste choisi compte comme
+  « genetic ». Aussi dans la vidéo. Vu dans un rendu Mac de `PrintView` (avec pochette, sans pochette, sans « genetic »).
 
 ### Reste à faire
 

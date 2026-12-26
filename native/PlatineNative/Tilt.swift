@@ -231,6 +231,6 @@ struct CDLab: View {
         guard let t = deck.track else { return nil }
         let year = Calendar.current.component(.year, from: t.modified)
         return DiscPrint.image(title: t.title, artist: Library.shared.artistLine(t), bpm: deck.bpm, year: year,
-                               cover: deck.cover, coverKey: (t.coverURL?.path ?? "") + "\(Library.shared.coverStamp)")
+                               cover: deck.cover, coverKey: (t.coverURL?.path ?? "") + "\(Library.shared.coverStamp)", file: t.stem)
     }
 }

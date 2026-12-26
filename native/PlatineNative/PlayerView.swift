@@ -292,14 +292,14 @@ struct PlayerView: View {
         let t = deck.track
         let year = Calendar.current.component(.year, from: t?.modified ?? Date())
         return DiscPrint.image(title: project?.name ?? t?.title ?? "Platine", artist: lib.artistLine(t), bpm: deck.bpm, year: year,
-                               cover: deck.cover, coverKey: (t?.coverURL?.path ?? project?.cover?.path ?? "") + "\(lib.coverStamp)")
+                               cover: deck.cover, coverKey: (t?.coverURL?.path ?? project?.cover?.path ?? "") + "\(lib.coverStamp)", file: t?.stem ?? "")
     }
     /// L'impression sans pochette (vidéo miroir : pas d'autocollant)
     private var printPlain: UIImage {
         let t = deck.track
         let year = Calendar.current.component(.year, from: t?.modified ?? Date())
         return DiscPrint.image(title: project?.name ?? t?.title ?? "Platine", artist: lib.artistLine(t), bpm: deck.bpm, year: year,
-                               cover: nil, coverKey: "")
+                               cover: nil, coverKey: "", file: t?.stem ?? "")
     }
     /// Taille du disque comme la V1 : 74 % de la largeur, 320 pt maximum
     /// Mac : pas de plafond, le disque suit la taille du lecteur (largeur et hauteur)
